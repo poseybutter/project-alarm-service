@@ -60,6 +60,7 @@ export function MembersPage() {
   const [saveError, setSaveError] = useState<ApiFailure | null>(null);
   const [discardPrompt, setDiscardPrompt] = useState(false);
   const [suspendConfirm, setSuspendConfirm] = useState(false);
+  const [selfRoleConfirm, setSelfRoleConfirm] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const teamOptions = useMemo(
@@ -456,7 +457,8 @@ export function MembersPage() {
             {isSelf && (
               <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
                 <ShieldAlert className="mt-0.5 shrink-0" size={16} />
-                본인 소속의 역할과 상태는 직접 변경할 수 없습니다. 다른 관리자에게 요청해 주세요.
+                본인 소속은 직접 정지하거나 제거할 수 없습니다. 본인 역할을 낮추면 이 화면의
+                관리 권한을 잃을 수 있으니 주의해 주세요.
               </div>
             )}
 
@@ -472,7 +474,7 @@ export function MembersPage() {
                 {selected.memberships.map((membership) => {
                   const key = membershipKey(membership);
                   const editable =
-                    !isSelf && canManageTeam(membership.teamId) && !isRequestStage(membership);
+                    canManageTeam(membership.teamId) && !isRequestStage(membership);
                   const editing = key === editingKey;
                   return (
                     <div key={key} className="px-3 py-2.5">
@@ -501,7 +503,8 @@ export function MembersPage() {
                             변경
                           </button>
                         )}
-                        {editable && !membership.isDefault ? (
+                        {/* 본인 소속 제거는 서버도 막는다 */}
+                        {editable && !isSelf && !membership.isDefault ? (
                           <button
                             type="button"
                             className="admin-icon-button shrink-0 text-red-500 hover:bg-red-50 hover:text-red-700"
@@ -524,7 +527,7 @@ export function MembersPage() {
                           접근 요청 단계입니다. 접근 요청 화면에서 팀과 역할을 지정해 주세요.
                         </p>
                       )}
-                      {!isSelf && !isRequestStage(membership) && !canManageTeam(membership.teamId) && (
+                      {!isRequestStage(membership) && !canManageTeam(membership.teamId) && (
                         <p className="mt-1.5 text-[11px] leading-4 text-stone-500">
                           이 팀의 구성원 관리 권한이 없습니다.
                         </p>
@@ -532,6 +535,7 @@ export function MembersPage() {
                       {editing && (
                         <MembershipEditor
                           membership={membership}
+                          isSelf={isSelf}
                           roleCatalog={roleCatalog}
                           draftRoleId={draftRoleId}
                           draftStatus={draftStatus}
@@ -546,6 +550,9 @@ export function MembersPage() {
                           onSave={() => {
                             if (draftStatus === "suspended" && membership.status !== "suspended") {
                               setSuspendConfirm(true);
+                            } else if (isSelf) {
+                              // 본인 역할 변경은 허용하되 권한 상실 가능성을 확인받는다
+                              setSelfRoleConfirm(true);
                             } else {
                               void saveMember();
                             }
@@ -656,6 +663,60 @@ export function MembersPage() {
                     <Pause size={14} /> 소속 정지
                   </>
                 )}
+              </AdminButton>
+            </div>
+          </div>
+        </AdminModal>
+      )}
+
+      {editTarget && (
+        <AdminModal
+          open={selfRoleConfirm}
+          role="alertdialog"
+          labelledBy="self-role-title"
+          onClose={() => !saving && setSelfRoleConfirm(false)}
+          className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-md border-2 border-stone-950 bg-white shadow-2xl"
+        >
+          <div className="relative p-5">
+            <button
+              type="button"
+              className="admin-icon-button absolute right-3 top-3"
+              aria-label="닫기"
+              onClick={() => setSelfRoleConfirm(false)}
+              disabled={saving}
+            >
+              <X size={18} />
+            </button>
+            <div className="flex gap-3 pr-9">
+              <span className="grid size-9 shrink-0 place-items-center rounded bg-amber-100 text-amber-700">
+                <ShieldAlert size={18} />
+              </span>
+              <div>
+                <h2 id="self-role-title" className="text-base font-extrabold">
+                  본인 {editTarget.teamName} 역할 변경
+                </h2>
+                <p className="mt-1 text-xs leading-5 text-stone-600">
+                  역할을 낮추면 {editTarget.teamName}의 구성원 관리 등 관리 권한을 바로 잃을 수
+                  있고, 되돌리려면 다른 관리자에게 요청해야 합니다.
+                </p>
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2 border-t border-stone-200 pt-4">
+              <AdminButton
+                onClick={() => setSelfRoleConfirm(false)}
+                disabled={saving}
+              >
+                취소
+              </AdminButton>
+              <AdminButton
+                variant="danger"
+                onClick={() => {
+                  setSelfRoleConfirm(false);
+                  void saveMember();
+                }}
+                disabled={saving}
+              >
+                {saving ? <SavingLabel /> : <>역할 변경</>}
               </AdminButton>
             </div>
           </div>
@@ -890,6 +951,7 @@ function MembershipChip({ membership }: { membership: AdminMember }) {
 
 function MembershipEditor({
   membership,
+  isSelf,
   roleCatalog,
   draftRoleId,
   draftStatus,
@@ -901,6 +963,7 @@ function MembershipEditor({
   onSave,
 }: {
   membership: AdminMember;
+  isSelf: boolean;
   roleCatalog: AdminRoleCatalog | null;
   draftRoleId: string;
   draftStatus: "active" | "suspended";
@@ -963,7 +1026,10 @@ function MembershipEditor({
           disabled={saving}
         >
           <option value="active">활성</option>
-          <option value="suspended">정지</option>
+          {/* 본인 소속 정지는 서버 규칙(selfChangeViolation)이 막는다 */}
+          <option value="suspended" disabled={isSelf && membership.status !== "suspended"}>
+            정지
+          </option>
         </select>
       </label>
       {draftStatus === "suspended" && membership.status !== "suspended" && (

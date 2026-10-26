@@ -15,6 +15,11 @@ import {
   type MembershipAuthorization,
 } from "@/features/admin/server/authorizationRepository";
 import {
+  LAST_ADMIN_MESSAGE,
+  losesTeamAdmin,
+  selfChangeViolation,
+} from "@/features/admin/server/memberChangeRules";
+import {
   isIdentitySchemaUnavailable,
   loadNormalizedIdentity,
 } from "@/features/identity/server/identityRepository";
@@ -306,6 +311,23 @@ async function assertCanAssignRole(
       403,
     );
   }
+}
+
+/** 마지막 관리자 판정 — 활성 멤버십 기준 (ADR: 팀 사용자 판정 기준) */
+async function assertKeepsTeamAdmin(
+  service: ReturnType<typeof createServiceSupabaseClient>,
+  teamId: string,
+  change: Parameters<typeof losesTeamAdmin>[0],
+) {
+  if (!losesTeamAdmin(change)) return;
+  const { count, error } = await service
+    .from("team_memberships")
+    .select("id", { count: "exact", head: true })
+    .eq("team_id", teamId)
+    .eq("role", "admin")
+    .eq("status", "active");
+  if (error) throw error;
+  if ((count ?? 0) <= 1) throw new AdminApiError(LAST_ADMIN_MESSAGE, 409);
 }
 
 /** 특정 팀 scope 에서 해당 권한을 갖는지. 보관된 팀은 scope 가 없으므로 false. */
@@ -987,29 +1009,16 @@ export async function updateAdminMember(input: {
       nextRole = input.role;
     }
 
-    if (
-      profile.email.toLowerCase() === bootstrap.identity.email.toLowerCase() &&
-      (nextRole !== null || input.status === "suspended")
-    ) {
-      throw new AdminApiError("자신의 관리자 권한은 직접 해제할 수 없습니다.", 409);
-    }
-
-    const losesAdmin =
-      membership.role === "admin" &&
-      ((nextRole !== null && nextRole !== "admin") ||
-        input.status === "suspended");
-    if (losesAdmin) {
-      const { count, error: countError } = await service
-        .from("team_memberships")
-        .select("id", { count: "exact", head: true })
-        .eq("team_id", input.teamId)
-        .eq("role", "admin")
-        .eq("status", "active");
-      if (countError) throw countError;
-      if ((count ?? 0) <= 1) {
-        throw new AdminApiError("팀의 마지막 관리자는 변경할 수 없습니다.", 409);
-      }
-    }
+    const selfViolation = selfChangeViolation({
+      isSelf: profile.email.toLowerCase() === bootstrap.identity.email.toLowerCase(),
+      nextStatus: input.status,
+    });
+    if (selfViolation) throw new AdminApiError(selfViolation, 409);
+    await assertKeepsTeamAdmin(service, input.teamId, {
+      currentRole: membership.role,
+      nextRole,
+      nextStatus: input.status,
+    });
 
     const membershipUpdates: Record<string, string> = {};
     if (nextRoleId && nextRole) {
@@ -1068,35 +1077,17 @@ export async function updateAdminMember(input: {
     targetRole = roleRow;
   }
 
-  const removesOwnAccess =
-    before.email === bootstrap.identity.email &&
-    (Boolean(input.roleId) ||
-      input.role === "member" ||
-      input.status === "suspended");
-  if (removesOwnAccess) {
-    throw new AdminApiError(
-      "자신의 관리자 권한은 직접 해제할 수 없습니다.",
-      409,
-    );
-  }
-
-  if (
-    before.role === "admin" &&
-    (input.role === "member" ||
-      (targetRole && targetRole.role_key !== "team_admin") ||
-      input.status === "suspended")
-  ) {
-    const { count, error: countError } = await service
-      .from("players")
-      .select("id", { count: "exact", head: true })
-      .eq("team_id", input.teamId)
-      .eq("role", "admin")
-      .eq("status", "active");
-    if (countError) throw countError;
-    if ((count ?? 0) <= 1) {
-      throw new AdminApiError("팀의 마지막 관리자는 변경할 수 없습니다.", 409);
-    }
-  }
+  const selfViolation = selfChangeViolation({
+    isSelf:
+      (before.email ?? "").toLowerCase() === bootstrap.identity.email.toLowerCase(),
+    nextStatus: input.status,
+  });
+  if (selfViolation) throw new AdminApiError(selfViolation, 409);
+  await assertKeepsTeamAdmin(service, input.teamId, {
+    currentRole: before.role,
+    nextRole: targetRole ? membershipRoleForRole(targetRole) : (input.role ?? null),
+    nextStatus: input.status,
+  });
 
   const changes = {
     ...(input.role ? { role: input.role } : {}),

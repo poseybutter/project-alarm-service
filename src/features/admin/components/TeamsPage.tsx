@@ -892,14 +892,12 @@ export function TeamsPage() {
                             className="min-h-8 shrink-0 px-2 text-red-700"
                             onClick={() => setRevokeTarget(member)}
                             disabled={
-                              roleSavingId !== null || isSelf || isLastAdmin
+                              roleSavingId !== null || isLastAdmin
                             }
                             title={
-                              isSelf
-                                ? "자신의 관리자 권한은 직접 해제할 수 없습니다."
-                                : isLastAdmin
-                                  ? "팀의 마지막 관리자는 해제할 수 없습니다."
-                                  : "팀 관리자 권한 해제"
+                              isLastAdmin
+                                ? "팀의 마지막 관리자는 해제할 수 없습니다."
+                                : "팀 관리자 권한 해제"
                             }
                           >
                             {roleSavingId ===
@@ -1183,6 +1181,11 @@ export function TeamsPage() {
                 <strong>{revokeTarget?.name}</strong>님의 관리자 권한을
                 해제하면 팀 설정 변경과 구성원 관리가 불가능해집니다.
               </p>
+              {revokeTarget?.email === identity.email && (
+                <p className="mt-2 text-xs font-bold leading-5 text-amber-800">
+                  본인 권한입니다. 해제하면 되돌리기 위해 다른 관리자에게 요청해야 합니다.
+                </p>
+              )}
             </div>
           </div>
           <div className="mt-5 flex justify-end gap-2 border-t border-stone-200 pt-4">
