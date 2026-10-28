@@ -1,0 +1,36 @@
+-- V71: notification_reads 의 레거시 정책 "reads own" 제거
+--
+-- 문제
+--   운영 DB에 저장소 밖에서 만든 정책 "reads own" 이 남아 있다.
+--     player_id = (select players.id from players where players.email = jwt email)
+--   V68 부터 같은 이메일의 players 행이 팀마다 생겨 서브쿼리가 여러 행을 돌려주고,
+--   정책 평가가 "more than one row returned by a subquery used as an expression" 로
+--   실패한다. 허용 정책은 OR 로 묶여도 하나가 오류를 내면 쿼리 전체가 실패하므로,
+--   멀티팀 사용자는 알림 읽음 저장(upsert)이 막혀 헤더 알림 점이 꺼지지 않는다.
+--
+-- 변경
+--   "reads own" 만 지운다. 남는 V28 정책 "notification reads accessible by owner"
+--   (app_owns_player_id: 본인 이메일의 active players 행인지 exists 로 확인)가
+--   같은 소유자 범위를 다루므로 권한이 넓어지지 않는다.
+--
+-- 범위 밖: 읽음 기록은 여전히 팀별 player_id 기준이라 팀마다 한 번씩 읽어야 한다.
+--
+-- 롤백: 필요하면 위 정의로 다시 만든다 (멀티팀 사용자에게 같은 오류가 다시 난다).
+
+drop policy if exists "reads own" on public.notification_reads;
+
+-- ═══ 적용 후 확인 (수동) ═══════════════════════════════════════════════
+-- 1) 정책이 "notification reads accessible by owner" 하나만 남았는지
+-- select policyname, cmd, qual, with_check
+--   from pg_policies
+--  where schemaname = 'public' and tablename = 'notification_reads';
+--
+-- 2) 각 팀에서 알림 벨을 연 뒤 player 행별 안 읽은 알림이 0인지
+-- select p.id as player_id, p.team_id, p.status,
+--        count(n.id) filter (where r.notification_id is null) as unread
+--   from public.players p
+--   cross join public.notifications n
+--   left join public.notification_reads r
+--          on r.player_id = p.id and r.notification_id = n.id
+--  where lower(p.email) = lower('<내 이메일>')
+--  group by p.id, p.team_id, p.status;
