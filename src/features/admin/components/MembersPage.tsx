@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import {
+  Ban,
   Pause,
   Play,
   Save,
@@ -34,7 +35,13 @@ import type {
 type MembersResponse = { members: AdminMember[] };
 type MemberFilter = "all" | "active" | "suspended" | "pending";
 // 사람 단위 묶음 — 팀 범위에서는 소속이 항상 1개
-type MemberPerson = { email: string; name: string; memberships: AdminMember[] };
+type MemberPerson = {
+  email: string;
+  name: string;
+  accountStatus: AdminMember["accountStatus"];
+  accountSuspended: boolean;
+  memberships: AdminMember[];
+};
 
 const membershipKey = (m: AdminMember) => m.membershipId ?? `legacy-${m.id}`;
 const isRequestStage = (m: AdminMember) =>
@@ -90,12 +97,25 @@ export function MembersPage() {
   const [removeError, setRemoveError] = useState<ApiFailure | null>(null);
   const [removingMembership, setRemovingMembership] = useState<AdminMember | null>(null);
 
+  // 계정(사람 단위) 정지 — 조직 관리자가 조직 범위에서만
+  const [accountConfirm, setAccountConfirm] = useState(false);
+  const [accountSaving, setAccountSaving] = useState(false);
+  const [accountError, setAccountError] = useState<ApiFailure | null>(null);
+  const canManageAccount = identity.isOrganizationAdmin && !isTeamScope;
+
   const people = useMemo(() => {
     const map = new Map<string, MemberPerson>();
     for (const m of data?.members ?? []) {
       const person = map.get(m.email);
       if (person) person.memberships.push(m);
-      else map.set(m.email, { email: m.email, name: m.name, memberships: [m] });
+      else
+        map.set(m.email, {
+          email: m.email,
+          name: m.name,
+          accountStatus: m.accountStatus,
+          accountSuspended: m.accountSuspended,
+          memberships: [m],
+        });
     }
     return Array.from(map.values());
   }, [data]);
@@ -103,8 +123,12 @@ export function MembersPage() {
   const visiblePeople = useMemo(() => {
     const query = search.trim().toLowerCase();
     return people.filter((person) => {
-      // 조직 범위: 해당 상태의 소속이 하나라도 있으면 포함
-      if (filter !== "all" && !person.memberships.some((m) => m.status === filter)) {
+      // 조직 범위: 해당 상태의 소속이 하나라도 있으면 포함. 정지는 계정 정지도 포함
+      if (
+        filter !== "all" &&
+        !person.memberships.some((m) => m.status === filter) &&
+        !(filter === "suspended" && person.accountSuspended)
+      ) {
         return false;
       }
       if (!query) return true;
@@ -156,6 +180,7 @@ export function MembersPage() {
     setDiscardPrompt(false);
     setRemoveConfirm(false);
     setRemoveError(null);
+    setAccountError(null);
     // 소속이 하나면 바로 편집 상태로 연다
     const [only] = person.memberships;
     if (
@@ -169,7 +194,7 @@ export function MembersPage() {
   }
 
   function closeDrawer() {
-    if (saving || removeSaving) return;
+    if (saving || removeSaving || accountSaving) return;
     if (dirty) {
       setDiscardPrompt(true);
       return;
@@ -290,12 +315,63 @@ export function MembersPage() {
     }
   }
 
+  // 모달에서 난 오류가 닫은 뒤 드로어에 다시 뜨지 않도록 함께 지운다
+  function closeAccountConfirm() {
+    if (accountSaving) return;
+    setAccountConfirm(false);
+    setAccountError(null);
+  }
+
+  async function saveAccountStatus(suspend: boolean) {
+    if (!selected || accountSaving) return;
+    setAccountSaving(true);
+    setAccountError(null);
+    setSuccessMessage(null);
+    try {
+      const response = await fetch("/api/admin/members", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scope: "account",
+          email: selected.email,
+          status: suspend ? "suspended" : "active",
+        }),
+      });
+      const body = (await response.json()) as ApiFailure & {
+        account?: { changed: boolean; account_status: string };
+      };
+      if (!response.ok) throw body;
+      // 복구는 소속 기준으로 다시 계산하므로 active 가 아닐 수 있다
+      const restoredStatus = body.account?.account_status;
+      setSuccessMessage(
+        suspend
+          ? `${selected.name}님의 계정을 정지했습니다.`
+          : restoredStatus && restoredStatus !== "active"
+            ? `${selected.name}님의 계정 정지를 해제했습니다. 소속 상태에 따라 계정은 아직 '${
+                ACCOUNT_STATUS_LABELS[restoredStatus as AdminMember["accountStatus"]] ??
+                restoredStatus
+              }' 상태입니다.`
+            : `${selected.name}님의 계정을 복구했습니다.`,
+      );
+      setAccountConfirm(false);
+      await reload();
+    } catch (reason) {
+      const failure = reason as ApiFailure;
+      setAccountError({
+        message: failure.message || "계정 상태를 변경하지 못했습니다.",
+        requestId: failure.requestId,
+      });
+    } finally {
+      setAccountSaving(false);
+    }
+  }
+
   const filterLabels: Record<MemberFilter, string> = isTeamScope
     ? { all: "모든 상태", active: "활성", suspended: "정지", pending: "승인 대기" }
     : {
         all: "모든 상태",
         active: "활성 소속 있음",
-        suspended: "정지된 소속 있음",
+        suspended: "정지된 소속·계정 있음",
         pending: "승인 대기",
       };
 
@@ -453,6 +529,19 @@ export function MembersPage() {
                 </p>
               </div>
             </div>
+
+            <AccountStatusRow
+              person={selected}
+              canManage={canManageAccount}
+              isSelf={isSelf}
+              saving={accountSaving}
+              onSuspend={() => {
+                setAccountError(null);
+                setAccountConfirm(true);
+              }}
+              onRestore={() => void saveAccountStatus(false)}
+            />
+            {accountError && !accountConfirm && <ErrorBox failure={accountError} />}
 
             {isSelf && (
               <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
@@ -723,6 +812,61 @@ export function MembersPage() {
         </AdminModal>
       )}
 
+      {selected && (
+        <AdminModal
+          open={accountConfirm}
+          role="alertdialog"
+          labelledBy="suspend-account-title"
+          onClose={closeAccountConfirm}
+          className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-md border-2 border-stone-950 bg-white shadow-2xl"
+        >
+          <div className="relative p-5">
+            <button
+              type="button"
+              className="admin-icon-button absolute right-3 top-3"
+              aria-label="닫기"
+              onClick={closeAccountConfirm}
+              disabled={accountSaving}
+            >
+              <X size={18} />
+            </button>
+            <div className="flex gap-3 pr-9">
+              <span className="grid size-9 shrink-0 place-items-center rounded bg-red-100 text-red-700">
+                <Ban size={18} />
+              </span>
+              <div>
+                <h2 id="suspend-account-title" className="text-base font-extrabold">
+                  {selected.name}님의 계정 정지
+                </h2>
+                <p className="mt-1 text-xs leading-5 text-stone-600">
+                  소속된 모든 팀에 접근할 수 없게 됩니다. 팀별 역할과 소속 상태는 그대로
+                  남아 있어, 계정을 복구하면 이전 상태로 돌아갑니다.
+                </p>
+              </div>
+            </div>
+            {accountError && <ErrorBox failure={accountError} className="mt-4" />}
+            <div className="mt-5 flex justify-end gap-2 border-t border-stone-200 pt-4">
+              <AdminButton onClick={closeAccountConfirm} disabled={accountSaving}>
+                취소
+              </AdminButton>
+              <AdminButton
+                variant="danger"
+                onClick={() => void saveAccountStatus(true)}
+                disabled={accountSaving}
+              >
+                {accountSaving ? (
+                  <SavingLabel label="정지 중" />
+                ) : (
+                  <>
+                    <Ban size={14} /> 계정 정지
+                  </>
+                )}
+              </AdminButton>
+            </div>
+          </div>
+        </AdminModal>
+      )}
+
       {removingMembership && (
         <AdminModal
           open={removeConfirm}
@@ -913,6 +1057,11 @@ function PersonCell({ person, isSelf }: { person: MemberPerson; isSelf: boolean 
         <strong className="block text-[13px] text-stone-900">
           {person.name}
           {isSelf && <span className="ml-1 text-[10px] text-amber-700">나</span>}
+          {person.accountSuspended && (
+            <span className="ml-1.5 rounded bg-red-50 px-1 py-0.5 align-middle text-[10px] font-bold text-red-700">
+              계정 정지
+            </span>
+          )}
         </strong>
         <span className="block font-mono text-[10px] text-stone-500">
           {person.email}
@@ -1059,6 +1208,71 @@ function MembershipEditor({
         </AdminButton>
       </div>
     </fieldset>
+  );
+}
+
+const ACCOUNT_STATUS_LABELS: Record<AdminMember["accountStatus"], string> = {
+  active: "활성",
+  pending: "승인 대기",
+  suspended: "정지",
+  rejected: "거절됨",
+};
+
+/** 사람 단위 계정 상태 — 팀 소속 상태와 따로 보여 준다 */
+function AccountStatusRow({
+  person,
+  canManage,
+  isSelf,
+  saving,
+  onSuspend,
+  onRestore,
+}: {
+  person: MemberPerson;
+  canManage: boolean;
+  isSelf: boolean;
+  saving: boolean;
+  onSuspend: () => void;
+  onRestore: () => void;
+}) {
+  const detail = person.accountSuspended
+    ? "조직 관리자가 계정을 정지했습니다. 모든 팀에 접근할 수 없습니다."
+    : person.accountStatus === "suspended"
+      ? "모든 팀 소속이 정지되어 접근할 수 없습니다. 소속을 활성화하면 풀립니다."
+      : null;
+  return (
+    <div className="rounded-md border border-stone-200 px-3 py-2.5">
+      <div className="flex items-center gap-2">
+        <span className="flex-1 text-sm font-extrabold">계정 상태</span>
+        <span
+          className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${
+            person.accountStatus === "active"
+              ? "bg-emerald-50 text-emerald-700"
+              : "bg-red-50 text-red-700"
+          }`}
+        >
+          {ACCOUNT_STATUS_LABELS[person.accountStatus]}
+          {person.accountSuspended && " · 계정 정지"}
+        </span>
+        {canManage &&
+          (person.accountSuspended ? (
+            <AdminButton className="min-h-8 px-2" onClick={onRestore} disabled={saving}>
+              {saving ? <SavingLabel label="복구 중" /> : "계정 복구"}
+            </AdminButton>
+          ) : (
+            !isSelf && (
+              <AdminButton
+                variant="ghost"
+                className="min-h-8 px-2 text-red-700"
+                onClick={onSuspend}
+                disabled={saving}
+              >
+                <Ban size={14} /> 계정 정지
+              </AdminButton>
+            )
+          ))}
+      </div>
+      {detail && <p className="mt-1.5 text-[11px] leading-4 text-stone-500">{detail}</p>}
+    </div>
   );
 }
 

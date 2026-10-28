@@ -10,9 +10,13 @@ import { NextRequest } from "next/server";
  * (구성원 전체 일치 여부는 DB RPC 가 함께 검증한다 — V49)
  */
 
-const { mockReorderTeamMembers } = vi.hoisted(() => ({
-    mockReorderTeamMembers: vi.fn(),
-}));
+const { mockReorderTeamMembers, mockSetAccountStatus, mockUpdateAdminMember } = vi.hoisted(
+    () => ({
+        mockReorderTeamMembers: vi.fn(),
+        mockSetAccountStatus: vi.fn(),
+        mockUpdateAdminMember: vi.fn(),
+    }),
+);
 
 class FakeAdminApiError extends Error {
     constructor(
@@ -29,8 +33,9 @@ vi.mock("@/features/admin/server/adminRepository", () => ({
     addTeamMembership: vi.fn(),
     listAdminMembers: vi.fn(),
     removeTeamMembership: vi.fn(),
-    updateAdminMember: vi.fn(),
+    updateAdminMember: (input: unknown) => mockUpdateAdminMember(input),
     reorderTeamMembers: (input: unknown) => mockReorderTeamMembers(input),
+    setAccountStatus: (input: unknown) => mockSetAccountStatus(input),
 }));
 
 const { PATCH } = await import("./route");
@@ -156,5 +161,37 @@ describe("PATCH /api/admin/members — reorder", () => {
         await expect(response.json()).resolves.toMatchObject({
             message: "순서 목록이 팀의 활성 구성원 전체와 일치하지 않습니다.",
         });
+    });
+});
+
+describe("PATCH /api/admin/members — 계정 상태 (scope: account)", () => {
+    beforeEach(() => {
+        mockSetAccountStatus.mockReset();
+        mockSetAccountStatus.mockResolvedValue({ changed: true, account_status: "suspended" });
+        mockUpdateAdminMember.mockReset();
+    });
+
+    it("계정 정지 요청을 소속 변경과 분리해 전달한다", async () => {
+        const response = await PATCH(
+            reorderRequest({ scope: "account", email: "member@x.com", status: "suspended" }),
+        );
+
+        expect(response.status).toBe(200);
+        expect(mockSetAccountStatus).toHaveBeenCalledWith({
+            email: "member@x.com",
+            suspend: true,
+        });
+        expect(mockUpdateAdminMember).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["이메일 없음", { scope: "account", status: "suspended" }],
+        ["빈 이메일", { scope: "account", email: "  ", status: "active" }],
+        ["알 수 없는 상태", { scope: "account", email: "member@x.com", status: "pending" }],
+    ])("%s 요청을 400으로 거부한다", async (_label, body) => {
+        const response = await PATCH(reorderRequest(body));
+
+        expect(response.status).toBe(400);
+        expect(mockSetAccountStatus).not.toHaveBeenCalled();
     });
 });

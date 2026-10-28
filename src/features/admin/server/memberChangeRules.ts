@@ -22,6 +22,14 @@ export function losesTeamAdmin(input: {
   );
 }
 
+export const SELF_ACCOUNT_SUSPEND_MESSAGE = "본인 계정은 직접 정지할 수 없습니다.";
+
+/** 계정 정지 본인 위반 메시지. 복구는 본인이어도 막지 않는다. */
+export function selfAccountChangeViolation(input: { isSelf: boolean; suspend: boolean }) {
+  if (input.isSelf && input.suspend) return SELF_ACCOUNT_SUSPEND_MESSAGE;
+  return null;
+}
+
 /** 본인 변경 위반 메시지. 강등 등 그 밖의 본인 역할 변경은 허용한다. */
 export function selfChangeViolation(input: {
   isSelf: boolean;

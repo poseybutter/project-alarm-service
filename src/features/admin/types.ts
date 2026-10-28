@@ -75,6 +75,10 @@ export type AdminMember = {
   roleKey: string;
   roleName: string;
   sortOrder: number;
+  /** 사람 단위 계정 상태 (profiles.account_status) — 소속 상태(status)와 별개 */
+  accountStatus: "active" | "pending" | "suspended" | "rejected";
+  /** 조직 관리자가 직접 건 계정 정지인지 (V70). false 인 suspended 는 소속 정지로 계산된 값 */
+  accountSuspended: boolean;
 };
 
 export type AdminPermissionDefinition = {

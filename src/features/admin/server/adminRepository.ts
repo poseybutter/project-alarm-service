@@ -17,6 +17,7 @@ import {
 import {
   LAST_ADMIN_MESSAGE,
   losesTeamAdmin,
+  selfAccountChangeViolation,
   selfChangeViolation,
 } from "@/features/admin/server/memberChangeRules";
 import {
@@ -53,6 +54,8 @@ type PlayerRow = {
   exp: number | null;
   created_at?: string | null;
   sort_order?: number;
+  account_status?: string | null;
+  account_suspended?: boolean;
   authorization?: MembershipAuthorization;
 };
 
@@ -387,7 +390,30 @@ function toAdminMember(
       row.authorization?.roleName ??
       (role === "admin" ? "팀 관리자" : "구성원"),
     sortOrder: row.sort_order ?? 0,
+    accountStatus:
+      row.account_status === "pending" ||
+      row.account_status === "suspended" ||
+      row.account_status === "rejected"
+        ? row.account_status
+        : "active",
+    accountSuspended: row.account_suspended ?? false,
   };
+}
+
+/** 조직 관리자가 직접 정지한 계정 이메일. V70 미적용(컬럼 없음)이면 빈 집합. */
+async function loadSuspendedAccountEmails(
+  service: ReturnType<typeof createServiceSupabaseClient>,
+  emails: string[],
+) {
+  if (emails.length === 0) return new Set<string>();
+  const { data, error } = await service
+    .from("profiles")
+    .select("email")
+    .in("email", emails)
+    .not("account_suspended_at", "is", null);
+  if (error?.code === "42703") return new Set<string>();
+  if (error) throw error;
+  return new Set((data ?? []).map((row) => String(row.email).toLowerCase()));
 }
 
 /**
@@ -448,6 +474,17 @@ async function queryAdminMembersNormalized(teamId: string | null): Promise<Playe
     }
   }
 
+  const suspendedEmails = await loadSuspendedAccountEmails(
+    service,
+    [
+      ...new Set(
+        (tmRows ?? []).map((r) =>
+          String((r.profiles as { email?: string } | null)?.email ?? "").toLowerCase(),
+        ),
+      ),
+    ].filter(Boolean),
+  );
+
   return (tmRows ?? [])
     .map((r) => {
       const profile = r.profiles as unknown as {
@@ -483,6 +520,8 @@ async function queryAdminMembersNormalized(teamId: string | null): Promise<Playe
         level: gm?.level ?? null,
         exp: gm?.exp ?? null,
         sort_order: typeof r.sort_order === "number" ? r.sort_order : 0,
+        account_status: profile.account_status ?? null,
+        account_suspended: suspendedEmails.has((profile.email ?? "").toLowerCase()),
       } as PlayerRow;
     });
 }
@@ -1316,6 +1355,45 @@ export async function removeTeamMembership(input: {
     }
     throw rpcError;
   }
+}
+
+/**
+ * 계정(사람 단위) 정지·복구 — 조직 관리자 전용.
+ * 팀 소속 상태와 별개로 모든 팀 접근을 막는다. V70 RPC(admin_set_account_status)가
+ * 조직 관리자 재확인·마지막 조직 관리자 보호·감사 로그를 한 트랜잭션에서 처리한다.
+ */
+export async function setAccountStatus(input: { email: string; suspend: boolean }) {
+  const bootstrap = await requireAdminSession(null, "members.manage");
+  if (!bootstrap.identity.isOrganizationAdmin) {
+    throw new AdminApiError("조직 관리자만 계정 상태를 변경할 수 있습니다.", 403);
+  }
+  const email = input.email.trim().toLowerCase();
+  const selfViolation = selfAccountChangeViolation({
+    isSelf: email === bootstrap.identity.email.toLowerCase(),
+    suspend: input.suspend,
+  });
+  if (selfViolation) throw new AdminApiError(selfViolation, 409);
+
+  const service = createServiceSupabaseClient();
+  const { data, error } = await service.rpc("admin_set_account_status", {
+    p_email: email,
+    p_suspend: input.suspend,
+    p_actor_email: bootstrap.identity.email,
+  });
+  if (!error) {
+    return data as { changed: boolean; account_status: string };
+  }
+
+  if (error.code === "42501") throw new AdminApiError(error.message, 403);
+  if (error.code === "P0002") throw new AdminApiError("계정을 찾을 수 없습니다.", 404);
+  if (error.code === "22023") throw new AdminApiError(error.message, 409);
+  if (error.code === "42883" || error.code === "PGRST202") {
+    throw new AdminApiError(
+      "계정 정지 기능을 사용하려면 V70 마이그레이션이 필요합니다.",
+      503,
+    );
+  }
+  throw error;
 }
 
 export async function reorderTeamMembers(input: {

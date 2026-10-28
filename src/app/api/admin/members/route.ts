@@ -4,6 +4,7 @@ import {
   listAdminMembers,
   removeTeamMembership,
   reorderTeamMembers,
+  setAccountStatus,
   updateAdminMember,
 } from "@/features/admin/server/adminRepository";
 import {
@@ -110,6 +111,8 @@ export async function PATCH(request: NextRequest) {
   try {
     const body = (await readJsonObject(request)) as {
       action?: unknown;
+      scope?: unknown;
+      email?: unknown;
       id?: unknown;
       membershipId?: unknown;
       teamId?: unknown;
@@ -135,6 +138,26 @@ export async function PATCH(request: NextRequest) {
         order: parsed.order,
       });
       return NextResponse.json({ ok: true });
+    }
+
+    // 계정(사람 단위) 정지·복구 — 팀 소속 변경과 요청 형태를 분리한다
+    if (body.scope === "account") {
+      if (
+        typeof body.email !== "string" ||
+        !body.email.trim() ||
+        (body.status !== "active" && body.status !== "suspended")
+      ) {
+        return NextResponse.json(
+          { message: "잘못된 계정 상태 변경 요청입니다." },
+          { status: 400 },
+        );
+      }
+      return NextResponse.json({
+        account: await setAccountStatus({
+          email: body.email,
+          suspend: body.status === "suspended",
+        }),
+      });
     }
 
     const membershipId =
