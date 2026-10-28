@@ -552,8 +552,8 @@ export function AccessReadCard({ defs, values, onReveal, onRevealAll, onRevealEr
     const [revealing, setRevealing] = useState<number | null>(null);
     const [revealingAll, setRevealingAll] = useState(false);
     const [revealError, setRevealError] = useState("");
-    const [copying, setCopying] = useState(false);
-    const [copied, setCopied] = useState(false);
+    const [copying, setCopying] = useState<number | null>(null);
+    const [copied, setCopied] = useState<number | null>(null);
     // 복사하려고 불러온 비밀번호 — 화면에는 드러내지 않고 다음 복사 때 재사용한다
     const copiedSecrets = useRef<Record<number, string>>({});
 
@@ -600,46 +600,18 @@ export function AccessReadCard({ defs, values, onReveal, onRevealAll, onRevealEr
         onRevealError?.(err);
     }
 
-    // 현재 env 에서 화면에 보이는 필드 — 기본 필드 먼저, 커스텀 필드는 정렬 순서대로
-    const visibleFields = [
-        ...ACCESS_FIELD_KEYS.flatMap((key) => {
-            const def = defs.find((d) => d.name === `${prefix}${key}`);
-            return def ? [{ def, label: ACCESS_LABELS[key] }] : [];
-        }),
-        ...defs
-            .filter((d) => d.name.startsWith(prefix) && !ACCESS_FIELD_KEYS.some((k) => d.name === `${prefix}${k}`))
-            .sort((a, b) => a.sort_order - b.sort_order)
-            .map((def) => ({ def, label: def.label })),
-    ].filter(({ def }) => values.get(def.id)?.value || values.get(def.id)?.has_secret);
-
-    /** 현재 env 의 접속 정보를 "라벨: 값" 줄로 복사 — 숨겨진 비밀번호는 한 번에 불러와 채운다 */
-    const handleCopy = async () => {
-        if (copying) return;
-        setCopying(true);
+    /** 비밀번호 필드 값 복사 — 화면에 가려져 있으면 불러와 복사만 하고 계속 가린다 */
+    const handleCopy = async (defId: number) => {
+        if (copying !== null) return;
+        setCopying(defId);
         setRevealError("");
-        const missingIds = visibleFields
-            .filter(({ def }) => values.get(def.id)?.has_secret && !revealed[def.id] && !copiedSecrets.current[def.id])
-            .map(({ def }) => def.id);
-        const textPromise = (async () => {
-            if (missingIds.length > 0) {
-                const map = onRevealAll
-                    ? await onRevealAll(missingIds)
-                    : Object.fromEntries(await Promise.all(missingIds.map(async (id) => [id, await onReveal(id)] as const)));
-                Object.assign(copiedSecrets.current, map);
-            }
-            return visibleFields
-                .map(({ def, label }) => {
-                    const val = values.get(def.id);
-                    const text = val?.has_secret
-                        ? revealed[def.id] ?? copiedSecrets.current[def.id] ?? ""
-                        : val?.value ?? "";
-                    return `${label}: ${text}`;
-                })
-                .join("\n");
-        })();
+        const cached = revealed[defId] ?? copiedSecrets.current[defId];
+        const textPromise = cached !== undefined
+            ? Promise.resolve(cached)
+            : onReveal(defId).then((v) => (copiedSecrets.current[defId] = v));
         try {
             // Safari 는 비동기 조회 뒤 writeText 를 막으므로, 조회가 필요하면 Promise 를 넘기는 ClipboardItem 을 쓴다
-            if (missingIds.length > 0 && typeof ClipboardItem !== "undefined") {
+            if (cached === undefined && typeof ClipboardItem !== "undefined") {
                 await navigator.clipboard.write([
                     new ClipboardItem({
                         "text/plain": textPromise.then((t) => new Blob([t], { type: "text/plain" })),
@@ -648,8 +620,8 @@ export function AccessReadCard({ defs, values, onReveal, onRevealAll, onRevealEr
             } else {
                 await navigator.clipboard.writeText(await textPromise);
             }
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
+            setCopied(defId);
+            setTimeout(() => setCopied((c) => (c === defId ? null : c)), 2000);
         } catch (err) {
             // 조회 실패면 재인증 등 기존 처리로, 클립보드 실패면 안내만 한다
             const revealFailed = await textPromise.then(() => false, () => true);
@@ -660,9 +632,22 @@ export function AccessReadCard({ defs, values, onReveal, onRevealAll, onRevealEr
                 console.error("[access-copy] clipboard", err);
             }
         } finally {
-            setCopying(false);
+            setCopying(null);
         }
     };
+
+    const renderCopyButton = (defId: number, label: string) => (
+        <button
+            type="button"
+            disabled={copying === defId}
+            onClick={() => void handleCopy(defId)}
+            className={`shrink-0 rounded-md p-1 transition-colors disabled:opacity-50 ${copied === defId ? "text-green-600" : "text-stone-400 hover:bg-stone-100 hover:text-stone-700"}`}
+            title={copied === defId ? "복사됨" : "복사"}
+            aria-label={`${label} 복사`}
+        >
+            <i className={`text-base ${copied === defId ? "ri-check-line" : copying === defId ? "ri-loader-4-line animate-spin" : "ri-file-copy-line"}`} aria-hidden />
+        </button>
+    );
 
     // 양쪽 env 모두 데이터가 없으면 카드 자체를 숨긴다.
     if (!hasProd && !hasLocal) {
@@ -681,18 +666,6 @@ export function AccessReadCard({ defs, values, onReveal, onRevealAll, onRevealEr
                             onClick={handleRevealAll}
                             className="text-xs text-amber-500 font-medium disabled:opacity-50"
                         >{revealingAll ? "불러오는 중..." : "전체 보기"}</button>
-                    )}
-                    {visibleFields.length > 0 && (
-                        <button
-                            type="button"
-                            disabled={copying}
-                            onClick={() => void handleCopy()}
-                            className={`shrink-0 rounded-md p-1 transition-colors disabled:opacity-50 ${copied ? "text-green-600" : "text-stone-400 hover:bg-stone-100 hover:text-stone-700"}`}
-                            title={copied ? "복사됨" : "복사"}
-                            aria-label="접속 정보 복사"
-                        >
-                            <i className={`text-base ${copied ? "ri-check-line" : copying ? "ri-loader-4-line animate-spin" : "ri-file-copy-line"}`} aria-hidden />
-                        </button>
                     )}
                 </div>
                 <div className="flex rounded-lg bg-stone-100 p-0.5">
@@ -744,6 +717,7 @@ export function AccessReadCard({ defs, values, onReveal, onRevealAll, onRevealEr
                                             >{revealing === def.id ? "..." : "보기"}</button>
                                         </>
                                     )}
+                                    {renderCopyButton(def.id, ACCESS_LABELS[key])}
                                 </div>
                             ) : isUrl && val.value ? (
                                 isSafeUrl(val.value) ? (
@@ -780,6 +754,7 @@ export function AccessReadCard({ defs, values, onReveal, onRevealAll, onRevealEr
                                                 <button type="button" disabled={revealing === def.id} onClick={() => void handleRevealOne(def.id)} className="text-xs text-amber-500 font-medium disabled:opacity-50 shrink-0">{revealing === def.id ? "..." : "보기"}</button>
                                             </>
                                         )}
+                                        {renderCopyButton(def.id, def.label)}
                                     </div>
                                 ) : def.field_type === "url" && val.value ? (
                                     isSafeUrl(val.value) ? (
