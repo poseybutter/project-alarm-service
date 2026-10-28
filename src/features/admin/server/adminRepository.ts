@@ -316,21 +316,31 @@ async function assertCanAssignRole(
   }
 }
 
-/** 마지막 관리자 판정 — 활성 멤버십 기준 (ADR: 팀 사용자 판정 기준) */
+/**
+ * 마지막 관리자 판정 — 활성 멤버십 기준 (ADR: 팀 사용자 판정 기준)
+ * 대상을 뺀 나머지 중 계정까지 활성인 관리자가 없으면 막는다 (계정 정지는 멤버십 상태를 바꾸지 않는다)
+ */
 async function assertKeepsTeamAdmin(
   service: ReturnType<typeof createServiceSupabaseClient>,
   teamId: string,
+  targetEmail: string | null,
   change: Parameters<typeof losesTeamAdmin>[0],
 ) {
   if (!losesTeamAdmin(change)) return;
-  const { count, error } = await service
+  let query = service
     .from("team_memberships")
-    .select("id", { count: "exact", head: true })
+    .select("id, profiles!inner(email, account_status)", { count: "exact", head: true })
     .eq("team_id", teamId)
     .eq("role", "admin")
-    .eq("status", "active");
+    .eq("status", "active")
+    .eq("profiles.account_status", "active");
+  // 이메일이 없는 레거시 대상은 뺄 수 없으므로, 대상이 포함됐다고 보고 2명 이상을 요구한다
+  if (targetEmail) query = query.neq("profiles.email", targetEmail.toLowerCase());
+  const { count, error } = await query;
   if (error) throw error;
-  if ((count ?? 0) <= 1) throw new AdminApiError(LAST_ADMIN_MESSAGE, 409);
+  if ((count ?? 0) < (targetEmail ? 1 : 2)) {
+    throw new AdminApiError(LAST_ADMIN_MESSAGE, 409);
+  }
 }
 
 /** 특정 팀 scope 에서 해당 권한을 갖는지. 보관된 팀은 scope 가 없으므로 false. */
@@ -1053,7 +1063,7 @@ export async function updateAdminMember(input: {
       nextStatus: input.status,
     });
     if (selfViolation) throw new AdminApiError(selfViolation, 409);
-    await assertKeepsTeamAdmin(service, input.teamId, {
+    await assertKeepsTeamAdmin(service, input.teamId, profile.email, {
       currentRole: membership.role,
       nextRole,
       nextStatus: input.status,
@@ -1122,7 +1132,7 @@ export async function updateAdminMember(input: {
     nextStatus: input.status,
   });
   if (selfViolation) throw new AdminApiError(selfViolation, 409);
-  await assertKeepsTeamAdmin(service, input.teamId, {
+  await assertKeepsTeamAdmin(service, input.teamId, before.email ?? null, {
     currentRole: before.role,
     nextRole: targetRole ? membershipRoleForRole(targetRole) : (input.role ?? null),
     nextStatus: input.status,
