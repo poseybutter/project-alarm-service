@@ -76,30 +76,47 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ message: "Forbidden" }, { status: 403 });
     }
 
+    const svc = createServiceSupabaseClient();
+    const ids = isBatch ? [...new Set(fieldDefIds)] : [fieldDefId!];
+
+    // 서로 독립인 조회를 한 번에 보내 왕복 횟수를 줄인다. 판정 순서(rate limit → TOTP)는
+    // 그대로이고, 암호문은 모든 검사를 통과한 뒤에만 복호화한다.
     // rate limit — 인증 후, 유저별 키. 인스턴스 간 공유되는 DB 카운터로 확정하고
     // DB 장애 시에는 거부(fail-closed)한다.
     const rlKey = requestRateLimitKey(req, "secret-reveal", `${teamId}:${user.email}`);
-    const rl = await consumeSharedRateLimit(rlKey, {
-        limit: 10,
-        windowMs: 5 * 60 * 1000,
-        failClosed: true,
-    });
-    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSeconds);
-
-    try {
-        const svc = createServiceSupabaseClient();
-
-        const { data: teamData, error: teamErr } = await svc
+    const [rl, teamRes, identityRes, rowsRes] = await Promise.allSettled([
+        consumeSharedRateLimit(rlKey, {
+            limit: 10,
+            windowMs: 5 * 60 * 1000,
+            failClosed: true,
+        }),
+        svc
             .from("teams")
             .select("totp_required")
             .eq("id", teamId)
-            .maybeSingle();
+            .maybeSingle(),
+        loadNormalizedIdentity(svc, user.email),
+        svc
+            .from("project_field_values")
+            .select("field_def_id, encrypted_value")
+            .eq("team_id", teamId)
+            .eq("project_id", projectId)
+            .in("field_def_id", ids),
+    ]);
+    // consumeSharedRateLimit 은 throw 하지 않지만, 혹시 실패하면 fail-closed 로 거부한다
+    if (rl.status === "rejected") return rateLimitResponse(30);
+    if (!rl.value.allowed) return rateLimitResponse(rl.value.retryAfterSeconds);
+
+    try {
+        if (teamRes.status === "rejected") throw teamRes.reason;
+        const { data: teamData, error: teamErr } = teamRes.value;
         if (teamErr) throw teamErr;
         const totpRequired = teamData?.totp_required ?? false;
 
         // TOTP 토큰 검증 — 토큰 유무와 무관하게 항상 서버 검증 실행
         if (totpRequired) {
-            const identity = await loadNormalizedIdentity(svc, user.email);
+            if (identityRes.status === "rejected") throw identityRes.reason;
+            const identity = identityRes.value;
             const profileId = identity?.profile?.id;
             const totpToken = body.totpToken?.trim() || "";
             if (!profileId || !(await validateVerifyToken(svc, teamId, totpToken, profileId))) {
@@ -109,17 +126,13 @@ export async function POST(req: NextRequest) {
                 );
             }
         }
+
+        if (rowsRes.status === "rejected") throw rowsRes.reason;
+        const { data: rows, error } = rowsRes.value;
+        if (error) throw error;
+
         // ── 배치 모드 ──
         if (isBatch) {
-            const ids = [...new Set(fieldDefIds)];
-            const { data: rows, error } = await svc
-                .from("project_field_values")
-                .select("field_def_id, encrypted_value")
-                .eq("team_id", teamId)
-                .eq("project_id", projectId)
-                .in("field_def_id", ids);
-            if (error) throw error;
-
             const result: Record<number, string> = {};
             const auditRows: {
                 team_id: string;
@@ -148,15 +161,7 @@ export async function POST(req: NextRequest) {
         }
 
         // ── 단건 모드 ──
-        const { data: row, error } = await svc
-            .from("project_field_values")
-            .select("encrypted_value")
-            .eq("team_id", teamId)
-            .eq("project_id", projectId)
-            .eq("field_def_id", fieldDefId!)
-            .maybeSingle();
-        if (error) throw error;
-
+        const row = rows?.[0];
         if (!row?.encrypted_value) {
             return NextResponse.json(
                 { message: "Secret not found" },
