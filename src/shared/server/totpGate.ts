@@ -22,11 +22,16 @@ export async function enforceTeamTotp(
     teamId: string,
     userEmail: string,
 ): Promise<NextResponse | null> {
-    const { data: team, error } = await svc
-        .from("teams")
-        .select("totp_required")
-        .eq("id", teamId)
-        .maybeSingle();
+    const token = req.headers.get(TOTP_TOKEN_HEADER)?.trim() || "";
+    // 팀 설정과 신원 조회는 서로 독립이므로 함께 보내 왕복을 줄인다
+    const [{ data: team, error }, identity] = await Promise.all([
+        svc
+            .from("teams")
+            .select("totp_required")
+            .eq("id", teamId)
+            .maybeSingle(),
+        token ? loadNormalizedIdentity(svc, userEmail) : Promise.resolve(null),
+    ]);
     if (error) {
         console.error("[totp-gate] totp_required 조회 실패", error);
         return NextResponse.json(
@@ -36,8 +41,6 @@ export async function enforceTeamTotp(
     }
     if (!team?.totp_required) return null;
 
-    const token = req.headers.get(TOTP_TOKEN_HEADER)?.trim() || "";
-    const identity = token ? await loadNormalizedIdentity(svc, userEmail) : null;
     const profileId = identity?.profile?.id;
     let valid = false;
     if (profileId) {

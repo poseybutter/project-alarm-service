@@ -273,6 +273,8 @@ function ProjectDetailTabs({
     const [valuesReady, setValuesReady] = useState(false);
     const [fieldsError, setFieldsError] = useState<string | null>(null);
     const [reloadKey, setReloadKey] = useState(0);
+    // 잠금 상태에서 정의만 받아 둔 경우, 인증 직후 재조회 때는 값만 다시 받는다
+    const defsCacheRef = useRef<{ projectId: number; defs: FieldDef[] } | null>(null);
 
     const needsAuth = requiresTotp && !totpVerified;
 
@@ -309,10 +311,12 @@ function ProjectDetailTabs({
         void (async () => {
             try {
                 // TOTP 필수 팀은 인증 전 값 조회가 403 이므로 정의만 불러온다 (인증·만료 시 needsAuth 변화로 다시 실행)
+                const cached = defsCacheRef.current?.projectId === p.id ? defsCacheRef.current.defs : null;
                 const [d, v] = await Promise.all([
-                    pf.loadDefs(p.id),
+                    cached ? Promise.resolve(cached) : pf.loadDefs(p.id),
                     needsAuth ? Promise.resolve([]) : pf.loadValues(p.id, totpToken || undefined),
                 ]);
+                defsCacheRef.current = needsAuth ? { projectId: p.id, defs: d } : null;
                 if (!cancelled) { setDefs(d); setValues(v); setValuesReady(!needsAuth); setFieldsError(null); setLoaded(true); }
             } catch (err) {
                 // 서버 토큰이 화면보다 먼저 만료된 경우 — 인증 상태를 풀면 needsAuth 로 다시 불러온다
@@ -386,7 +390,7 @@ function ProjectDetailTabs({
                     <p className="text-xs text-red-700">{fieldsError}</p>
                     <button
                         type="button"
-                        onClick={() => { setLoaded(false); setFieldsError(null); setReloadKey((k) => k + 1); }}
+                        onClick={() => { defsCacheRef.current = null; setLoaded(false); setFieldsError(null); setReloadKey((k) => k + 1); }}
                         className="shrink-0 rounded-md bg-red-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-red-700"
                     >
                         다시 시도
