@@ -244,7 +244,6 @@ function ProjectDetailTabs({
     onDelete,
     onArchive,
     onHistory,
-    requiresTotp,
     totpVerified,
     totpToken,
     onTotpRequired,
@@ -258,7 +257,6 @@ function ProjectDetailTabs({
     onDelete: () => void;
     onArchive: () => void;
     onHistory: () => void;
-    requiresTotp: boolean;
     totpVerified: boolean;
     totpToken: string;
     onTotpRequired: (callback: (token?: string) => void) => void;
@@ -276,7 +274,8 @@ function ProjectDetailTabs({
     // 잠금 상태에서 정의만 받아 둔 경우, 인증 직후 재조회 때는 값만 다시 받는다
     const defsCacheRef = useRef<{ projectId: number; defs: FieldDef[] } | null>(null);
 
-    const needsAuth = requiresTotp && !totpVerified;
+    // 세팅 정보는 팀 설정과 무관하게 항상 TOTP 필수 (docs/adr/세팅-정보-TOTP-필수.md)
+    const needsAuth = !totpVerified;
 
     // TOTP 인증이 만료되면 열려 있던 세팅 탭을 닫는다 (노출된 secret 도 언마운트로 함께 초기화)
     if (needsAuth && tab === "setting") {
@@ -284,7 +283,7 @@ function ProjectDetailTabs({
     }
 
     function handleRevealError(err: unknown) {
-        if (requiresTotp && err instanceof ProjectFieldsApiError && err.status === 403) {
+        if (err instanceof ProjectFieldsApiError && err.status === 403) {
             onTotpInvalid();
             onTotpRequired(() => setTab("setting"));
         }
@@ -310,7 +309,7 @@ function ProjectDetailTabs({
         let cancelled = false;
         void (async () => {
             try {
-                // TOTP 필수 팀은 인증 전 값 조회가 403 이므로 정의만 불러온다 (인증·만료 시 needsAuth 변화로 다시 실행)
+                // 인증 전 값 조회는 403 이므로 정의만 불러온다 (인증·만료 시 needsAuth 변화로 다시 실행)
                 const cached = defsCacheRef.current?.projectId === p.id ? defsCacheRef.current.defs : null;
                 const [d, v] = await Promise.all([
                     cached ? Promise.resolve(cached) : pf.loadDefs(p.id),
@@ -320,7 +319,7 @@ function ProjectDetailTabs({
                 if (!cancelled) { setDefs(d); setValues(v); setValuesReady(!needsAuth); setFieldsError(null); setLoaded(true); }
             } catch (err) {
                 // 서버 토큰이 화면보다 먼저 만료된 경우 — 인증 상태를 풀면 needsAuth 로 다시 불러온다
-                if (requiresTotp && err instanceof ProjectFieldsApiError && err.status === 403) {
+                if (err instanceof ProjectFieldsApiError && err.status === 403) {
                     if (!cancelled) onTotpInvalid();
                     return;
                 }
@@ -335,7 +334,7 @@ function ProjectDetailTabs({
             }
         })();
         return () => { cancelled = true; };
-    }, [p.id, pf, totpToken, needsAuth, requiresTotp, onTotpInvalid, reloadKey]);
+    }, [p.id, pf, totpToken, needsAuth, onTotpInvalid, reloadKey]);
 
     const valueMap = new Map(values.map((v) => [v.field_def_id, { value: v.value, has_secret: v.has_secret }]));
 
@@ -371,7 +370,7 @@ function ProjectDetailTabs({
                             tab === "setting" ? "bg-white text-stone-800 shadow-sm" : "text-stone-400 hover:text-stone-600"
                         }`}
                     >
-                        세팅 정보{requiresTotp && <i className="ri-lock-line text-[10px] ml-1" aria-hidden />}
+                        세팅 정보<i className="ri-lock-line text-[10px] ml-1" aria-hidden />
                     </button>
                 </div>
                 <button
@@ -559,8 +558,8 @@ export default function ManagePage() {
     const [modalValuesFailed, setModalValuesFailed] = useState(false);
     // TOTP 관련 state (팀 레벨)
     const totp = useTotp(teamId);
-    const [teamRequiresTotp, setTeamRequiresTotp] = useState(false);
-    const [userHasTotp, setUserHasTotp] = useState(false);
+    // null = 아직 확인 전 — OTP 창에서 설정 안내를 성급히 보이지 않도록 구분한다
+    const [userHasTotp, setUserHasTotp] = useState<boolean | null>(null);
     const [totpVerifiedAt, setTotpVerifiedAt] = useState<number>(0);
     const [totpToken, setTotpToken] = useState<string>("");
     const totpVerified = totpVerifiedAt > 0 && Date.now() - totpVerifiedAt < TOTP_EXPIRY_MS;
@@ -584,8 +583,8 @@ export default function ManagePage() {
         setTotpToken("");
     }, []);
 
-    // TOTP 보호 팀에서 인증이 만료되면 수정 모달의 세팅 탭·변경 이력 패널을 닫는다
-    const totpLocked = teamRequiresTotp && !totpVerified;
+    // TOTP 인증이 만료되면 수정 모달의 세팅 탭·변경 이력 패널을 닫는다
+    const totpLocked = !totpVerified;
     if (totpLocked && modalTab === "setting") {
         setModalTab("basic");
     }
@@ -618,11 +617,33 @@ export default function ManagePage() {
                 setTotpError(result.message || "코드가 올바르지 않습니다.");
                 setTotpInput("");
             }
-        } catch {
-            setTotpError("인증 요청에 실패했습니다. 다시 시도해 주세요.");
+        } catch (err) {
+            // 잠금(429) 등 서버가 준 안내를 그대로 보여 준다
+            setTotpError(err instanceof Error && err.message ? err.message : "인증 요청에 실패했습니다. 다시 시도해 주세요.");
             setTotpInput("");
         } finally { setTotpVerifying(false); }
     };
+    /**
+     * 세팅 정보 쓰기는 TOTP 필수 — 인증돼 있으면 바로, 아니면 OTP 창으로 인증한 뒤 실행한다.
+     * 서버가 토큰을 거부하면(만료) 인증 상태를 풀어 다음 시도에 다시 묻는다.
+     */
+    async function runWithTotp(action: (token: string) => Promise<void>, failMessage: string) {
+        const run = async (token: string) => {
+            try {
+                await action(token);
+            } catch (err) {
+                if (err instanceof ProjectFieldsApiError && err.status === 403) invalidateTotp();
+                showToastMsg(`${failMessage}: ${err instanceof Error ? err.message : "알 수 없는 오류"}`);
+            }
+        };
+        if (totpVerified && totpToken) {
+            await run(totpToken);
+            return;
+        }
+        setTotpModal({ callback: (token) => { if (token) void run(token); } });
+        setTotpInput("");
+        setTotpError("");
+    }
     const historyProject = historyProjectId
         ? projects.find((p) => p.id === historyProjectId)
         : null;
@@ -715,6 +736,7 @@ export default function ManagePage() {
         setPrevTotpResetKey(totpResetKey);
         setTotpVerifiedAt(0);
         setTotpToken("");
+        setUserHasTotp(null);
         setLoading(true);
         setLoadError(null);
     }
@@ -726,11 +748,9 @@ export default function ManagePage() {
                 await fetchData();
             })();
             void totp.checkStatus().then((status) => {
-                setTeamRequiresTotp(status.teamRequiresTotp);
                 setUserHasTotp(status.setupComplete);
             }).catch(() => {
-                // 상태 조회 실패 시 잠금 상태로 간주 (fail closed) — OTP 입력은 허용하고 최종 판단은 서버가 한다
-                setTeamRequiresTotp(true);
+                // 상태 조회 실패 시 OTP 입력을 허용하고 최종 판단은 서버가 한다
                 setUserHasTotp(true);
             });
         }
@@ -866,8 +886,8 @@ export default function ManagePage() {
             note: p.note ?? "",
         });
         // 기본 필드 ensure + 로드
-        // TOTP 필수 팀은 인증 전 값 조회가 403 이므로 정의만 불러오고, 값은 인증 직후 loadModalFieldValues 가 채운다
-        let valuesLocked = teamRequiresTotp && !totpVerified;
+        // 인증 전 값 조회는 403 이므로 정의만 불러오고, 값은 인증 직후 loadModalFieldValues 가 채운다
+        let valuesLocked = !totpVerified;
         let defs: FieldDef[];
         let vals: Awaited<ReturnType<typeof pf.loadValues>>;
         try {
@@ -877,7 +897,7 @@ export default function ManagePage() {
                     ? Promise.resolve([])
                     : pf.loadValues(p.id, totpToken || undefined).catch((err) => {
                           // 화면상 인증 시간이 남아도 서버 토큰이 먼저 만료될 수 있다 — 잠금 상태로 연다
-                          if (teamRequiresTotp && err instanceof ProjectFieldsApiError && err.status === 403) {
+                          if (err instanceof ProjectFieldsApiError && err.status === 403) {
                               valuesLocked = true;
                               invalidateTotp();
                               return [];
@@ -955,7 +975,7 @@ export default function ManagePage() {
             if (generation !== projEditGenRef.current || requestGen !== valuesReqGenRef.current) return;
             setModalValuesFailed(true);
             // 서버 토큰이 먼저 만료됐으면 잠금 상태로 되돌린다 (세팅 탭은 잠금 시 자동으로 닫힘)
-            if (teamRequiresTotp && err instanceof ProjectFieldsApiError && err.status === 403) {
+            if (err instanceof ProjectFieldsApiError && err.status === 403) {
                 invalidateTotp();
             }
             showToastMsg(
@@ -1002,11 +1022,32 @@ export default function ManagePage() {
         }));
     }
 
-    async function saveProject() {
+    /** 저장할 커스텀 필드 값 (시스템 필드 + 기타 커스텀) — 값을 불러오지 못한 상태의 빈 칸은 보내지 않는다 */
+    function pendingFieldValues() {
+        return modalDefs
+            .map((def) => ({ field_def_id: def.id, value: modalValues[def.name]?.trim() || null }))
+            .filter((f) => {
+                const def = modalDefs.find((d) => d.id === f.field_def_id);
+                if (def?.field_type === "secret" && !f.value) return false;
+                // 값을 불러오지 못한 상태(TOTP 미인증)에서 빈 칸을 보내면 저장된 값이 지워진다
+                if (!modalValuesLoaded && !f.value) return false;
+                return true;
+            });
+    }
+
+    async function saveProject(verifiedToken?: string) {
         if (readOnly || projSaving) return;
         if (!projForm.name.trim()) return alert("프로젝트명은 필수예요");
         if (!projForm.members.length)
             return alert("담당자를 1명 이상 선택해 주세요");
+        // 필드 값 저장은 TOTP 필수 — 저장할 값이 있는데 인증 전이면 OTP 를 먼저 받는다
+        const fieldToken = verifiedToken ?? (totpVerified ? totpToken : "");
+        if (editProj && modalDefs.length > 0 && pendingFieldValues().length > 0 && !fieldToken) {
+            setTotpModal({ callback: (token) => { if (token) void saveProject(token); } });
+            setTotpInput("");
+            setTotpError("");
+            return;
+        }
         setProjSaving(true);
         try {
             const langStr =
@@ -1050,56 +1091,15 @@ export default function ManagePage() {
                 }
                 projectId = inserted?.id ?? null;
             }
-            // 고정 필드 변경 이력 기록
-            if (editProj && teamId) {
-                const fixedFieldLabels: Record<string, string> = {
-                    name: "프로젝트명", client: "고객사", pm: "PM",
-                    developer: "개발자", designer: "디자이너",
-                    frequency: "빈도", prev_member: "이전 담당자", note: "비고",
-                };
-                const oldVals: Record<string, string | null> = {
-                    name: editProj.name, client: editProj.client,
-                    pm: editProj.pm, developer: editProj.developer,
-                    designer: editProj.designer, frequency: editProj.frequency,
-                    prev_member: editProj.prev_member, note: editProj.note,
-                };
-                const newVals: Record<string, string | null> = {
-                    name: payload.name, client: payload.client,
-                    pm: payload.pm, developer: payload.developer,
-                    designer: payload.designer, frequency: payload.frequency,
-                    prev_member: payload.prev_member, note: payload.note,
-                };
-                const entries = Object.keys(fixedFieldLabels)
-                    .filter((k) => (oldVals[k] ?? "") !== (newVals[k] ?? ""))
-                    .map((k) => ({
-                        field_label: fixedFieldLabels[k],
-                        old_value: oldVals[k] || null,
-                        new_value: newVals[k] || null,
-                        action: oldVals[k] ? "update" : "create",
-                    }));
-                if (entries.length > 0) {
-                    fetch("/api/project-fields/history", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ teamId, projectId, entries }),
-                    }).catch(() => {});
-                }
-            }
+            // 고정 필드 변경 이력은 projects UPDATE 트리거가 기록한다 (V73)
             // 커스텀 필드 값 저장 (시스템 필드 + 기타 커스텀, 변경 이력은 values API에서 자동 기록)
             if (projectId && modalDefs.length > 0) {
-                const fields = modalDefs
-                    .map((def) => ({ field_def_id: def.id, value: modalValues[def.name]?.trim() || null }))
-                    .filter((f) => {
-                        const def = modalDefs.find((d) => d.id === f.field_def_id);
-                        if (def?.field_type === "secret" && !f.value) return false;
-                        // 값을 불러오지 못한 상태(TOTP 미인증)에서 빈 칸을 보내면 저장된 값이 지워진다
-                        if (!modalValuesLoaded && !f.value) return false;
-                        return true;
-                    });
+                const fields = pendingFieldValues();
                 if (fields.length > 0) {
                     try {
-                        await pf.saveValues(projectId, fields);
+                        await pf.saveValues(projectId, fields, fieldToken);
                     } catch (err) {
+                        if (err instanceof ProjectFieldsApiError && err.status === 403) invalidateTotp();
                         showToastMsg(
                             "커스텀 필드 저장 실패: " +
                                 (err instanceof Error ? err.message : "알 수 없는 오류"),
@@ -1366,29 +1366,26 @@ export default function ManagePage() {
         if (!deleteTarget) return;
         setDeleting(true);
         try {
+            if (deleteTarget.type === "project") {
+                // 프로젝트 삭제는 세팅 정보까지 지우므로 TOTP 인증 후 서버 API 로만 한다 (V73)
+                const projectId = deleteTarget.id;
+                await runWithTotp(async (token) => {
+                    await pf.deleteProject(projectId, token);
+                    setDeleteTarget(null);
+                    await loadData();
+                }, "삭제에 실패했습니다");
+                return;
+            }
             // Supabase는 실패 시 throw 대신 { error }를 반환하므로 명시적으로 확인한다
-            if (deleteTarget.type === "project") {
-                const { error } = await supabase
-                    .from("projects")
-                    .delete()
-                    .eq("id", deleteTarget.id)
-                    .eq("team_id", teamId);
-                if (error) throw error;
-            } else {
-                const { error } = await supabase
-                    .from("accessibility")
-                    .delete()
-                    .eq("id", deleteTarget.id)
-                    .eq("team_id", teamId);
-                if (error) throw error;
-            }
+            const { error } = await supabase
+                .from("accessibility")
+                .delete()
+                .eq("id", deleteTarget.id)
+                .eq("team_id", teamId);
+            if (error) throw error;
             setDeleteTarget(null);
-            if (deleteTarget.type === "project") {
-                await loadData();
-            } else {
-                // accessibility:changed 리스너가 loadData 를 호출한다
-                notifyAccessibilityChanged();
-            }
+            // accessibility:changed 리스너가 loadData 를 호출한다
+            notifyAccessibilityChanged();
         } catch (err: unknown) {
             const e = err as { message?: string; details?: string; hint?: string; code?: string };
             const parts = [e.code, e.message, e.details, e.hint].filter(Boolean);
@@ -1736,7 +1733,6 @@ export default function ManagePage() {
                                                     onDelete={() => void deleteProject(p.id)}
                                                     onArchive={() => void toggleArchive(p.id, p.is_archived ?? false)}
                                                     onHistory={() => setHistoryProjectId(p.id)}
-                                                    requiresTotp={teamRequiresTotp}
                                                     totpVerified={totpVerified}
                                                     totpToken={totpToken}
                                                     onTotpRequired={(cb) => { setTotpModal({ callback: cb }); setTotpInput(""); setTotpError(""); }}
@@ -2035,7 +2031,7 @@ export default function ManagePage() {
                                 <div className="flex rounded-lg bg-stone-100 p-0.5 mb-4">
                                     <button type="button" onClick={() => setModalTab("basic")} className={`flex-1 py-2 text-xs font-medium rounded-md transition-all ${modalTab === "basic" ? "bg-white text-stone-800 shadow-sm" : "text-stone-400 hover:text-stone-600"}`}>기본 정보</button>
                                     <button type="button" onClick={() => {
-                                        if (teamRequiresTotp && !totpVerified) {
+                                        if (!totpVerified) {
                                             setTotpModal({
                                                 callback: (token) => {
                                                     if (token) void loadModalFieldValues(token);
@@ -2050,7 +2046,7 @@ export default function ManagePage() {
                                             setModalTab("setting");
                                         }
                                     }} className={`flex-1 py-2 text-xs font-medium rounded-md transition-all ${modalTab === "setting" ? "bg-white text-stone-800 shadow-sm" : "text-stone-400 hover:text-stone-600"}`}>
-                                        세팅 정보{teamRequiresTotp && <i className="ri-lock-line text-[10px] ml-1" aria-hidden />}
+                                        세팅 정보<i className="ri-lock-line text-[10px] ml-1" aria-hidden />
                                     </button>
                                 </div>
 
@@ -2097,9 +2093,17 @@ export default function ManagePage() {
                                             savedSecrets={savedSecrets}
                                             onReorder={setExtraFields}
                                             onDelete={async (field) => {
-                                                if (field.defId) await pf.deleteDef(field.defId);
-                                                setExtraFields((prev) => prev.filter((f) => f.key !== field.key));
-                                                setModalValues((prev) => { const next = { ...prev }; delete next[field.key]; return next; });
+                                                const removeFromForm = () => {
+                                                    setExtraFields((prev) => prev.filter((f) => f.key !== field.key));
+                                                    setModalValues((prev) => { const next = { ...prev }; delete next[field.key]; return next; });
+                                                };
+                                                const defId = field.defId;
+                                                if (!defId) { removeFromForm(); return; }
+                                                // 정의 삭제는 저장된 값까지 지우므로 TOTP 인증 후에만 한다
+                                                await runWithTotp(async (token) => {
+                                                    await pf.deleteDef(defId, token);
+                                                    removeFromForm();
+                                                }, "필드 삭제 실패");
                                             }}
                                             onAdd={async (label, fieldType) => {
                                                 if (!editProj) return;
@@ -2152,15 +2156,15 @@ export default function ManagePage() {
                                                 if (added) setModalValues((prev) => ({ ...prev, [added.name]: "" }));
                                             }}
                                             onDeleteField={async (defId) => {
-                                                await pf.deleteDef(defId);
+                                                await pf.deleteDef(defId, totpToken);
                                                 setModalDefs((prev) => prev.filter((d) => d.id !== defId));
                                             }}
                                             onRenameField={async (defId, newLabel) => {
-                                                await pf.updateDef(defId, { label: newLabel } as import("./useProjectFields").FieldDef);
+                                                await pf.updateDef(defId, { label: newLabel } as import("./useProjectFields").FieldDef, totpToken);
                                                 setModalDefs((prev) => prev.map((d) => d.id === defId ? { ...d, label: newLabel } : d));
                                             }}
                                             onReorderFields={async (reorder) => {
-                                                await pf.reorderDefs(reorder);
+                                                await pf.reorderDefs(reorder, totpToken);
                                                 setModalDefs((prev) => prev.map((d) => { const r = reorder.find((x) => x.id === d.id); return r ? { ...d, sort_order: r.sort_order } : d; }));
                                             }}
                                         />
@@ -2179,15 +2183,15 @@ export default function ManagePage() {
                                                 if (added) setModalValues((prev) => ({ ...prev, [added.name]: "" }));
                                             }}
                                             onDeleteField={async (defId) => {
-                                                await pf.deleteDef(defId);
+                                                await pf.deleteDef(defId, totpToken);
                                                 setModalDefs((prev) => prev.filter((d) => d.id !== defId));
                                             }}
                                             onRenameField={async (defId, newLabel) => {
-                                                await pf.updateDef(defId, { label: newLabel } as import("./useProjectFields").FieldDef);
+                                                await pf.updateDef(defId, { label: newLabel } as import("./useProjectFields").FieldDef, totpToken);
                                                 setModalDefs((prev) => prev.map((d) => d.id === defId ? { ...d, label: newLabel } : d));
                                             }}
                                             onReorderFields={async (reorder) => {
-                                                await pf.reorderDefs(reorder);
+                                                await pf.reorderDefs(reorder, totpToken);
                                                 setModalDefs((prev) => prev.map((d) => { const r = reorder.find((x) => x.id === d.id); return r ? { ...d, sort_order: r.sort_order } : d; }));
                                             }}
                                         />
@@ -2714,7 +2718,9 @@ export default function ManagePage() {
                                 <h3 className="text-base font-bold text-stone-800">OTP 인증</h3>
                                 <p className="text-xs text-stone-400 mt-1">Google Authenticator 코드를 입력하세요</p>
                             </div>
-                            {!userHasTotp ? (
+                            {userHasTotp === null ? (
+                                <p className="text-xs text-stone-400 text-center py-4">확인 중...</p>
+                            ) : !userHasTotp ? (
                                 <div className="text-center">
                                     <p className="text-xs text-stone-500 mb-4">Google Authenticator를 먼저 설정해야 합니다.</p>
                                     <button

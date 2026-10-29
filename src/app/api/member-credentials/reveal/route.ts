@@ -6,7 +6,6 @@ import {
 import { internalErrorResponse } from "@/shared/server/apiResponse";
 import { decryptField } from "@/shared/server/fieldEncryption";
 import { validateVerifyToken } from "@/shared/server/pinToken";
-import { loadNormalizedIdentity } from "@/features/identity/server/identityRepository";
 import {
     requestRateLimitKey,
     consumeSharedRateLimit,
@@ -42,7 +41,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 인증
-    const { user, role } = await getServerUserRole(teamId);
+    const { user, role, profileId } = await getServerUserRole(teamId);
     if (!user?.email || !role) {
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
@@ -60,24 +59,25 @@ export async function POST(req: NextRequest) {
     try {
         const svc = createServiceSupabaseClient();
 
-        // TOTP 토큰 서버 검증
-        const identity = await loadNormalizedIdentity(svc, user.email);
-        const profileId = identity?.profile?.id;
-        if (!profileId || !(await validateVerifyToken(svc, teamId, totpToken, profileId))) {
+        // TOTP 토큰 서버 검증과 자격증명 조회는 서로 독립이므로 함께 보내 왕복을 줄인다.
+        // 조회한 행은 TOTP 검증을 통과한 뒤에만 쓴다.
+        const [tokenValid, { data: row, error }] = await Promise.all([
+            profileId ? validateVerifyToken(svc, teamId, totpToken, profileId) : false,
+            svc
+                .from("member_credentials")
+                .select("profile_id, encrypted_pw")
+                .eq("id", credentialId)
+                .eq("team_id", teamId)
+                .maybeSingle(),
+        ]);
+        if (!tokenValid) {
             return NextResponse.json(
                 { message: "TOTP token invalid or expired" },
                 { status: 403 },
             );
         }
 
-        // 자격증명 조회 + 소유권 확인 + 복호화
-        const { data: row, error } = await svc
-            .from("member_credentials")
-            .select("profile_id, encrypted_pw")
-            .eq("id", credentialId)
-            .eq("team_id", teamId)
-            .maybeSingle();
-
+        // 소유권 확인 + 복호화
         if (error) throw error;
         if (!row?.encrypted_pw) {
             return NextResponse.json(

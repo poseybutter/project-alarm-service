@@ -6,7 +6,6 @@ import {
 import { internalErrorResponse } from "@/shared/server/apiResponse";
 import { encryptField } from "@/shared/server/fieldEncryption";
 import { hasAdminPermission } from "@/features/admin/server/adminRepository";
-import { loadNormalizedIdentity } from "@/features/identity/server/identityRepository";
 
 /** 자격증명 관리 권한 — 역할 문자열이 아니라 권한(members.manage)으로 판정 */
 const CREDENTIAL_MANAGE_PERMISSION = "members.manage" as const;
@@ -44,7 +43,7 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ message: "teamId is required" }, { status: 400 });
     }
 
-    const { user, role } = await getServerUserRole(teamId);
+    const { user, role, profileId } = await getServerUserRole(teamId);
     if (!user?.email || !role) {
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
@@ -52,20 +51,25 @@ export async function GET(req: NextRequest) {
     try {
         const svc = createServiceSupabaseClient();
 
-        // 메모(notes)는 본인 것 또는 관리 권한자만 볼 수 있다
-        const [identity, canManage] = await Promise.all([
-            loadNormalizedIdentity(svc, user.email),
+        // 관리 권한 판정·팀 멤버십·자격증명은 서로 독립이므로 함께 조회한다.
+        // 관리 권한 판정은 세션을 다시 읽으므로 위 세션 확인(토큰 갱신 포함)이 끝난 뒤에 시작한다.
+        const [canManage, membershipsRes, credsRes] = await Promise.all([
             hasAdminPermission(teamId, CREDENTIAL_MANAGE_PERMISSION),
+            svc
+                .from("team_memberships")
+                .select("profile_id, profiles!inner(id, display_name, email, avatar_url)")
+                .eq("team_id", teamId)
+                .eq("status", "active"),
+            svc
+                .from("member_credentials")
+                .select("id, profile_id, label, encrypted_pw, notes, sort_order, updated_at")
+                .eq("team_id", teamId)
+                .order("sort_order"),
         ]);
-        const actorProfileId = identity?.profile?.id ?? null;
+        // 메모(notes)는 본인 것 또는 관리 권한자만 볼 수 있다
+        const actorProfileId = profileId;
 
-        // 팀 멤버십 + 프로필 조회
-        const { data: memberships, error: mErr } = await svc
-            .from("team_memberships")
-            .select("profile_id, profiles!inner(id, display_name, email, avatar_url)")
-            .eq("team_id", teamId)
-            .eq("status", "active");
-
+        const { data: memberships, error: mErr } = membershipsRes;
         if (mErr) throw mErr;
 
         const memberMap = new Map<string, MemberInfo>();
@@ -84,13 +88,7 @@ export async function GET(req: NextRequest) {
             });
         }
 
-        // 자격증명 조회
-        const { data: creds, error: cErr } = await svc
-            .from("member_credentials")
-            .select("id, profile_id, label, encrypted_pw, notes, sort_order, updated_at")
-            .eq("team_id", teamId)
-            .order("sort_order");
-
+        const { data: creds, error: cErr } = credsRes;
         if (cErr) throw cErr;
 
         const members = [...memberMap.values()].map((member) => ({

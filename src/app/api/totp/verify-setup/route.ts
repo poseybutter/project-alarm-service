@@ -4,6 +4,7 @@ import {
     getServerUserRole,
 } from "@/infrastructure/supabase/server";
 import { internalErrorResponse } from "@/shared/server/apiResponse";
+import { hasRecentSignIn, reauthRequiredResponse } from "@/shared/server/recentSignIn";
 import {
     requestRateLimitKey,
     consumeSharedRateLimit,
@@ -33,10 +34,13 @@ export async function POST(req: NextRequest) {
         );
     }
 
-    const { user, role } = await getServerUserRole(teamId);
+    const { supabase, user, role } = await getServerUserRole(teamId);
     if (!user?.email || !role) {
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
+    // 등록 전 계정은 세션 쿠키만 탈취해도 공격자가 자기 OTP 를 먼저 등록할 수 있다 —
+    // 최근에 실제로 다시 로그인한 세션에서만 등록·확정을 허용한다
+    if (!(await hasRecentSignIn(supabase))) return reauthRequiredResponse();
 
     const rlKey = requestRateLimitKey(req, "totp-verify-setup", `${teamId}:${user.email}`);
     const rl = await consumeSharedRateLimit(rlKey, {

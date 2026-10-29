@@ -61,6 +61,7 @@ export function verifyTotpCodeStep(secret: string, code: string): number | null 
  * 같은 step 이하의 코드는 이미 사용된 것으로 보고 false 를 반환한다.
  * 단일 UPDATE ... WHERE last_used_step < step 이므로 동시 요청에서도
  * 정확히 하나만 성공한다. 컬럼이 없거나 DB 오류면 예외를 던진다(fail-closed).
+ * 성공하면 연속 실패 횟수·잠금(V73)도 함께 초기화한다.
  */
 export async function consumeTotpStep(
     client: SupabaseClient,
@@ -69,10 +70,36 @@ export async function consumeTotpStep(
 ): Promise<boolean> {
     const { data, error } = await client
         .from("totp_secrets")
-        .update({ last_used_step: step })
+        .update({ last_used_step: step, failed_attempts: 0, locked_until: null })
         .eq("id", secretRowId)
         .or(`last_used_step.is.null,last_used_step.lt.${Math.trunc(step)}`)
         .select("id");
     if (error) throw error;
     return (data?.length ?? 0) > 0;
+}
+
+/**
+ * 틀린 코드 1회를 기록한다 (V73 record_totp_failure — 원자적 증가).
+ * 5회째마다 잠금 시간이 15분부터 두 배씩 늘어난다(최대 24시간). 잠금 시각(ISO) 또는 null 을 돌려준다.
+ */
+export async function recordTotpFailure(
+    client: SupabaseClient,
+    secretRowId: number,
+): Promise<string | null> {
+    const { data, error } = await client.rpc("record_totp_failure", {
+        p_secret_id: secretRowId,
+    });
+    if (error) throw error;
+    return typeof data === "string" ? data : null;
+}
+
+/** 잠금이 남아 있으면 남은 초, 아니면 0 */
+export function totpLockRemainingSeconds(
+    lockedUntil: string | null | undefined,
+    now = Date.now(),
+): number {
+    if (!lockedUntil) return 0;
+    const until = Date.parse(lockedUntil);
+    if (Number.isNaN(until) || until <= now) return 0;
+    return Math.ceil((until - now) / 1000);
 }

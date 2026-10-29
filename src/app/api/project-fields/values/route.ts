@@ -5,7 +5,7 @@ import {
 } from "@/infrastructure/supabase/server";
 import { internalErrorResponse } from "@/shared/server/apiResponse";
 import { encryptField } from "@/shared/server/fieldEncryption";
-import { enforceTeamTotp } from "@/shared/server/totpGate";
+import { enforceTotp } from "@/shared/server/totpGate";
 
 type FieldEntry = {
     field_def_id: number;
@@ -29,7 +29,18 @@ export async function GET(req: NextRequest) {
         );
     }
 
-    const { user, role } = await getServerUserRole(teamId);
+    let pid: number | null = null;
+    if (projectId) {
+        pid = Number(projectId);
+        if (Number.isNaN(pid)) {
+            return NextResponse.json(
+                { message: "projectId must be a number" },
+                { status: 400 },
+            );
+        }
+    }
+
+    const { user, role, profileId } = await getServerUserRole(teamId);
     if (!user?.email || !role) {
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
@@ -37,28 +48,23 @@ export async function GET(req: NextRequest) {
     try {
         const svc = createServiceSupabaseClient();
 
-        // secret 원문은 secrets/reveal 에서만 복호화한다. 다만 TOTP 필수 팀은
-        // 일반 필드 값도 TOTP 잠금 대상이므로 x-totp-token 헤더를 서버에서 검증한다.
-        const totpDenied = await enforceTeamTotp(svc, req, teamId, user.email);
-        if (totpDenied) return totpDenied;
-
         let query = svc
             .from("project_field_values")
             .select("id, project_id, field_def_id, value, encrypted_value, updated_at")
             .eq("team_id", teamId);
+        if (pid !== null) query = query.eq("project_id", pid);
 
-        if (projectId) {
-            const pid = Number(projectId);
-            if (Number.isNaN(pid)) {
-                return NextResponse.json(
-                    { message: "projectId must be a number" },
-                    { status: 400 },
-                );
-            }
-            query = query.eq("project_id", pid);
-        }
+        // secret 원문은 secrets/reveal 에서만 복호화한다. 일반 필드 값도 TOTP 잠금 대상이므로
+        // x-totp-token 헤더를 서버에서 검증한다 (팀 설정과 무관하게 항상).
+        // 값 조회는 TOTP 검사와 함께 보내 왕복을 줄이고, 검사를 통과했을 때만 응답에 담는다.
+        const [totpDenied, valuesRes] = await Promise.all([
+            enforceTotp(svc, req, teamId, profileId),
+            Promise.allSettled([query]).then(([r]) => r),
+        ]);
+        if (totpDenied) return totpDenied;
 
-        const { data, error } = await query;
+        if (valuesRes.status === "rejected") throw valuesRes.reason;
+        const { data, error } = valuesRes.value;
         if (error) throw error;
 
         // encrypted_value가 있으면 마스킹 처리, 원문은 보내지 않음
@@ -96,7 +102,7 @@ export async function PUT(req: NextRequest) {
         );
     }
 
-    const { user, role } = await getServerUserRole(teamId);
+    const { user, role, profileId } = await getServerUserRole(teamId);
     if (!user?.email || !role) {
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
@@ -106,6 +112,11 @@ export async function PUT(req: NextRequest) {
 
     try {
         const svc = createServiceSupabaseClient();
+
+        // 세팅 정보 덮어쓰기·삭제도 열람과 같은 기준으로 TOTP 를 요구한다
+        const totpDenied = await enforceTotp(svc, req, teamId, profileId);
+        if (totpDenied) return totpDenied;
+
         const now = new Date().toISOString();
 
         // 1. 필드 정의 조회 (secret 여부 판별용 + 프로젝트 소유권 검증)

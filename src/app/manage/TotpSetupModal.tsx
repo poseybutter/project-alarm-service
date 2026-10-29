@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import { signInWithGoogle } from "@/infrastructure/supabase/auth";
+import { TotpApiError } from "./useTotp";
 
 type TotpSetupModalProps = {
     open: boolean;
@@ -11,7 +13,7 @@ type TotpSetupModalProps = {
     verifySetup: (code: string) => Promise<{ ok: boolean; message?: string }>;
 };
 
-type Step = "loading" | "scan" | "verify" | "done";
+type Step = "loading" | "scan" | "verify" | "done" | "reauth";
 
 export default function TotpSetupModal({
     open,
@@ -51,8 +53,12 @@ export default function TotpSetupModal({
                 setSecret(s);
                 setStep("scan");
             })
-            .catch(() => {
+            .catch((err) => {
                 if (!active) return;
+                if (err instanceof TotpApiError && err.reauthRequired) {
+                    setStep("reauth");
+                    return;
+                }
                 setError("TOTP 셋업에 실패했습니다.");
                 setStep("scan");
             });
@@ -82,7 +88,11 @@ export default function TotpSetupModal({
                 setCode("");
                 inputRef.current?.focus();
             }
-        } catch {
+        } catch (err) {
+            if (err instanceof TotpApiError && err.reauthRequired) {
+                setStep("reauth");
+                return;
+            }
             setError("검증에 실패했습니다.");
         } finally {
             setVerifying(false);
@@ -199,6 +209,31 @@ export default function TotpSetupModal({
                             </button>
                         </div>
                     </>
+                )}
+
+                {step === "reauth" && (
+                    <div className="py-4 text-center">
+                        <p className="text-xs leading-5 text-stone-500 mb-4">
+                            보안을 위해 OTP 등록은 최근 10분 안에 로그인한 상태에서만 할 수 있습니다.
+                            다시 로그인한 뒤 등록을 이어 주세요.
+                        </p>
+                        <div className="flex gap-2">
+                            <button
+                                type="button"
+                                onClick={() => void signInWithGoogle(`${window.location.pathname}${window.location.search}`)}
+                                className="flex-1 rounded-lg bg-amber-500 py-2.5 text-sm font-bold text-white hover:bg-amber-600"
+                            >
+                                다시 로그인
+                            </button>
+                            <button
+                                type="button"
+                                onClick={onClose}
+                                className="rounded-lg border border-stone-200 px-4 py-2.5 text-sm font-medium text-stone-600 hover:bg-stone-50"
+                            >
+                                취소
+                            </button>
+                        </div>
+                    </div>
                 )}
 
                 {step === "done" && (

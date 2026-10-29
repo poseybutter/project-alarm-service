@@ -4,6 +4,7 @@ import {
     getServerUserRole,
 } from "@/infrastructure/supabase/server";
 import { internalErrorResponse } from "@/shared/server/apiResponse";
+import { enforceTotp } from "@/shared/server/totpGate";
 
 type DefBody = {
     teamId?: string;
@@ -175,7 +176,7 @@ export async function PATCH(req: NextRequest) {
         );
     }
 
-    const { user, role } = await getServerUserRole(teamId);
+    const { user, role, profileId } = await getServerUserRole(teamId);
     if (!user?.email || !role) {
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
@@ -185,6 +186,10 @@ export async function PATCH(req: NextRequest) {
 
     try {
         const svc = createServiceSupabaseClient();
+
+        // 필드 유형 변경(secret → text 등)·순서 변경도 세팅 정보 변경이므로 TOTP 를 요구한다
+        const totpDenied = await enforceTotp(svc, req, teamId, profileId);
+        if (totpDenied) return totpDenied;
 
         if (body.reorder && Array.isArray(body.reorder)) {
             const results = await Promise.all(
@@ -263,7 +268,7 @@ export async function DELETE(req: NextRequest) {
         );
     }
 
-    const { user, role } = await getServerUserRole(teamId);
+    const { user, role, profileId } = await getServerUserRole(teamId);
     if (!user?.email || !role) {
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
@@ -273,6 +278,11 @@ export async function DELETE(req: NextRequest) {
 
     try {
         const svc = createServiceSupabaseClient();
+
+        // 정의 삭제는 값·이력까지 지우므로(cascade) TOTP 를 요구한다
+        const totpDenied = await enforceTotp(svc, req, teamId, profileId);
+        if (totpDenied) return totpDenied;
+
         const { error } = await svc
             .from("project_field_definitions")
             .delete()
