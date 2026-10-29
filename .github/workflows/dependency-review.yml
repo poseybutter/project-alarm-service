@@ -10,6 +10,8 @@ permissions:
 jobs:
   dependency-review:
     name: Dependency review
+    # 비공개 저장소는 Dependency review 가 유료(GitHub Code Security)라 실패한다 — 공개일 때만 실행
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
