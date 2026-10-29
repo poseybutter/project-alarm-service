@@ -1,15 +1,16 @@
 import { supabase } from "@/infrastructure/supabase/client";
 
-// 구글 로그인
-export async function signInWithGoogle() {
+// 구글 로그인 — nextPath 를 주면 로그인 후 그 경로로 돌아온다 (재로그인 요구 시)
+export async function signInWithGoogle(nextPath?: string) {
     const siteUrl =
         typeof window === "undefined"
             ? process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"
             : window.location.origin;
     const next =
-        typeof window === "undefined"
+        nextPath ??
+        (typeof window === "undefined"
             ? null
-            : new URLSearchParams(window.location.search).get("next");
+            : new URLSearchParams(window.location.search).get("next"));
     const callbackUrl = new URL(`${siteUrl}/auth/callback`);
     if (next?.startsWith("/")) {
         callbackUrl.searchParams.set("next", next);

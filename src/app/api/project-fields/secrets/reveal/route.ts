@@ -6,7 +6,6 @@ import {
 import { internalErrorResponse } from "@/shared/server/apiResponse";
 import { decryptField } from "@/shared/server/fieldEncryption";
 import { validateVerifyToken } from "@/shared/server/pinToken";
-import { loadNormalizedIdentity } from "@/features/identity/server/identityRepository";
 import {
     requestRateLimitKey,
     consumeSharedRateLimit,
@@ -67,7 +66,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 인증
-    const { user, role } = await getServerUserRole(teamId);
+    const { user, role, profileId } = await getServerUserRole(teamId);
     if (!user?.email || !role) {
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
@@ -84,18 +83,14 @@ export async function POST(req: NextRequest) {
     // rate limit — 인증 후, 유저별 키. 인스턴스 간 공유되는 DB 카운터로 확정하고
     // DB 장애 시에는 거부(fail-closed)한다.
     const rlKey = requestRateLimitKey(req, "secret-reveal", `${teamId}:${user.email}`);
-    const [rl, teamRes, identityRes, rowsRes] = await Promise.allSettled([
+    const totpToken = body.totpToken?.trim() || "";
+    const [rl, tokenRes, rowsRes] = await Promise.allSettled([
         consumeSharedRateLimit(rlKey, {
             limit: 10,
             windowMs: 5 * 60 * 1000,
             failClosed: true,
         }),
-        svc
-            .from("teams")
-            .select("totp_required")
-            .eq("id", teamId)
-            .maybeSingle(),
-        loadNormalizedIdentity(svc, user.email),
+        profileId ? validateVerifyToken(svc, teamId, totpToken, profileId) : Promise.resolve(false),
         svc
             .from("project_field_values")
             .select("field_def_id, encrypted_value")
@@ -108,23 +103,13 @@ export async function POST(req: NextRequest) {
     if (!rl.value.allowed) return rateLimitResponse(rl.value.retryAfterSeconds);
 
     try {
-        if (teamRes.status === "rejected") throw teamRes.reason;
-        const { data: teamData, error: teamErr } = teamRes.value;
-        if (teamErr) throw teamErr;
-        const totpRequired = teamData?.totp_required ?? false;
-
-        // TOTP 토큰 검증 — 토큰 유무와 무관하게 항상 서버 검증 실행
-        if (totpRequired) {
-            if (identityRes.status === "rejected") throw identityRes.reason;
-            const identity = identityRes.value;
-            const profileId = identity?.profile?.id;
-            const totpToken = body.totpToken?.trim() || "";
-            if (!profileId || !(await validateVerifyToken(svc, teamId, totpToken, profileId))) {
-                return NextResponse.json(
-                    { message: "TOTP verification required" },
-                    { status: 403 },
-                );
-            }
+        // TOTP 토큰 검증 — 팀 설정과 무관하게 항상 요구한다 (docs/adr/세팅-정보-TOTP-필수.md)
+        if (tokenRes.status === "rejected") throw tokenRes.reason;
+        if (!tokenRes.value) {
+            return NextResponse.json(
+                { message: "TOTP verification required" },
+                { status: 403 },
+            );
         }
 
         if (rowsRes.status === "rejected") throw rowsRes.reason;

@@ -76,17 +76,18 @@ async function loadActiveTeamIds(teamIds: string[]): Promise<Set<string>> {
 export async function getServerUserRole(teamId: string) {
     const { supabase, user } = await getServerUser();
     if (!user?.email) {
-        return { supabase, user, role: null };
+        return { supabase, user, role: null, profileId: null };
     }
 
-    const normalized = await loadNormalizedIdentity(supabase, user.email);
+    // 팀 상태 조회는 teamId 만 있으면 되므로 신원 조회와 함께 보내 왕복을 줄인다 (판정 조건은 동일)
+    const [normalized, activeTeamIds] = await Promise.all([
+        loadNormalizedIdentity(supabase, user.email),
+        loadActiveTeamIds([teamId]),
+    ]);
     if (normalized?.profile && normalized.memberships.length > 0) {
         const membership = normalized.memberships.find(
             (item) => item.teamId === teamId,
         );
-        const activeTeamIds = membership
-            ? await loadActiveTeamIds([teamId])
-            : new Set<string>();
         const active =
             normalized.profile.accountStatus === "active" &&
             membership?.status === "active" &&
@@ -95,10 +96,12 @@ export async function getServerUserRole(teamId: string) {
             supabase,
             user,
             role: !active ? null : membership.role,
+            // 권한이 있을 때만 내준다 — TOTP 검증 등에서 신원을 다시 조회하지 않도록
+            profileId: !active ? null : normalized.profile.id,
         };
     }
 
-    return { supabase, user, role: null };
+    return { supabase, user, role: null, profileId: null };
 }
 
 export async function getServerCurrentTeamRole() {

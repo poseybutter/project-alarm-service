@@ -3,10 +3,19 @@
 import { useCallback, useMemo } from "react";
 
 export type TotpStatus = {
-    teamRequiresTotp: boolean;
     userHasTotp: boolean;
     setupComplete: boolean;
 };
+
+/** TOTP API 오류 — 서버가 재로그인을 요구했는지(reauthRequired) 구분할 수 있게 한다 */
+export class TotpApiError extends Error {
+    reauthRequired: boolean;
+    constructor(message: string, reauthRequired: boolean) {
+        super(message);
+        this.name = "TotpApiError";
+        this.reauthRequired = reauthRequired;
+    }
+}
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
     const res = await fetch(url, {
@@ -14,9 +23,10 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
         headers: { "Content-Type": "application/json", ...init?.headers },
     });
     if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(
-            (body as { message?: string }).message ?? `HTTP ${res.status}`,
+        const body = (await res.json().catch(() => ({}))) as { message?: string; reauthRequired?: boolean };
+        throw new TotpApiError(
+            body.message ?? `HTTP ${res.status}`,
+            body.reauthRequired === true,
         );
     }
     return res.json() as Promise<T>;
@@ -25,7 +35,7 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
 /** TOTP 인증 관련 API 호출 훅 */
 export function useTotp(teamId: string | null) {
     const checkStatus = useCallback(async (): Promise<TotpStatus> => {
-        if (!teamId) return { teamRequiresTotp: false, userHasTotp: false, setupComplete: false };
+        if (!teamId) return { userHasTotp: false, setupComplete: false };
         return api<TotpStatus>(
             `/api/totp/status?teamId=${encodeURIComponent(teamId)}`,
         );

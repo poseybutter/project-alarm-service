@@ -199,4 +199,31 @@ describe("getServerUserRole", () => {
 
         expect(role).toBeNull();
     });
+    it("권한이 있으면 TOTP 검증용 profileId 를 함께 반환한다", async () => {
+        signedInAs("member@example.com");
+        mockLoadNormalizedIdentity.mockResolvedValue(
+            profileWith("active", [
+                { teamId: TEAM, status: "active", role: "member" },
+            ]),
+        );
+
+        const { role, profileId } = await getServerUserRole(TEAM);
+
+        expect(role).toBe("member");
+        expect(profileId).toBe("p1");
+    });
+
+    it("권한이 없으면 profileId 도 내주지 않는다", async () => {
+        signedInAs("member@example.com");
+        mockLoadNormalizedIdentity.mockResolvedValue(
+            profileWith("suspended", [
+                { teamId: TEAM, status: "active", role: "admin" },
+            ]),
+        );
+
+        const { role, profileId } = await getServerUserRole(TEAM);
+
+        expect(role).toBeNull();
+        expect(profileId).toBeNull();
+    });
 });

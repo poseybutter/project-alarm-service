@@ -4,142 +4,10 @@ import {
     getServerUserRole,
 } from "@/infrastructure/supabase/server";
 import { internalErrorResponse } from "@/shared/server/apiResponse";
-import { enforceTeamTotp } from "@/shared/server/totpGate";
+import { enforceTotp } from "@/shared/server/totpGate";
 
 const PAGE_SIZE = 30;
-const VALID_ACTIONS = ["create", "update", "delete"] as const;
-const MAX_LABEL_LENGTH = 100;
-const MAX_VALUE_LENGTH = 10_000;
-const MAX_ENTRIES = 50;
-
-type HistoryEntry = {
-    field_label: string;
-    old_value: string | null;
-    new_value: string | null;
-    action: string;
-};
-
-type PostBody = {
-    teamId?: string;
-    projectId?: number;
-    entries?: HistoryEntry[];
-};
-
-/** POST — 고정 필드 등의 변경 이력을 직접 기록 */
-export async function POST(req: NextRequest) {
-    let body: PostBody;
-    try {
-        body = (await req.json()) as PostBody;
-    } catch {
-        return NextResponse.json({ message: "Invalid JSON" }, { status: 400 });
-    }
-
-    const teamId = body.teamId?.trim();
-    const projectId = body.projectId as number;
-    const entries = body.entries;
-    if (!teamId || !Number.isInteger(projectId) || !Array.isArray(entries) || !entries.length) {
-        return NextResponse.json(
-            { message: "teamId, projectId, entries are required" },
-            { status: 400 },
-        );
-    }
-
-    if (entries.length > MAX_ENTRIES) {
-        return NextResponse.json(
-            { message: `entries must not exceed ${MAX_ENTRIES} items` },
-            { status: 400 },
-        );
-    }
-
-    // 입력 검증
-    for (const e of entries) {
-        if (
-            typeof e !== "object" ||
-            e === null ||
-            !(VALID_ACTIONS as readonly string[]).includes(e.action)
-        ) {
-            return NextResponse.json(
-                { message: `Invalid action: ${e.action}` },
-                { status: 400 },
-            );
-        }
-        if (
-            typeof e.field_label !== "string" ||
-            !e.field_label ||
-            e.field_label.length > MAX_LABEL_LENGTH
-        ) {
-            return NextResponse.json(
-                { message: `field_label must be 1–${MAX_LABEL_LENGTH} characters` },
-                { status: 400 },
-            );
-        }
-        if (
-            (e.old_value != null && typeof e.old_value !== "string") ||
-            (e.new_value != null && typeof e.new_value !== "string")
-        ) {
-            return NextResponse.json(
-                { message: "old_value/new_value must be strings" },
-                { status: 400 },
-            );
-        }
-        if (e.old_value && e.old_value.length > MAX_VALUE_LENGTH) {
-            return NextResponse.json(
-                { message: `old_value must not exceed ${MAX_VALUE_LENGTH} characters` },
-                { status: 400 },
-            );
-        }
-        if (e.new_value && e.new_value.length > MAX_VALUE_LENGTH) {
-            return NextResponse.json(
-                { message: `new_value must not exceed ${MAX_VALUE_LENGTH} characters` },
-                { status: 400 },
-            );
-        }
-    }
-
-    const { user, role } = await getServerUserRole(teamId);
-    if (!user?.email || !role) {
-        return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-    }
-    // viewer 는 프로젝트를 수정할 수 없으므로 이력도 기록할 수 없다
-    if (role === "viewer") {
-        return NextResponse.json({ message: "Forbidden" }, { status: 403 });
-    }
-
-    try {
-        const svc = createServiceSupabaseClient();
-
-        // 다른 팀 프로젝트에 이력을 남기지 못하도록 소속 확인
-        const { data: project, error: projectErr } = await svc
-            .from("projects")
-            .select("id")
-            .eq("id", projectId)
-            .eq("team_id", teamId)
-            .maybeSingle();
-        if (projectErr) throw projectErr;
-        if (!project) {
-            return NextResponse.json({ message: "Project not found" }, { status: 404 });
-        }
-
-        const now = new Date().toISOString();
-        const rows = entries.map((e) => ({
-            team_id: teamId,
-            project_id: projectId,
-            field_def_id: 0,
-            field_label: e.field_label.slice(0, MAX_LABEL_LENGTH),
-            old_value: e.old_value?.slice(0, MAX_VALUE_LENGTH) ?? null,
-            new_value: e.new_value?.slice(0, MAX_VALUE_LENGTH) ?? null,
-            is_secret: false,
-            action: e.action,
-            changed_by: user.email!,
-            changed_at: now,
-        }));
-        const { error } = await svc.from("project_field_history").insert(rows);
-        if (error) throw error;
-        return NextResponse.json({ ok: true });
-    } catch (error) {
-        return internalErrorResponse("pf-history-post", error);
-    }
-}
+// 고정 필드(PM·개발자 등) 이력은 projects UPDATE 트리거가 기록한다 (V73) — 화면이 보내는 이력은 받지 않는다
 
 /** GET — 프로젝트의 변경 이력 (커서 페이지네이션) */
 export async function GET(req: NextRequest) {
@@ -157,7 +25,7 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ message: "cursor must be a number" }, { status: 400 });
     }
 
-    const { user, role } = await getServerUserRole(teamId);
+    const { user, role, profileId } = await getServerUserRole(teamId);
     if (!user?.email || !role) {
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
@@ -165,8 +33,8 @@ export async function GET(req: NextRequest) {
     try {
         const svc = createServiceSupabaseClient();
 
-        // TOTP 필수 팀은 이력(일반 필드 값 포함)도 TOTP 잠금 대상
-        const totpDenied = await enforceTeamTotp(svc, req, teamId, user.email);
+        // 이력(일반 필드 값 포함)도 TOTP 잠금 대상
+        const totpDenied = await enforceTotp(svc, req, teamId, profileId);
         if (totpDenied) return totpDenied;
 
         let query = svc

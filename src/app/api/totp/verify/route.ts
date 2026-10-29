@@ -9,12 +9,25 @@ import {
     consumeSharedRateLimit,
     rateLimitResponse,
 } from "@/shared/server/rateLimit";
-import { consumeTotpStep, verifyTotpCodeStep } from "@/shared/server/totp";
+import {
+    consumeTotpStep,
+    recordTotpFailure,
+    totpLockRemainingSeconds,
+    verifyTotpCodeStep,
+} from "@/shared/server/totp";
 import { decryptField } from "@/shared/server/fieldEncryption";
 import { issueVerifyToken } from "@/shared/server/pinToken";
 import { loadNormalizedIdentity } from "@/features/identity/server/identityRepository";
 
 type VerifyBody = { teamId?: string; code?: string };
+
+function totpLockedResponse(retryAfterSeconds: number) {
+    const minutes = Math.ceil(retryAfterSeconds / 60);
+    return NextResponse.json(
+        { message: `OTP 코드를 여러 번 잘못 입력해 ${minutes}분 동안 잠겼습니다.` },
+        { status: 429, headers: { "Retry-After": String(retryAfterSeconds) } },
+    );
+}
 
 /** POST — 런타임 TOTP 검증: 코드 확인 후 HMAC 토큰 발급 */
 export async function POST(req: NextRequest) {
@@ -63,7 +76,7 @@ export async function POST(req: NextRequest) {
         // 검증 완료된 TOTP 시크릿 조회
         const { data: row, error } = await svc
             .from("totp_secrets")
-            .select("id, encrypted_secret")
+            .select("id, encrypted_secret, locked_until")
             .eq("profile_id", profileId)
             .eq("team_id", teamId)
             .not("verified_at", "is", null)
@@ -76,10 +89,17 @@ export async function POST(req: NextRequest) {
             );
         }
 
+        // 연속 실패로 잠겨 있으면 코드를 확인하지 않는다 (대입 공격 누적 차단)
+        const lockedSeconds = totpLockRemainingSeconds(row.locked_until);
+        if (lockedSeconds > 0) return totpLockedResponse(lockedSeconds);
+
         const secret = decryptField(row.encrypted_secret);
         const step = verifyTotpCodeStep(secret, code);
 
         if (step === null) {
+            const lockedUntil = await recordTotpFailure(svc, row.id);
+            const newlyLocked = totpLockRemainingSeconds(lockedUntil);
+            if (newlyLocked > 0) return totpLockedResponse(newlyLocked);
             return NextResponse.json({ ok: false, message: "코드가 올바르지 않습니다." });
         }
 

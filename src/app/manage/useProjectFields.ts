@@ -124,7 +124,7 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
     return res.json() as Promise<T>;
 }
 
-/** TOTP 검증 토큰 헤더 — reveal 은 body 로, GET(values/history) 은 헤더로 전달한다 */
+/** TOTP 검증 토큰 헤더 — reveal 은 body 로, 그 외 조회·쓰기(values/history/definitions 변경) 는 헤더로 전달한다 */
 export const TOTP_TOKEN_HEADER = "x-totp-token";
 
 function totpHeaders(totpToken?: string): Record<string, string> {
@@ -215,10 +215,11 @@ export function useProjectFields(teamId: string | null) {
     );
 
     const updateDef = useCallback(
-        async (id: number, patch: Partial<FieldDef>) => {
+        async (id: number, patch: Partial<FieldDef>, totpToken?: string) => {
             if (!teamId) return;
             await api("/api/project-fields/definitions", {
                 method: "PATCH",
+                headers: totpHeaders(totpToken),
                 body: JSON.stringify({ teamId, id, ...patch }),
             });
         },
@@ -226,10 +227,11 @@ export function useProjectFields(teamId: string | null) {
     );
 
     const deleteDef = useCallback(
-        async (id: number) => {
+        async (id: number, totpToken?: string) => {
             if (!teamId) return;
             await api("/api/project-fields/definitions", {
                 method: "DELETE",
+                headers: totpHeaders(totpToken),
                 body: JSON.stringify({ teamId, id }),
             });
         },
@@ -237,10 +239,11 @@ export function useProjectFields(teamId: string | null) {
     );
 
     const reorderDefs = useCallback(
-        async (reorder: { id: number; sort_order: number }[]) => {
+        async (reorder: { id: number; sort_order: number }[], totpToken?: string) => {
             if (!teamId) return;
             await api("/api/project-fields/definitions", {
                 method: "PATCH",
+                headers: totpHeaders(totpToken),
                 body: JSON.stringify({ teamId, reorder }),
             });
         },
@@ -251,10 +254,12 @@ export function useProjectFields(teamId: string | null) {
         async (
             projectId: number,
             fields: { field_def_id: number; value: string | null }[],
+            totpToken?: string,
         ) => {
             if (!teamId) return;
             await api("/api/project-fields/values", {
                 method: "PUT",
+                headers: totpHeaders(totpToken),
                 body: JSON.stringify({ teamId, projectId, fields }),
             });
         },
@@ -293,6 +298,19 @@ export function useProjectFields(teamId: string | null) {
         [teamId],
     );
 
+    /** 프로젝트 삭제 — 세팅 정보(필드 값)까지 함께 지우므로 TOTP 토큰이 필요하다 */
+    const deleteProject = useCallback(
+        async (projectId: number, totpToken?: string) => {
+            if (!teamId) return;
+            await api("/api/projects", {
+                method: "DELETE",
+                headers: totpHeaders(totpToken),
+                body: JSON.stringify({ teamId, projectId }),
+            });
+        },
+        [teamId],
+    );
+
     const loadHistory = useCallback(
         async (
             projectId: number,
@@ -318,6 +336,7 @@ export function useProjectFields(teamId: string | null) {
         saveValues,
         revealSecret,
         revealSecrets,
+        deleteProject,
         loadHistory,
     }), [
         loadDefs,
@@ -330,6 +349,7 @@ export function useProjectFields(teamId: string | null) {
         saveValues,
         revealSecret,
         revealSecrets,
+        deleteProject,
         loadHistory,
     ]);
 }
