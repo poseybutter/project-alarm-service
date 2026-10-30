@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import { buildCsp, createNonce } from "./csp";
+
+function directives(csp: string) {
+    return Object.fromEntries(
+        csp.split("; ").map((d) => {
+            const [name, ...values] = d.split(" ");
+            return [name, values.join(" ")];
+        }),
+    );
+}
+
+const SUPABASE_URL = "https://abc.supabase.co";
+
+describe("createNonce", () => {
+    it("요청마다 다른 128bit base64 값을 만든다", () => {
+        const a = createNonce();
+        const b = createNonce();
+        expect(a).not.toBe(b);
+        expect(Buffer.from(a, "base64")).toHaveLength(16);
+    });
+});
+
+describe("buildCsp", () => {
+    it("운영: nonce·strict-dynamic 만 허용하고 unsafe-inline·unsafe-eval 을 넣지 않는다", () => {
+        const d = directives(buildCsp({ nonce: "N", isDev: false, supabaseUrl: SUPABASE_URL }));
+        expect(d["script-src"]).toBe("'self' 'nonce-N' 'strict-dynamic'");
+        expect(d["upgrade-insecure-requests"]).toBe("");
+    });
+
+    it("개발: unsafe-eval 을 더하고 https 업그레이드는 하지 않는다", () => {
+        const d = directives(buildCsp({ nonce: "N", isDev: true, supabaseUrl: SUPABASE_URL }));
+        expect(d["script-src"]).toContain("'unsafe-eval'");
+        expect(d).not.toHaveProperty("upgrade-insecure-requests");
+    });
+
+    it("외부 연결·이미지는 Supabase origin 만 허용한다 (와일드카드 https: 없음)", () => {
+        const d = directives(buildCsp({ nonce: "N", isDev: false, supabaseUrl: `${SUPABASE_URL}/rest/v1` }));
+        expect(d["connect-src"]).toBe("'self' https://abc.supabase.co wss://abc.supabase.co");
+        expect(d["img-src"]).toBe("'self' data: blob: https://abc.supabase.co");
+    });
+
+    it("Supabase URL 이 없거나 잘못되면 자기 출처만 허용한다", () => {
+        for (const supabaseUrl of [undefined, "not a url"]) {
+            const d = directives(buildCsp({ nonce: "N", isDev: false, supabaseUrl }));
+            expect(d["connect-src"]).toBe("'self'");
+            expect(d["img-src"]).toBe("'self' data: blob:");
+        }
+    });
+
+    it("iframe 임베드·플러그인·base 변경을 막고 위반 보고 경로를 지정한다", () => {
+        const d = directives(buildCsp({ nonce: "N", isDev: false, supabaseUrl: SUPABASE_URL }));
+        expect(d["frame-ancestors"]).toBe("'none'");
+        expect(d["object-src"]).toBe("'none'");
+        expect(d["base-uri"]).toBe("'self'");
+        expect(d["report-uri"]).toBe("/api/csp-report");
+    });
+});

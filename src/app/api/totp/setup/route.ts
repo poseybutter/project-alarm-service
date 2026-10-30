@@ -7,7 +7,7 @@ import { internalErrorResponse } from "@/shared/server/apiResponse";
 import { hasRecentSignIn, reauthRequiredResponse } from "@/shared/server/recentSignIn";
 import {
     requestRateLimitKey,
-    consumeRateLimit,
+    consumeSharedRateLimit,
     rateLimitResponse,
 } from "@/shared/server/rateLimit";
 import { generateTotpSecret, getTotpUri } from "@/shared/server/totp";
@@ -42,9 +42,10 @@ export async function POST(req: NextRequest) {
     // 최근에 실제로 다시 로그인한 세션에서만 등록·확정을 허용한다
     if (!(await hasRecentSignIn(supabase))) return reauthRequiredResponse();
 
-    const rl = consumeRateLimit(
+    // 인메모리 카운터는 서버리스 인스턴스마다 따로 세므로 배포 전체 공유 카운터로 판정한다
+    const rl = await consumeSharedRateLimit(
         requestRateLimitKey(req, "totp-setup", `${teamId}:${user.email}`),
-        { limit: 5, windowMs: 5 * 60 * 1000 },
+        { limit: 5, windowMs: 5 * 60 * 1000, failClosed: true },
     );
     if (!rl.allowed) return rateLimitResponse(rl.retryAfterSeconds);
 
