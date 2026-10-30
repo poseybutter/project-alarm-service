@@ -1,0 +1,61 @@
+// proxy.ts 에서도 불러오므로 "server-only" 를 import 하지 않는다 (proxy 번들은 react-server 조건이 아님)
+
+/**
+ * CSP 헤더 이름.
+ * 1단계는 Report-Only 로 위반만 수집하고, 위반이 없으면 Content-Security-Policy 로 바꿔 차단을 켠다.
+ * Next.js 는 두 헤더 모두에서 nonce 를 읽는다 (next/dist/server/route-modules/app-page/parse-request-headers.js).
+ */
+export const CSP_HEADER = "Content-Security-Policy-Report-Only";
+
+export const CSP_REPORT_PATH = "/api/csp-report";
+
+/** 요청마다 새로 만드는 nonce — 128bit 난수를 base64 로 인코딩한다 */
+export function createNonce() {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    return btoa(String.fromCharCode(...bytes));
+}
+
+/** NEXT_PUBLIC_SUPABASE_URL 의 origin. 미설정·형식 오류면 null */
+function supabaseOrigin(supabaseUrl: string | undefined) {
+    if (!supabaseUrl) return null;
+    try {
+        return new URL(supabaseUrl).origin;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * CSP 문자열 생성.
+ * - script-src: nonce + strict-dynamic — nonce 가 붙은 스크립트와 그 스크립트가 불러온 것만 실행
+ * - style-src 'unsafe-inline': React 의 style 속성·framer-motion·정제된 본문 HTML 의 style 이 필요
+ * - img/connect: 자기 출처 + Supabase(REST·Realtime·Storage)만 허용해 외부 유출 경로를 막는다
+ */
+export function buildCsp(options: {
+    nonce: string;
+    isDev: boolean;
+    supabaseUrl: string | undefined;
+}) {
+    const { nonce, isDev } = options;
+    const supabase = supabaseOrigin(options.supabaseUrl);
+    const supabaseWs = supabase ? supabase.replace(/^http/, "ws") : null;
+
+    const directives: string[] = [
+        "default-src 'self'",
+        // 개발 모드의 React 는 오류 스택 복원에 eval 을 쓴다 (운영에는 불필요)
+        `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
+        "style-src 'self' 'unsafe-inline'",
+        ["img-src 'self' data: blob:", supabase].filter(Boolean).join(" "),
+        "font-src 'self' data:",
+        ["connect-src 'self'", supabase, supabaseWs].filter(Boolean).join(" "),
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+        `report-uri ${CSP_REPORT_PATH}`,
+    ];
+    // http://localhost 개발 서버에서는 https 로 올리면 리소스가 깨진다
+    if (!isDev) directives.push("upgrade-insecure-requests");
+
+    return directives.join("; ");
+}

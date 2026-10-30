@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { connection } from "next/server";
 import "@sun-typeface/suit/fonts/variable/woff2/SUIT-Variable.css";
 // CDN 렌더 블로킹·장애 전파를 피하려고 self-host 한다 (기존 jsdelivr remixicon@4.0.0 과 동일 버전)
 import "remixicon/fonts/remixicon.css";
@@ -59,11 +60,14 @@ export const viewport: Viewport = {
     userScalable: true,
 };
 
-export default function RootLayout({
+export default async function RootLayout({
     children,
 }: {
     children: React.ReactNode;
 }) {
+    // CSP nonce 는 요청마다 proxy.ts 가 만든다 — 정적 프리렌더 HTML 에는 nonce 를 붙일 수 없어
+    // 모든 페이지를 요청 시점에 렌더링한다
+    await connection();
     return (
         <html lang="ko">
             <head>

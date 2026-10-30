@@ -7,13 +7,13 @@ const projectRoot = dirname(fileURLToPath(import.meta.url));
 /**
  * 보안 응답 헤더.
  * - 모든 경로에 적용. 클릭재킹·MIME 스니핑·과도한 referrer 노출·미사용 브라우저 기능 차단.
- * - CSP는 먼저 Report-Only로 관찰해 화면 동작에 영향을 주지 않고 정책을 조정한다.
+ * - CSP는 요청마다 nonce 가 필요해 src/proxy.ts 에서 붙인다.
  */
 const securityHeaders = [
     // MIME 타입 스니핑 차단
     { key: "X-Content-Type-Options", value: "nosniff" },
-    // 클릭재킹 방지 — 외부 사이트에서 iframe 임베드 차단
-    { key: "X-Frame-Options", value: "SAMEORIGIN" },
+    // 클릭재킹 방지 — 자기 사이트를 포함해 iframe 임베드 전면 차단 (CSP frame-ancestors 'none' 과 동일)
+    { key: "X-Frame-Options", value: "DENY" },
     // referrer 정보 최소 노출
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
     // 미사용 브라우저 기능 비활성화
@@ -25,21 +25,6 @@ const securityHeaders = [
     {
         key: "Strict-Transport-Security",
         value: "max-age=63072000; includeSubDomains; preload",
-    },
-    {
-        key: "Content-Security-Policy-Report-Only",
-        value: [
-            "default-src 'self'",
-            "script-src 'self' 'unsafe-inline'",
-            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
-            "font-src 'self' data: https://cdn.jsdelivr.net",
-            "img-src 'self' data: blob: https:",
-            "connect-src 'self' https: wss:",
-            "object-src 'none'",
-            "base-uri 'self'",
-            "form-action 'self'",
-            "frame-ancestors 'self'",
-        ].join("; "),
     },
 ];
 
