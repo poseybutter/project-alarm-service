@@ -584,11 +584,12 @@ export default function ProfilePage() {
                         {/* 아바타 액션 시트 */}
                         {canWrite && showAvatarMenu && (
                             <div
-                                className="fixed inset-0 bg-black/40 z-50 flex items-end justify-center"
+                                className="fixed inset-0 bg-black/40 z-50 flex items-end justify-center lg:pl-[var(--sidebar-width,0px)]"
                                 onClick={() => setShowAvatarMenu(false)}
                             >
                                 <div
-                                    className="mb-[67px] max-h-[calc(100dvh-83px)] w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-white"
+                                    className="max-h-[calc(100dvh-var(--nav-height,0px)-1rem)] w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-white"
+                                    style={{ marginBottom: "var(--nav-height)" }}
                                     onClick={(e) => e.stopPropagation()}
                                 >
                                     <button

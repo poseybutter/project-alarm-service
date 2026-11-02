@@ -116,11 +116,13 @@ html {
 /* PC 좌측 사이드바 레이아웃 — Nav가 data-sidebar를 설정한 페이지에서만 적용 */
 @media (min-width: 1024px) {
     body[data-sidebar="expanded"] {
-        padding-left: 200px;
+        --sidebar-width: 200px;
+        padding-left: var(--sidebar-width);
         transition: padding-left 200ms ease;
     }
     body[data-sidebar="collapsed"] {
-        padding-left: 56px;
+        --sidebar-width: 56px;
+        padding-left: var(--sidebar-width);
         transition: padding-left 200ms ease;
     }
 }
