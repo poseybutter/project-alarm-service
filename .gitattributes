@@ -1,0 +1,2 @@
+# git 훅은 sh 가 읽으므로 Windows(autocrlf)에서도 LF 로 체크아웃한다
+.githooks/* text eol=lf

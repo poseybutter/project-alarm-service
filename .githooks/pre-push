@@ -1,0 +1,16 @@
+#!/bin/sh
+# main 직접 push 차단 — 무료 비공개 저장소는 GitHub 브랜치 보호를 쓸 수 없어 로컬에서 막는다.
+# 훅은 npm install/ci 시 prepare 스크립트가 켠다 (git config core.hooksPath .githooks).
+# stdin 한 줄: <local ref> <local sha> <remote ref> <remote sha>
+
+protected="refs/heads/main"
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+    if [ "$remote_ref" = "$protected" ]; then
+        echo "main 브랜치에는 직접 push 할 수 없습니다. 작업 브랜치를 push 하고 PR 로 머지해 주세요." >&2
+        echo "(CONTRIBUTING.md > 2. Git과 GitHub)" >&2
+        exit 1
+    fi
+done
+
+exit 0
