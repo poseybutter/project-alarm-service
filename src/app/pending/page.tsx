@@ -1,17 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { signOut } from "@/infrastructure/supabase/auth";
 import { useAuth } from "@/components/AuthProvider";
 import { GameButton } from "@/components/auth/GameButton";
-import { Hourglass, Gem } from "@/components/auth/Pix";
-import {
-    AuthLogo,
-    CharBox,
-    Chip,
-    Icons,
-} from "@/components/auth/atoms";
+import { Hourglass } from "@/components/auth/Pix";
+import { AuthLogo, Chip } from "@/components/auth/atoms";
 
 type MeResponse = {
     email?: string;
@@ -19,30 +15,16 @@ type MeResponse = {
     status?: "pending" | "active" | "rejected" | string;
 };
 
-function fmtElapsed(s: number) {
-    return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(
-        s % 60,
-    ).padStart(2, "0")}`;
-}
-
 export default function PendingPage() {
     const router = useRouter();
     const { reloadTeamContext } = useAuth();
-    const [elapsed, setElapsed] = useState(0);
     const [sandFrame, setSandFrame] = useState(0);
     const [me, setMe] = useState<MeResponse | null>(null);
 
-    // 시간 카운터
+    // 모래시계 애니메이션
     useEffect(() => {
-        const id = setInterval(() => setElapsed((e) => e + 1), 1000);
-        const id2 = setInterval(
-            () => setSandFrame((f) => (f + 1) % 4),
-            700,
-        );
-        return () => {
-            clearInterval(id);
-            clearInterval(id2);
-        };
+        const id = setInterval(() => setSandFrame((f) => (f + 1) % 4), 700);
+        return () => clearInterval(id);
     }, []);
 
     // /api/auth/me 폴링 — 최초 1회 + 15초 간격
@@ -160,14 +142,13 @@ export default function PendingPage() {
                                 관문 앞에서 대기 중…
                             </h1>
                             <p className="text-[14px] text-stone-500 mt-3 leading-relaxed max-w-[480px] mx-auto">
-                                길드장이 신청서를 확인하고 있어요. 승인이
-                                완료되면{" "}
-                                <b className="text-stone-700">{userEmail}</b>
-                                로 알림이 가요. 보통{" "}
+                                길드장 주먹펴고 일어서가 신청서를 살펴보고
+                                소속 팀을 정하고 있어요. 승인되면{" "}
                                 <b className="text-amber-700">
-                                    업무시간 내 1시간 이내
+                                    이 화면이 자동으로 넘어가요
                                 </b>
-                                로 처리됩니다.
+                                . 창을 닫았다가 나중에 다시 로그인해도
+                                괜찮아요.
                             </p>
 
                             <div className="mt-8 grid grid-cols-[1fr_24px_1fr_24px_1fr] items-center">
@@ -180,7 +161,7 @@ export default function PendingPage() {
                                     },
                                     {
                                         label: "길드장 검토 중",
-                                        sub: `⏳ ${fmtElapsed(elapsed)} 경과`,
+                                        sub: "⏳ 자동으로 확인 중",
                                         state: "now" as const,
                                         emoji: "🔍",
                                     },
@@ -199,88 +180,36 @@ export default function PendingPage() {
                                 ))}
                             </div>
 
+                            {/*
+                              승인 담당은 게임 속 길드장 NPC(퀘스트 펫과 같은 캐릭터)로 보여준다.
+                              실제 승인·팀 배정은 관리자가 하므로 실존 인물의 이름·연락처는 적지 않는다
+                            */}
                             <div className="mt-8 p-4 rounded-lg bg-stone-50 border-2 border-stone-200 flex items-center gap-3 text-left">
-                                <CharBox
-                                    name="주"
-                                    color="#f59e0b"
-                                    size={44}
-                                    level={12}
-                                />
+                                <div className="shrink-0 rounded-md bg-amber-50 border-2 border-amber-300 p-1">
+                                    <Image src="/npc.webp" alt="" width={44} height={44} className="size-11 object-contain" />
+                                </div>
                                 <div className="flex-1">
                                     <div className="text-[10px] text-stone-400 font-mono-auth font-extrabold tracking-widest">
-                                        현재 담당 길드장
+                                        승인 담당 길드장
                                     </div>
                                     <div className="text-[14px] font-extrabold mt-0.5 flex items-center gap-1.5">
-                                        주먹펴고 일어서{" "}
+                                        주먹펴고 일어서
                                         <Chip tone="amber" icon="🛡️">
-                                            던전 탐험가
+                                            관문지기
                                         </Chip>
                                     </div>
-                                    <div className="text-[12px] text-stone-500 mt-0.5">
-                                        user@example.com
+                                    <div className="text-[12px] text-stone-500 mt-1 leading-relaxed">
+                                        &ldquo;신청서는 잘 받았다. 승인하면 네가 갈 팀으로 바로
+                                        안내하겠다.&rdquo;
+                                        <span className="block text-[11px] text-stone-400 mt-0.5">
+                                            이 화면은 15초마다 승인 여부를 확인해요.
+                                        </span>
                                     </div>
                                 </div>
-                                <GameButton
-                                    variant="soft"
-                                    size="sm"
-                                    leftIcon={<span>📣</span>}
-                                >
-                                    슬랙으로 알리기
-                                </GameButton>
                             </div>
                         </div>
                     </div>
 
-                    <div className="mt-6">
-                        <div className="text-[11px] font-extrabold text-stone-700 tracking-widest uppercase mb-3 flex items-center gap-2">
-                            <Gem scale={2} tone="amber" />
-                            승인 대기 중 챌린지 · 미리 +20 EXP 받기
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            {[
-                                {
-                                    ico: "📖",
-                                    title: "길드 행동 강령 읽기",
-                                    sub: "3분 소요",
-                                    xp: 20,
-                                },
-                                {
-                                    ico: "⚔️",
-                                    title: "퀘스트 미리보기",
-                                    sub: "샘플 작업 둘러보기",
-                                    xp: 0,
-                                },
-                            ].map((c) => (
-                                <div
-                                    key={c.title}
-                                    className="p-4 rounded-lg bg-white border-2 border-stone-300 hover:border-amber-400 hover:shadow-[0_3px_0_0_#b45309] cursor-pointer transition-all flex items-center gap-3 group"
-                                >
-                                    <div className="w-11 h-11 rounded-md bg-amber-100 border-2 border-amber-300 grid place-items-center text-[20px]">
-                                        {c.ico}
-                                    </div>
-                                    <div className="flex-1">
-                                        <div className="text-[13px] font-extrabold text-stone-900">
-                                            {c.title}
-                                        </div>
-                                        <div className="text-[11px] text-stone-500 font-mono-auth font-bold mt-0.5">
-                                            {c.sub}
-                                        </div>
-                                    </div>
-                                    {c.xp > 0 && (
-                                        <Chip
-                                            tone="amber"
-                                            icon={<Gem scale={1.5} tone="amber" />}
-                                        >
-                                            +{c.xp} EXP
-                                        </Chip>
-                                    )}
-                                    <span className="text-stone-400 group-hover:text-amber-600 transition-colors">
-                                        {Icons.arrow(14)}
-                                    </span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
                 </div>
             </div>
         </div>
