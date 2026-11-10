@@ -1,0 +1,72 @@
+name: Code Scan
+
+# 비공개 저장소는 CodeQL·Dependency review 가 유료(GitHub Code Security)라 항상 건너뛴다 (codeql.yml·dependency-review.yml).
+# 대신 무료 도구로 같은 역할을 한다.
+#   - Semgrep CE: 코드 정적 분석(SAST) — CodeQL 대체
+#   - osv-scanner: lockfile 전체(개발 의존성 포함)를 OSV DB 로 검사 — Dependency review 대체
+#     (운영 의존성 high 이상은 ci.yml 의 npm audit 도 막는다)
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    # 매주 월요일 오전 9시 (UTC 기준 0시) — 새 규칙·새 취약점으로 기존 코드 재검사
+    - cron: "0 0 * * 1"
+
+concurrency:
+  group: code-scan-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  OSV_SCANNER_VERSION: 2.7.0
+  # osv-scanner_linux_amd64 — 릴리스 osv-scanner_SHA256SUMS 의 값. 버전을 올리면 함께 바꾼다
+  OSV_SCANNER_SHA256: 160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b
+
+jobs:
+  semgrep:
+    name: Semgrep
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # 공식 이미지를 digest 로 고정한다 (1.182.0). 버전을 올리면 digest 도 함께 바꾼다
+    container:
+      image: semgrep/semgrep@sha256:4a34048c04fef049f71665047f074cffb00cc3d89482f965a5cd151d589237af
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # 결과는 로그로만 남긴다 (코드 스캔 업로드는 유료). 발견 항목이 있으면 실패한다
+      - name: Scan
+        run: >-
+          semgrep scan
+          --config p/javascript
+          --config p/typescript
+          --config p/react
+          --config p/nextjs
+          --exclude design_handoff_auth_flow
+          --metrics off
+          --error
+
+  osv-scanner:
+    name: OSV scanner
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # 서드파티 액션 대신 공식 릴리스 바이너리를 체크섬 검증 후 실행한다 (secret-scan.yml 과 같은 방식)
+      - name: Install osv-scanner
+        run: |
+          set -euo pipefail
+          curl -sSfL -o osv-scanner \
+            "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SCANNER_SHA256}  osv-scanner" | sha256sum -c -
+          chmod +x osv-scanner
+
+      # 알려진 취약점이 있으면 실패한다. 고칠 수 없는 항목은 osv-scanner.toml 에 이유·기한과 함께 예외로 둔다
+      - name: Scan lockfile
+        run: ./osv-scanner scan source --lockfile=package-lock.json
