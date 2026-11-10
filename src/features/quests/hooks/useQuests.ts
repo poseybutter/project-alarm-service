@@ -8,6 +8,7 @@ import {
 import { rpcSetQuestDone } from "@/features/gamification/maple";
 import {
     deleteQuestById,
+    fetchMyOpenQuests,
     fetchQuestProjects,
     fetchQuests,
     insertQuest,
@@ -17,6 +18,9 @@ import {
 // 서버 상태 파일럿 — 로딩·세대 가드·팀 전환 리셋은 queryKey(teamId 포함)가 대체한다.
 
 const questsKey = (teamId: string | null) => ["quests", teamId] as const;
+// questsKey 접두사 아래에 두어 기존 mutation 무효화가 그대로 적용되게 한다
+export const myOpenQuestsKey = (teamId: string | null, member: string | null) =>
+    ["quests", teamId, "mine-open", member] as const;
 const projectsKey = (teamId: string | null) =>
     ["quest-projects", teamId] as const;
 // 홈 캐시도 퀘스트·EXP 를 담으므로 함께 무효화 (접두사 매칭 — member 키 전체)
@@ -27,6 +31,15 @@ export function useQuestsQuery(teamId: string | null) {
         queryKey: questsKey(teamId),
         queryFn: () => fetchQuests(teamId!),
         enabled: Boolean(teamId),
+    });
+}
+
+/** 미니창용 — 내 미완료 퀘스트 */
+export function useMyOpenQuestsQuery(teamId: string | null, member: string | null) {
+    return useQuery({
+        queryKey: myOpenQuestsKey(teamId, member),
+        queryFn: () => fetchMyOpenQuests(teamId!, member!),
+        enabled: Boolean(teamId && member),
     });
 }
 

@@ -25,6 +25,20 @@ export async function fetchQuests(teamId: string): Promise<Quest[]> {
     return (data as Quest[]) ?? [];
 }
 
+/** 내 미완료 퀘스트 조회 — 홈 목록과 같은 순서 (order_index → 등록순) */
+export async function fetchMyOpenQuests(teamId: string, member: string): Promise<Quest[]> {
+    const { data, error } = await supabase
+        .from("quests")
+        .select("*")
+        .eq("team_id", teamId)
+        .eq("member", member)
+        .neq("status", "완료")
+        .order("order_index", { ascending: true, nullsFirst: false })
+        .order("created_at", { ascending: true });
+    if (error) throw error;
+    return (data as Quest[]) ?? [];
+}
+
 /** 퀘스트 연결용 프로젝트 목록 조회 (보관 제외) */
 export async function fetchQuestProjects(teamId: string): Promise<Project[]> {
     const { data, error } = await supabase
