@@ -2,24 +2,38 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/infrastructure/supabase/client";
 import { useAuth } from "@/components/AuthProvider";
-import QuestTodoPanel from "@/features/quests/components/QuestTodoPanel";
+import QuestTodoPanel, { type QuestPetEvent } from "@/features/quests/components/QuestTodoPanel";
 import { myOpenQuestsKey, useMyOpenQuestsQuery } from "@/features/quests/hooks/useQuests";
 import {
+    DEFAULT_PET_SIZE,
     DEFAULT_POSITION,
-    PET_SIZE,
+    PET_SIZES,
     clampPetPosition,
+    isPetSizeKey,
     panelPlacement,
+    petInLowerHalf,
     type PetPosition,
+    type PetSizeKey,
 } from "@/features/quests/components/questPetPosition";
 
+// 이벤트 때만 뜨는 연출은 첫 로드 번들에서 뺀다 (HomePage 와 같은 방식)
+const ExpPopup = dynamic(() => import("@/components/ExpPopup"), { ssr: false });
+const LevelUpOverlay = dynamic(() => import("@/components/LevelUpOverlay"), { ssr: false });
+
 const STORAGE_KEY = "quest-pet-position";
+const SIZE_STORAGE_KEY = "quest-pet-size";
 /** 이만큼 움직이면 클릭이 아니라 드래그로 본다 */
 const DRAG_THRESHOLD = 4;
+/** 대기 중 위아래로 떠오르는 높이(px) */
+const BOB_HEIGHT = 10;
+/** 말풍선이 떠 있는 시간 */
+const BUBBLE_MS = 2600;
 
 // 채널 이름 충돌 방지 (useNotifications 와 같은 이유 — 같은 topic 재사용 시 subscribe 이후 .on() 오류)
 let channelSeq = 0;
@@ -37,6 +51,16 @@ function readStoredPosition(): PetPosition {
     return DEFAULT_POSITION;
 }
 
+function readStoredSize(): PetSizeKey {
+    if (typeof window === "undefined") return DEFAULT_PET_SIZE;
+    try {
+        const stored = localStorage.getItem(SIZE_STORAGE_KEY);
+        return isPetSizeKey(stored) ? stored : DEFAULT_PET_SIZE;
+    } catch {
+        return DEFAULT_PET_SIZE;
+    }
+}
+
 function subscribeViewport(onChange: () => void) {
     window.addEventListener("resize", onChange);
     return () => window.removeEventListener("resize", onChange);
@@ -47,17 +71,20 @@ const getServerViewport = () => "0x0";
 
 /**
  * 퀘스트 펫 — "주먹펴고 일어서" NPC 가 화면 구석에 떠서 페이지를 옮겨도 따라다닌다.
- * - 누르면 퀘스트 TODO 패널이 열리고, 끌면 위치를 옮긴다 (위치는 브라우저에 저장)
+ * - 누르면 퀘스트 TODO 패널이 열리고, 끌면 위치를 옮긴다 (위치·크기는 브라우저에 저장)
+ * - 완료하면 EXP 팝업·레벨 업 연출을 띄우고, 완료·추가·삭제마다 말풍선과 점프로 반응한다
  * - 남은 퀘스트 수를 배지로 보여주고, Realtime 으로 다른 화면의 변경을 반영한다
- * - 로그인 화면·관리자 영역·게스트·게이미피케이션 모듈이 꺼진 팀에서는 나타나지 않는다
+ * - 로그인 화면·관리자 영역·게스트·게이미피케이션 모듈이 꺼진 팀·점수 행이 없는 팀에서는 나타나지 않는다
  */
 export default function QuestPet() {
-    const { member, teamId, loading, modules } = useAuth();
+    const { member, teamId, playerId, loading, modules } = useAuth();
     const pathname = usePathname();
     const visible =
         !loading &&
         Boolean(member && teamId) &&
         member !== "GUEST" &&
+        // 이 팀에 점수 행(players)이 연결되지 않은 사용자는 퀘스트를 만들 수 없다 (홈 "설정되지 않았습니다" 와 같은 조건)
+        playerId !== null &&
         modules.has("gamification") &&
         pathname !== "/login" &&
         pathname !== "/pending" &&
@@ -65,7 +92,8 @@ export default function QuestPet() {
         !pathname.startsWith("/auth");
 
     if (!visible) return null;
-    return <QuestPetBody />;
+    // 팀을 바꾸면 이전 팀의 완료 수·말풍선·열린 패널이 남지 않도록 통째로 새로 만든다
+    return <QuestPetBody key={`${teamId}|${member}`} />;
 }
 
 function QuestPetBody() {
@@ -77,11 +105,63 @@ function QuestPetBody() {
     const viewport = useSyncExternalStore(subscribeViewport, getViewport, getServerViewport);
     const [vw, vh] = viewport.split("x").map(Number);
     const [storedPosition, setStoredPosition] = useState<PetPosition>(readStoredPosition);
-    const position = clampPetPosition(storedPosition, vw, vh);
+    const [sizeKey, setSizeKey] = useState<PetSizeKey>(readStoredSize);
+    const petSize = PET_SIZES[sizeKey];
+    const position = clampPetPosition(storedPosition, vw, vh, petSize);
     const [open, setOpen] = useState(false);
     const [dragging, setDragging] = useState(false);
     const dragRef = useRef<{ x: number; y: number; start: PetPosition; last: PetPosition; moved: boolean } | null>(null);
     const containerRef = useRef<HTMLDivElement>(null);
+
+    // 게이미피케이션 연출 상태 — 패널을 닫았다 열어도 이번 방문 동안 유지한다
+    const [doneThisSession, setDoneThisSession] = useState(0);
+    const [bubble, setBubble] = useState<{ id: number; text: string } | null>(null);
+    const [expPopups, setExpPopups] = useState<{ id: number; amount: number; x: number; y: number }[]>([]);
+    const [levelUp, setLevelUp] = useState<{ level: number; name: string } | null>(null);
+    const bubbleSeq = useRef(0);
+    const bubbleTimer = useRef<ReturnType<typeof setTimeout>>(null);
+
+    const say = useCallback((text: string) => {
+        if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
+        setBubble({ id: ++bubbleSeq.current, text });
+        bubbleTimer.current = setTimeout(() => setBubble(null), BUBBLE_MS);
+    }, []);
+
+    useEffect(() => () => {
+        if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
+    }, []);
+
+    function handlePanelEvent(event: QuestPetEvent) {
+        switch (event.type) {
+            case "completed": {
+                setDoneThisSession((n) => n + 1);
+                const { result, point } = event;
+                if (result.scored) {
+                    const popupId = ++bubbleSeq.current;
+                    setExpPopups((prev) => [...prev, { id: popupId, amount: result.amount, ...point }]);
+                }
+                if (result.levelUp && result.newLv) {
+                    setLevelUp(result.newLv);
+                    say(`레벨 업이다! ${result.newLv.name} 등급에 올랐구나!`);
+                } else if (quests.length <= 1) {
+                    say("모든 퀘스트 완료! 대단하구나!");
+                } else {
+                    say(result.scored ? `잘했다! +${result.amount} EXP` : "잘했다!");
+                }
+                break;
+            }
+            case "undone":
+                setDoneThisSession((n) => Math.max(0, n - 1));
+                say("흠... 다시 해보거라.");
+                break;
+            case "added":
+                say("새 퀘스트를 받았구나!");
+                break;
+            case "deleted":
+                say("...후회하게 될 거다.");
+                break;
+        }
+    }
 
     // 다른 화면·다른 기기에서 바뀐 퀘스트를 배지와 패널에 반영한다 (홈 Realtime 구독과 같은 필터 규칙)
     useEffect(() => {
@@ -119,6 +199,15 @@ function QuestPetBody() {
         };
     }, [open]);
 
+    function changeSize(next: PetSizeKey) {
+        setSizeKey(next);
+        try {
+            localStorage.setItem(SIZE_STORAGE_KEY, next);
+        } catch {
+            // 저장이 막힌 환경에서는 이번 방문 동안만 유지
+        }
+    }
+
     const savePosition = useCallback((next: PetPosition) => {
         setStoredPosition(next);
         try {
@@ -145,7 +234,7 @@ function QuestPetBody() {
             setDragging(true);
         }
         // right·bottom 기준이라 포인터가 오른쪽·아래로 가면 값이 줄어든다
-        drag.last = clampPetPosition({ right: drag.start.right - dx, bottom: drag.start.bottom - dy }, vw, vh);
+        drag.last = clampPetPosition({ right: drag.start.right - dx, bottom: drag.start.bottom - dy }, vw, vh, petSize);
         setStoredPosition(drag.last);
     }
 
@@ -161,15 +250,39 @@ function QuestPetBody() {
         setOpen((prev) => !prev);
     }
 
+    const lowerHalf = petInLowerHalf(position, vh, petSize);
     const count = quests.length;
     const label = count > 0 ? `퀘스트 ${count}개 남음 — 눌러서 열기, 끌어서 옮기기` : "퀘스트 열기 — 끌어서 옮기기";
 
     return (
         <div ref={containerRef}>
             {open && (
-                <div className="fixed z-[60]" style={panelPlacement(position, vw, vh)}>
-                    <QuestTodoPanel onClose={() => setOpen(false)} />
+                <div className="fixed z-[60]" style={panelPlacement(position, vw, vh, petSize)}>
+                    <QuestTodoPanel
+                        onClose={() => setOpen(false)}
+                        onEvent={handlePanelEvent}
+                        doneThisSession={doneThisSession}
+                        petSize={sizeKey}
+                        onPetSizeChange={changeSize}
+                    />
                 </div>
+            )}
+            {/* 말풍선 — 패널이 열려 있으면 패널 대사와 겹치므로 닫혀 있을 때만 */}
+            {bubble && !open && (
+                <motion.div
+                    key={bubble.id}
+                    role="status"
+                    initial={{ opacity: 0, y: lowerHalf ? 6 : -6, scale: 0.9 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    className="pointer-events-none fixed z-[60] max-w-[220px] rounded-xl border-2 border-amber-800/40 bg-[#fffbeb] px-3 py-1.5 text-xs font-bold text-amber-950 shadow-lg"
+                    style={
+                        lowerHalf
+                            ? { right: position.right, bottom: position.bottom + petSize + 6 }
+                            : { right: position.right, top: vh - position.bottom + 6 }
+                    }
+                >
+                    {bubble.text}
+                </motion.div>
             )}
             <motion.button
                 type="button"
@@ -190,27 +303,53 @@ function QuestPetBody() {
                         setOpen((prev) => !prev);
                     }
                 }}
-                animate={reduceMotion || dragging || open ? { y: 0 } : { y: [0, -4, 0] }}
+                animate={reduceMotion || dragging || open ? { y: 0 } : { y: [0, -BOB_HEIGHT, 0] }}
                 transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
                 className={`fixed z-[60] touch-none select-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-amber-600 ${
                     dragging ? "cursor-grabbing" : "cursor-pointer"
                 }`}
-                style={{ right: position.right, bottom: position.bottom, width: PET_SIZE, height: PET_SIZE }}
+                style={{ right: position.right, bottom: position.bottom, width: petSize, height: petSize }}
             >
-                <Image
-                    src="/npc.webp"
-                    alt=""
-                    width={PET_SIZE}
-                    height={PET_SIZE}
-                    draggable={false}
-                    className="pointer-events-none size-full object-contain drop-shadow-md"
-                />
+                {/* 말풍선이 바뀔 때마다 다시 마운트되어 한 번 폴짝 뛴다 */}
+                <motion.div
+                    key={bubble?.id ?? 0}
+                    className="pointer-events-none size-full"
+                    initial={false}
+                    animate={
+                        reduceMotion || !bubble
+                            ? undefined
+                            : { y: [0, -22, 0, -8, 0], rotate: [0, -8, 8, -4, 0] }
+                    }
+                    transition={{ duration: 0.7, ease: "easeOut" }}
+                >
+                    <Image
+                        src="/npc.webp"
+                        alt=""
+                        width={petSize}
+                        height={petSize}
+                        draggable={false}
+                        className="size-full object-contain drop-shadow-md"
+                    />
+                </motion.div>
                 {count > 0 && (
                     <span className="absolute -right-1 -top-1 flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-bold leading-5 text-white shadow">
                         {count > 99 ? "99+" : count}
                     </span>
                 )}
             </motion.button>
+            {expPopups.map((p) => (
+                <ExpPopup
+                    key={p.id}
+                    amount={p.amount}
+                    x={p.x}
+                    y={p.y}
+                    type="quest"
+                    onDone={() => setExpPopups((prev) => prev.filter((q) => q.id !== p.id))}
+                />
+            ))}
+            {levelUp && (
+                <LevelUpOverlay show level={levelUp.level} levelName={levelUp.name} onClose={() => setLevelUp(null)} />
+            )}
         </div>
     );
 }

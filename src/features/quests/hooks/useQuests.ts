@@ -24,7 +24,7 @@ export const myOpenQuestsKey = (teamId: string | null, member: string | null) =>
     ["quests", teamId, "mine-open", member] as const;
 const projectsKey = (teamId: string | null) =>
     ["quest-projects", teamId] as const;
-// 홈 캐시도 퀘스트·EXP 를 담으므로 함께 무효화 (접두사 매칭 — member 키 전체)
+// 홈 캐시는 EXP·레벨을 담으므로 퀘스트 완료·변경 시 함께 무효화 (접두사 매칭 — member 키 전체)
 const homeKeyPrefix = (teamId: string | null) => ["home", teamId] as const;
 
 export function useQuestsQuery(teamId: string | null) {
