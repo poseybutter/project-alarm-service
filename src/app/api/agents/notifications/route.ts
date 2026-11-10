@@ -132,7 +132,7 @@ export async function POST(req: NextRequest) {
         [
             ...buildNotificationSuggestions({
                 teamId,
-                tasks: (tasks ?? []) as Task[],
+                tasks: (modules.has("tasks") ? tasks ?? [] : []) as Task[],
                 accessibility: (modules.has("accessibility") ? accessibility ?? [] : []) as Accessibility[],
                 calendarEvents: (calendarEvents ?? []) as CalendarEventInput[],
                 quests: (modules.has("gamification") ? quests ?? [] : []) as QuestBriefingInput[],

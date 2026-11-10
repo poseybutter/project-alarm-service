@@ -21,6 +21,7 @@ import {
     requestRateLimitKey,
 } from "@/shared/server/rateLimit";
 import { resolveTeamMember } from "@/features/identity/server/identityRepository";
+import { loadEnabledTeamModules } from "@/features/team-context/server/teamModules";
 
 type RouteContext = {
     params: Promise<{ id: string }>;
@@ -151,6 +152,10 @@ export async function POST(_req: NextRequest, context: RouteContext) {
             }))
         ) {
             return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+        }
+        // 업무 모듈이 꺼진 팀은 동기화하지 않는다 (service_role 은 db/V80 RLS 모듈 가드를 거치지 않는다)
+        if (!(await loadEnabledTeamModules(supabase, task.team_id)).has("tasks")) {
+            return NextResponse.json({ message: "업무 관리를 쓰지 않는 팀입니다" }, { status: 403 });
         }
         // 권한 확인 후에만 설정 — catch 에서 이 팀 업무의 동기화 오류를 기록한다
         authorizedTeamId = task.team_id;

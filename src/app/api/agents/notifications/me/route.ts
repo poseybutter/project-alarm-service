@@ -148,7 +148,7 @@ export async function POST(req: Request) {
 
         const suggestions = buildNotificationSuggestions({
             teamId,
-            tasks: (tasks ?? []) as Task[],
+            tasks: (modules.has("tasks") ? tasks ?? [] : []) as Task[],
             accessibility: (modules.has("accessibility") ? accessibility ?? [] : []) as Accessibility[],
             calendarEvents: ownCalendarEvents,
             quests: (modules.has("gamification") ? quests ?? [] : []) as QuestBriefingInput[],

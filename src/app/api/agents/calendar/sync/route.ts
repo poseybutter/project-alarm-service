@@ -109,7 +109,7 @@ export async function POST(request: Request) {
 
         const suggestions = buildNotificationSuggestions({
             teamId,
-            tasks: (tasks ?? []) as Task[],
+            tasks: (modules.has("tasks") ? tasks ?? [] : []) as Task[],
             accessibility: (modules.has("accessibility") ? accessibility ?? [] : []) as Accessibility[],
             calendarEvents: [...rows, ...teamRows].map((row) => ({
                 id: row.id ?? 0,

@@ -103,7 +103,7 @@ async function buildFreshSuggestion(
 
     return buildNotificationSuggestions({
         teamId: params.teamId,
-        tasks: (tasks ?? []) as Task[],
+        tasks: (params.modules.has("tasks") ? tasks ?? [] : []) as Task[],
         accessibility: (params.modules.has("accessibility") ? accessibility ?? [] : []) as Accessibility[],
         calendarEvents: (calendarEvents ?? []) as CalendarEventInput[],
         quests: (params.modules.has("gamification") ? quests ?? [] : []) as QuestBriefingInput[],
