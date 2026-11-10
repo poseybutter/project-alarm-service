@@ -7,6 +7,11 @@ import {
 } from "node:crypto";
 
 const PREFIX = "enc:v1";
+/**
+ * GCM 인증 태그 길이(바이트). 복호화 때 지정하지 않으면 Node 가 4바이트 같은 짧은 태그도 받아
+ * 위조 암호문을 맞히기 쉬워진다. 기존 암호문은 기본값 16바이트로 만들어져 그대로 읽힌다.
+ */
+const AUTH_TAG_LENGTH = 16;
 
 function encryptionKey() {
     const configured = process.env.INTEGRATION_TOKEN_ENCRYPTION_KEY;
@@ -39,7 +44,7 @@ export function encryptIntegrationToken(value: string | null | undefined) {
     }
 
     const iv = randomBytes(12);
-    const cipher = createCipheriv("aes-256-gcm", key, iv);
+    const cipher = createCipheriv("aes-256-gcm", key, iv, { authTagLength: AUTH_TAG_LENGTH });
     const ciphertext = Buffer.concat([
         cipher.update(value, "utf8"),
         cipher.final(),
@@ -71,6 +76,7 @@ export function decryptIntegrationToken(value: string | null | undefined) {
         "aes-256-gcm",
         key,
         Buffer.from(ivValue, "base64url"),
+        { authTagLength: AUTH_TAG_LENGTH },
     );
     decipher.setAuthTag(Buffer.from(tagValue, "base64url"));
     return Buffer.concat([

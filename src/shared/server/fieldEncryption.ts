@@ -4,6 +4,11 @@ import { createCipheriv, createDecipheriv, randomBytes } from "crypto";
 
 const ALGORITHM = "aes-256-gcm";
 const IV_LENGTH = 12;
+/**
+ * GCM 인증 태그 길이(바이트). 복호화 때 지정하지 않으면 Node 가 4바이트 같은 짧은 태그도 받아
+ * 위조 암호문을 맞히기 쉬워진다. 기존 암호문은 기본값 16바이트로 만들어져 그대로 읽힌다.
+ */
+const AUTH_TAG_LENGTH = 16;
 
 type EncryptedPayload = { iv: string; tag: string; ct: string };
 
@@ -20,7 +25,7 @@ function getKey(): Buffer {
 export function encryptField(plaintext: string): string {
     const key = getKey();
     const iv = randomBytes(IV_LENGTH);
-    const cipher = createCipheriv(ALGORITHM, key, iv);
+    const cipher = createCipheriv(ALGORITHM, key, iv, { authTagLength: AUTH_TAG_LENGTH });
     const encrypted = Buffer.concat([
         cipher.update(plaintext, "utf8"),
         cipher.final(),
@@ -41,6 +46,7 @@ export function decryptField(ciphertext: string): string {
         ALGORITHM,
         key,
         Buffer.from(iv, "hex"),
+        { authTagLength: AUTH_TAG_LENGTH },
     );
     decipher.setAuthTag(Buffer.from(tag, "hex"));
     return (
