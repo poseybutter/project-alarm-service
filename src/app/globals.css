@@ -350,3 +350,23 @@ textarea {
 .animate-shake {
     animation: shake 0.4s ease-in-out;
 }
+
+/* 퀘스트 펫 둥실 (QuestPet.tsx) — 높이는 --quest-pet-bob 으로 받는다 */
+@keyframes quest-pet-bob {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(var(--quest-pet-bob, -10px));
+    }
+}
+.quest-pet-bob {
+    animation: quest-pet-bob 2.4s ease-in-out infinite;
+    will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+    .quest-pet-bob {
+        animation: none;
+    }
+}

@@ -433,7 +433,7 @@ function QuestPetBody() {
                     {bubble.text}
                 </motion.div>
             )}
-            <motion.button
+            <button
                 type="button"
                 aria-label={label}
                 aria-expanded={open}
@@ -452,42 +452,52 @@ function QuestPetBody() {
                         setOpen((prev) => !prev);
                     }
                 }}
-                animate={reduceMotion || dragging || open ? { y: 0 } : { y: [0, -BOB_HEIGHT, 0] }}
-                transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
                 className={`fixed z-[60] touch-none select-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-amber-600 ${
                     dragging ? "cursor-grabbing" : "cursor-pointer"
                 }`}
                 style={{ right: position.right, bottom: position.bottom, width: petSize, height: petSize }}
             >
-                {/* 말풍선이 바뀔 때마다 다시 마운트되어 한 번 폴짝 뛴다 */}
-                <motion.div
-                    key={bubble?.id ?? 0}
-                    className="pointer-events-none size-full"
-                    initial={false}
-                    animate={
-                        reduceMotion || !bubble
-                            ? undefined
-                            : { y: [0, -22, 0, -8, 0], rotate: [0, -8, 8, -4, 0] }
-                    }
-                    transition={{ duration: 0.7, ease: "easeOut" }}
+                {/*
+                  둥실 — CSS 애니메이션이라 React 렌더와 무관하게 끊김 없이 반복된다.
+                  끌거나 패널을 열면 그 자리에서 멈춘다 (동작 줄이기 설정이면 globals.css 에서 끈다)
+                */}
+                <span
+                    className="quest-pet-bob pointer-events-none absolute inset-0"
+                    style={{
+                        ["--quest-pet-bob" as string]: `-${BOB_HEIGHT}px`,
+                        animationPlayState: dragging || open ? "paused" : "running",
+                    }}
                 >
-                    <Image
-                        src="/npc.webp"
-                        alt=""
-                        width={petSize}
-                        height={petSize}
-                        draggable={false}
-                        // 모든 페이지 첫 화면에 보이는 이미지라 지연 로딩하지 않는다 (LCP 경고)
-                        loading="eager"
-                        className="size-full object-contain drop-shadow-md"
-                    />
-                </motion.div>
-                {count > 0 && (
-                    <span className="absolute -right-1 -top-1 flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-bold leading-5 text-white shadow">
-                        {count > 99 ? "99+" : count}
-                    </span>
-                )}
-            </motion.button>
+                    {/* 말풍선이 바뀔 때마다 다시 마운트되어 한 번 폴짝 뛴다 */}
+                    <motion.div
+                        key={bubble?.id ?? 0}
+                        className="pointer-events-none size-full"
+                        initial={{ y: 0, rotate: 0 }}
+                        animate={
+                            reduceMotion || !bubble
+                                ? undefined
+                                : { y: [0, -22, 0, -8, 0], rotate: [0, -8, 8, -4, 0] }
+                        }
+                        transition={{ duration: 0.7, ease: "easeOut" }}
+                    >
+                        <Image
+                            src="/npc.webp"
+                            alt=""
+                            width={petSize}
+                            height={petSize}
+                            draggable={false}
+                            // 모든 페이지 첫 화면에 보이는 이미지라 지연 로딩하지 않는다 (LCP 경고)
+                            loading="eager"
+                            className="size-full object-contain drop-shadow-md"
+                        />
+                    </motion.div>
+                    {count > 0 && (
+                        <span className="absolute -right-1 -top-1 flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-bold leading-5 text-white shadow">
+                            {count > 99 ? "99+" : count}
+                        </span>
+                    )}
+                </span>
+            </button>
             {expPopups.map((p) => (
                 <ExpPopup
                     key={p.id}
