@@ -1,41 +1,24 @@
--- V77: 퀘스트 수정·삭제를 본인 또는 팀 관리자로 제한, viewer 쓰기 차단
+-- V77: 퀘스트 수정·삭제를 본인 또는 팀 관리자로 제한
 --
 -- 문제
---   1. quests 정책이 V53 "quests accessible by active team members" (FOR ALL, 팀원이면 허용) 하나뿐이라
---      같은 팀원이 브라우저(anon key + 세션)로 남의 퀘스트 본문을 직접 UPDATE·DELETE 할 수 있다.
---      (상태 변경은 V63 트리거가 막고 set_quest_done RPC 로만 한다 — 이 파일과 무관)
---   2. viewer 도 팀원이라 화면에서 숨긴 쓰기(추가·수정·삭제)를 API 로 할 수 있다.
+--   V55 §5 가 quests 정책을 읽기·추가·수정·삭제로 나누고 viewer 쓰기를 막았지만,
+--   수정·삭제("quests updatable/deletable by team writers")는 쓰기 권한 팀원이면 누구나 통과한다.
+--   그래서 같은 팀원이 브라우저(anon key + 세션)로 남의 퀘스트 본문을 직접 UPDATE·DELETE 할 수 있다.
+--   (상태 변경은 V63 트리거가 막고 set_quest_done RPC 로만 한다 — 이 파일과 무관)
 --
 -- 변경
---   - SELECT: 팀원 (그대로 — /quests 팀 목록)
---   - INSERT: 쓰기 권한 팀원(admin·member). 팀원에게 퀘스트를 배정하는 /quests 기능은 유지
+--   - SELECT·INSERT: V55 정책 그대로 (팀원 읽기, 쓰기 권한 팀원 추가 — /quests 배정 기능 유지)
 --   - UPDATE·DELETE: 쓰기 권한 팀원이면서 본인 퀘스트이거나 팀 관리자 (set_quest_done 과 같은 범위)
 --   - 본인 판정은 활성 멤버십 기준 app_my_player_id (ADR: 팀 사용자 판정 기준).
 --     app_my_player_id 는 authenticated 실행 권한이 없어 정책 전용 SECURITY DEFINER 함수로 감싼다.
 --     players.status 로 판정하는 기존 app_owns_player_id 는 쓰지 않는다.
 --
--- 전제: V53(app_member_team_ids·app_writer_team_ids), V64(app_admin_team_ids), V69(app_my_player_id) 적용 완료.
+-- 운영 사전 조회 (2026-11-10): quests 정책은 V55 의 4개(readable·writable·updatable·deletable)뿐이고
+--   V47 모듈 가드·레거시 정책은 없다. 필요한 함수 4개 존재. 퀘스트 20건 중 player_id 없음 0건.
+--
+-- 전제: V53(app_writer_team_ids), V55(quests 정책 분리), V64(app_admin_team_ids), V69(app_my_player_id) 적용 완료.
 -- 적용 순서: 앱 배포와 무관 (앱 변경은 /quests 삭제 버튼 표시 조건뿐). 이 파일을 먼저 적용해도 된다.
 -- 롤백: 하단 "롤백" 주석 참고.
-
--- ═══ 사전 조회 (적용 전, 읽기 전용) ═════════════════════════════════════
--- 1) quests 에 걸린 정책 — 저장소에 없는 레거시 정책(using true 등)이 있으면 아래 drop 목록에 추가해야 한다
--- select policyname, cmd, permissive, roles, qual, with_check
---   from pg_policies where schemaname = 'public' and tablename = 'quests' order by policyname;
---   → 기대: "quests accessible by active team members" 1행 (V47 "quests_gamification_module_guard" 는 있을 수도 있음)
---
--- 2) 필요한 함수가 운영에 있는지
--- select proname from pg_proc where pronamespace = 'public'::regnamespace
---    and proname in ('app_my_player_id', 'app_member_team_ids', 'app_writer_team_ids', 'app_admin_team_ids')
---  order by proname;
---   → 4행
---
--- 3) 변경 후 관리자만 고칠 수 있게 되는 퀘스트 — player_id 가 없고 같은 팀에 이름이 맞는 players 행도 없는 것
--- select count(*) filter (where q.player_id is null) as no_player_id,
---        count(*) filter (where q.player_id is null and not exists (
---            select 1 from public.players p where p.team_id = q.team_id and p.name = q.member)) as orphan,
---        count(*) as total
---   from public.quests q;
 
 -- ═══ 1. 본인 퀘스트 판정 함수 ══════════════════════════════════════════
 -- player_id 가 있으면 그것으로, 없으면(V68 이전 퀘스트) 같은 팀 내 이름으로 판정한다 (set_quest_done 과 같은 기준)
@@ -62,25 +45,12 @@ $$;
 revoke all on function public.app_owns_quest(text, bigint, text) from public, anon;
 grant execute on function public.app_owns_quest(text, bigint, text) to authenticated;
 
--- ═══ 2. quests 정책 재작성 ═════════════════════════════════════════════
+-- ═══ 2. 수정·삭제 정책 교체 ════════════════════════════════════════════
 
-drop policy if exists "quests accessible by active team members" on public.quests;
-drop policy if exists "quests readable by active team members" on public.quests;
-drop policy if exists "quests insertable by team writers" on public.quests;
+drop policy if exists "quests updatable by team writers" on public.quests;
+drop policy if exists "quests deletable by team writers" on public.quests;
 drop policy if exists "quests updatable by owner or team admin" on public.quests;
 drop policy if exists "quests deletable by owner or team admin" on public.quests;
-
-create policy "quests readable by active team members"
-on public.quests
-for select
-to authenticated
-using (team_id in (select public.app_member_team_ids()));
-
-create policy "quests insertable by team writers"
-on public.quests
-for insert
-to authenticated
-with check (team_id in (select public.app_writer_team_ids()));
 
 -- with check 도 같은 조건 — 남의 퀘스트를 내 것으로 바꾸거나 다른 팀으로 옮기는 수정도 막는다
 create policy "quests updatable by owner or team admin"
@@ -117,7 +87,7 @@ using (
 -- ═══ 확인 쿼리 (적용 후) ════════════════════════════════════════════
 -- 1) 정책 목록
 -- select policyname, cmd from pg_policies where schemaname = 'public' and tablename = 'quests' order by policyname;
---   → deletable(DELETE)·insertable(INSERT)·readable(SELECT)·updatable(UPDATE) 4행 (+ V47 가드가 있었다면 그대로)
+--   → deletable by owner or team admin(DELETE)·readable(SELECT)·updatable by owner or team admin(UPDATE)·writable(INSERT) 4행
 --
 -- 2) 실제 권한 — 트랜잭션 안에서 사용자로 바꿔 시험하고 되돌린다. <...> 는 직접 채운다
 -- begin;
@@ -129,12 +99,14 @@ using (
 -- rollback;
 
 -- ═══ 롤백 ═══════════════════════════════════════════════════════════
--- drop policy if exists "quests readable by active team members" on public.quests;
--- drop policy if exists "quests insertable by team writers" on public.quests;
+-- V55 §5 의 수정·삭제 정책으로 되돌린다
 -- drop policy if exists "quests updatable by owner or team admin" on public.quests;
 -- drop policy if exists "quests deletable by owner or team admin" on public.quests;
--- create policy "quests accessible by active team members"
--- on public.quests for all to authenticated
--- using (team_id in (select public.app_member_team_ids()))
--- with check (team_id in (select public.app_member_team_ids()));
+-- create policy "quests updatable by team writers"
+-- on public.quests for update to authenticated
+-- using (team_id in (select public.app_writer_team_ids()))
+-- with check (team_id in (select public.app_writer_team_ids()));
+-- create policy "quests deletable by team writers"
+-- on public.quests for delete to authenticated
+-- using (team_id in (select public.app_writer_team_ids()));
 -- drop function if exists public.app_owns_quest(text, bigint, text);
