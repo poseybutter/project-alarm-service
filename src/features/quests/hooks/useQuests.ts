@@ -12,6 +12,7 @@ import {
     fetchQuestProjects,
     fetchQuests,
     insertQuest,
+    updateQuestContent,
     type NewQuestInput,
 } from "@/features/quests/api/questsApi";
 
@@ -34,7 +35,7 @@ export function useQuestsQuery(teamId: string | null) {
     });
 }
 
-/** 미니창용 — 내 미완료 퀘스트 */
+/** 퀘스트 펫(TODO 패널)용 — 내 미완료 퀘스트 */
 export function useMyOpenQuestsQuery(teamId: string | null, member: string | null) {
     return useQuery({
         queryKey: myOpenQuestsKey(teamId, member),
@@ -55,6 +56,19 @@ export function useAddQuestMutation(teamId: string | null) {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: (input: NewQuestInput) => insertQuest(input),
+        onSuccess: () =>
+            Promise.all([
+                queryClient.invalidateQueries({ queryKey: questsKey(teamId) }),
+                queryClient.invalidateQueries({ queryKey: homeKeyPrefix(teamId) }),
+            ]),
+    });
+}
+
+export function useUpdateQuestContentMutation(teamId: string | null) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (vars: { id: number; content: string }) =>
+            updateQuestContent(vars.id, teamId!, vars.content),
         onSuccess: () =>
             Promise.all([
                 queryClient.invalidateQueries({ queryKey: questsKey(teamId) }),

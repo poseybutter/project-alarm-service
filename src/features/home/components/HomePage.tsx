@@ -23,7 +23,6 @@ import {
     useUpdateHomeCache,
 } from "@/features/home/hooks/useHomeData";
 import AuthGuard from "@/components/AuthGuard";
-import { QuestMiniWindowButton } from "@/features/quests/components/QuestMiniWindowProvider";
 import Header from "@/components/Header";
 import type { Quest, Task, Project, ContentItem } from "@/shared/types";
 import { getContentItems, contentItemsPayload } from "@/shared/utils/contentItems";
@@ -1827,18 +1826,15 @@ export default function HomePage() {
                                     <div className="bg-white/80">
                                         <div className="flex items-center justify-between px-4 py-2.5 border-b border-amber-800/15 bg-amber-100/30">
                                             <span className="text-sm font-bold text-amber-900">⚔️ 퀘스트 목록</span>
-                                            <div className="flex items-center gap-1.5">
-                                                <QuestMiniWindowButton />
-                                                {canWrite && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => { setQuestAddEditorNonce((n) => n + 1); setShowAddQuest(true); }}
-                                                        className="rounded bg-amber-700 px-2.5 py-1 text-xs font-bold text-amber-100 hover:bg-amber-800 transition-colors"
-                                                    >
-                                                        + 추가
-                                                    </button>
-                                                )}
-                                            </div>
+                                            {canWrite && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => { setQuestAddEditorNonce((n) => n + 1); setShowAddQuest(true); }}
+                                                    className="rounded bg-amber-700 px-2.5 py-1 text-xs font-bold text-amber-100 hover:bg-amber-800 transition-colors"
+                                                >
+                                                    + 추가
+                                                </button>
+                                            )}
                                         </div>
                                         {allQuestItems.length === 0 && completedQuestsThisSession.length === 0 ? (
                                             <div className="py-10 text-center">

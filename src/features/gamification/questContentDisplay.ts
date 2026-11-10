@@ -44,3 +44,20 @@ export function toQuestEditorInitialHtml(
         .replace(/>/g, "&gt;");
     return `<p>${esc.replace(/\r\n/g, "\n").replace(/\n/g, "<br>")}</p>`;
 }
+
+/**
+ * 저장된 퀘스트 본문을 텍스트 입력칸용 평문으로 (TODO 패널의 텍스트 수정).
+ * 문단·줄바꿈은 줄바꿈으로 남기고 나머지 서식은 버린다. DOMParser 는 스크립트를 실행하지 않는다.
+ */
+export function questContentToPlainText(stored: string | null | undefined): string {
+    const s = stored ?? "";
+    if (!questContentLooksLikeStoredHtml(s)) return s;
+    const withBreaks = s
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<\/(p|li|h[1-6]|blockquote)>/gi, "\n");
+    const doc = new DOMParser().parseFromString(withBreaks, "text/html");
+    return (doc.body.textContent ?? "")
+        .replace(/\u00a0/g, " ")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+}

@@ -68,6 +68,21 @@ export async function insertQuest(input: NewQuestInput): Promise<void> {
     if (error) throw error;
 }
 
+/** 퀘스트 본문만 수정 (TODO 패널의 텍스트 수정) */
+export async function updateQuestContent(id: number, teamId: string, content: string): Promise<void> {
+    const { data, error } = await supabase
+        .from("quests")
+        .update({ content })
+        .eq("id", id)
+        .eq("team_id", teamId)
+        .select("id");
+    if (error) throw error;
+    // RLS 로 막히면 error 없이 0행이 수정되므로 실패로 처리한다
+    if (!data || data.length === 0) {
+        throw new Error("수정할 수 있는 퀘스트가 없습니다 (권한 없음 또는 이미 삭제됨)");
+    }
+}
+
 export async function deleteQuestById(id: number, teamId?: string): Promise<void> {
     let query = supabase.from("quests").delete().eq("id", id);
     if (teamId) query = query.eq("team_id", teamId);
