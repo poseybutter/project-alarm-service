@@ -216,7 +216,7 @@ export default function QuestTodoPanel({
                     </div>
                 </div>
                 <p className="mt-1.5 rounded-lg border border-amber-800/20 bg-white/50 px-2.5 py-1.5 text-xs leading-relaxed text-amber-950">
-                    <span className="font-bold text-amber-900/70">주먹펴고 일어서 </span>
+                    <span className="block font-bold text-amber-900/70">주먹펴고 일어서</span>
                     {isLoading ? "..." : npcLine(quests.length, doneThisSession)}
                 </p>
                 {totalCount > 0 && (
