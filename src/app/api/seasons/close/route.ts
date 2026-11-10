@@ -22,6 +22,7 @@ import { createServiceSupabaseClient } from "@/infrastructure/supabase/server";
 import { calcLevel } from "@/features/gamification/maple";
 import { getTeamRoster } from "@/features/gamification/api/getTeamRoster";
 import { AWARD_TITLE_TO_ID } from "@/features/gamification/titles";
+import { loadEnabledTeamModules } from "@/features/team-context/server/teamModules";
 
 
 /** 오늘 날짜 (KST 기준 YYYY-MM-DD) */
@@ -147,14 +148,17 @@ export async function POST(req: NextRequest) {
                     .map(([name, ids]) => [name, ids[0]] as const),
             );
 
-            // 3. 특별상 계산
-            const { data: tasks, error: tasksErr } = await supabase
-                .from("tasks")
-                .select("member, priority, end_date, status")
-                .eq("team_id", teamId)
-                .eq("status", "완료")
-                .gte("end_date", season.range_start)
-                .lte("end_date", season.range_end);
+            // 3. 특별상 계산 — 업무 모듈이 꺼진 팀은 업무 기반 특별상을 집계하지 않는다
+            const tasksOn = (await loadEnabledTeamModules(supabase, teamId)).has("tasks");
+            const { data: tasks, error: tasksErr } = tasksOn
+                ? await supabase
+                      .from("tasks")
+                      .select("member, priority, end_date, status")
+                      .eq("team_id", teamId)
+                      .eq("status", "완료")
+                      .gte("end_date", season.range_start)
+                      .lte("end_date", season.range_end)
+                : { data: [], error: null };
             if (tasksErr) throw new Error(`tasks 조회 실패: ${tasksErr.message}`);
 
             const awards: {

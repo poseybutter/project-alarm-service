@@ -26,6 +26,7 @@ import {
     rateLimitResponse,
     requestRateLimitKey,
 } from "@/shared/server/rateLimit";
+import { loadEnabledTeamModules } from "@/features/team-context/server/teamModules";
 
 // 업무 수만큼 Google API 를 호출하므로 기본 실행 시간으로는 잘릴 수 있다.
 export const maxDuration = 60;
@@ -149,6 +150,10 @@ export async function POST(request: Request) {
     }
 
     const supabase = createServiceSupabaseClient();
+    // 업무 모듈이 꺼진 팀은 재동기화하지 않는다 (service_role 은 db/V80 RLS 모듈 가드를 거치지 않는다)
+    if (!(await loadEnabledTeamModules(supabase, teamId)).has("tasks")) {
+        return NextResponse.json({ message: "업무 관리를 쓰지 않는 팀입니다" }, { status: 403 });
+    }
     const cursorParam = url.searchParams.get("cursor");
     const requestedCursor = cursorParam !== null ? Number(cursorParam) : NaN;
     const isFirstBatch = !Number.isFinite(requestedCursor);

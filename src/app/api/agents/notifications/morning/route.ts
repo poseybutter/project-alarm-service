@@ -193,7 +193,7 @@ async function buildFreshSuggestion(
 
     return buildNotificationSuggestions({
         teamId,
-        tasks: (tasks ?? []) as Task[],
+        tasks: (modules.has("tasks") ? tasks ?? [] : []) as Task[],
         accessibility: (accessibility ?? []) as Accessibility[],
         calendarEvents: [
             ...(personalCalendarEvents ?? []),

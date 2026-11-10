@@ -18,6 +18,7 @@ const {
     mockSync,
     mockDelete,
     mockAfter,
+    mockModules,
 } = vi.hoisted(() => ({
     mockGetRole: vi.fn(),
     mockRequireAdmin: vi.fn(),
@@ -25,6 +26,7 @@ const {
     mockSync: vi.fn(),
     mockDelete: vi.fn(),
     mockAfter: vi.fn(),
+    mockModules: vi.fn(),
 }));
 
 class FakeTeamCalendarSyncError extends Error {
@@ -195,6 +197,10 @@ vi.mock("@/infrastructure/supabase/server", () => ({
 }));
 
 // 테스트 수가 늘면 실제 레이트리밋(분당 10회)에 걸리므로 항상 허용한다.
+vi.mock("@/features/team-context/server/teamModules", () => ({
+    loadEnabledTeamModules: mockModules,
+}));
+
 vi.mock("@/shared/server/rateLimit", () => ({
     consumeSharedRateLimit: async () => ({ allowed: true, retryAfterSeconds: 0 }),
     rateLimitResponse: () => new Response(null, { status: 429 }),
@@ -266,6 +272,7 @@ describe("POST /api/agents/team-calendar/tasks/resync", () => {
         vi.spyOn(console, "error").mockImplementation(() => {});
         vi.stubEnv("CRON_SECRET", "test-cron-secret");
         mockAfter.mockReset();
+        mockModules.mockReset().mockResolvedValue(new Set(["tasks", "report", "gamification", "agent", "manage", "accessibility"]));
         mockGetRole.mockReset().mockResolvedValue({
             user: { email: "admin@example.com" },
             role: "admin",
@@ -288,6 +295,15 @@ describe("POST /api/agents/team-calendar/tasks/resync", () => {
             memberships: MEMBERSHIPS,
             tasks: [],
         });
+    });
+
+    it("업무 모듈이 꺼진 팀은 403 — 업무를 동기화하지 않는다", async () => {
+        mockModules.mockResolvedValueOnce(new Set(["report"]));
+
+        const res = await resync();
+
+        expect(res.status).toBe(403);
+        expect(mockSync).not.toHaveBeenCalled();
     });
 
     it("연동 관리 권한이 없으면 403, 팀 컨텍스트가 없으면 401", async () => {
