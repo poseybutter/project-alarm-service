@@ -370,6 +370,8 @@ function QuestPetBody() {
                         width={petSize}
                         height={petSize}
                         draggable={false}
+                        // 모든 페이지 첫 화면에 보이는 이미지라 지연 로딩하지 않는다 (LCP 경고)
+                        loading="eager"
                         className="size-full object-contain drop-shadow-md"
                     />
                 </motion.div>
