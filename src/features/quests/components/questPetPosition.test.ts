@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampPetPosition, isPetSizeKey, panelPlacement, PET_SIZES } from "./questPetPosition";
+import { clampPetPosition, isPetSizeKey, panelGripCorner, panelPlacement, PET_SIZES } from "./questPetPosition";
 
 /**
  * 퀘스트 펫 위치 계산 테스트.
@@ -59,6 +59,26 @@ describe("panelPlacement", () => {
         const placement = panelPlacement({ right: 16, bottom: 83 }, 300, 640, M);
         expect(placement.width).toBe(284);
         expect(placement.right).toBeLessThanOrEqual(300 - 284 - 8);
+    });
+});
+
+describe("패널 크기 조절", () => {
+    it("사용자가 정한 크기를 쓰되 화면에 들어갈 만큼만 키운다", () => {
+        const placement = panelPlacement({ right: 16, bottom: 16 }, 1440, 900, M, { width: 500, height: 2000 });
+        expect(placement.width).toBe(500);
+        // 펫 위쪽 남은 공간 = 900 - (16 + 64 + 8) - 8
+        expect(placement.height).toBe(804);
+    });
+
+    it("최소 크기보다 작게 줄이지 않는다", () => {
+        const placement = panelPlacement({ right: 16, bottom: 16 }, 1440, 900, M, { width: 10, height: 10 });
+        expect(placement.width).toBe(260);
+        expect(placement.height).toBe(200);
+    });
+
+    it("손잡이는 펫 반대쪽 모서리에 둔다", () => {
+        expect(panelGripCorner({ right: 16, bottom: 16 }, 1440, 900, M)).toEqual({ vertical: "top", horizontal: "left" });
+        expect(panelGripCorner({ right: 1360, bottom: 800 }, 1440, 900, M)).toEqual({ vertical: "bottom", horizontal: "right" });
     });
 });
 

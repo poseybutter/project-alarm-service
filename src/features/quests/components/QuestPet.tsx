@@ -18,8 +18,11 @@ import {
     PET_SIZES,
     clampPetPosition,
     isPetSizeKey,
+    MIN_PANEL_SIZE,
+    panelGripCorner,
     panelPlacement,
     petInLowerHalf,
+    type PanelSize,
     type PetPosition,
     type PetSizeKey,
 } from "@/features/quests/components/questPetPosition";
@@ -30,6 +33,7 @@ const LevelUpOverlay = dynamic(() => import("@/components/LevelUpOverlay"), { ss
 
 const STORAGE_KEY = "quest-pet-position";
 const SIZE_STORAGE_KEY = "quest-pet-size";
+const PANEL_SIZE_STORAGE_KEY = "quest-pet-panel-size";
 /** 이만큼 움직이면 클릭이 아니라 드래그로 본다 */
 const DRAG_THRESHOLD = 4;
 /** 대기 중 위아래로 떠오르는 높이(px) */
@@ -65,6 +69,20 @@ function readStoredSize(): PetSizeKey {
     } catch {
         return DEFAULT_PET_SIZE;
     }
+}
+
+/** 지난번 패널 크기 — 없으면 undefined 로 두어 기본 크기를 쓴다 */
+function readStoredPanelSize(): PanelSize | undefined {
+    if (typeof window === "undefined") return undefined;
+    try {
+        const parsed = JSON.parse(localStorage.getItem(PANEL_SIZE_STORAGE_KEY) ?? "null");
+        if (typeof parsed?.width === "number" && typeof parsed?.height === "number") {
+            return { width: parsed.width, height: parsed.height };
+        }
+    } catch {
+        // 저장값이 없거나 깨졌으면 기본 크기
+    }
+    return undefined;
 }
 
 /** 지난번 미니창 크기 — 사용자가 모서리를 끌어 바꾼 크기를 다음에도 쓴다 */
@@ -142,6 +160,8 @@ function QuestPetBody() {
     const [dragging, setDragging] = useState(false);
     const dragRef = useRef<{ x: number; y: number; start: PetPosition; last: PetPosition; moved: boolean } | null>(null);
     const containerRef = useRef<HTMLDivElement>(null);
+    const [panelSize, setPanelSize] = useState<PanelSize | undefined>(readStoredPanelSize);
+    const resizeRef = useRef<{ x: number; y: number; start: PanelSize; last: PanelSize } | null>(null);
     // 포털(미니창) — 앱을 최소화해도 다른 창 위에 남는다. 펫이 사라지는 화면으로 가면 함께 닫힌다
     const { supported: pipSupported, pipWindow, open: openPip, close: closePip } = useDocumentPip();
 
@@ -248,6 +268,38 @@ function QuestPetBody() {
         say("돌아왔다!");
     }
 
+    function onGripPointerDown(e: React.PointerEvent<HTMLDivElement>, current: PanelSize) {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        resizeRef.current = { x: e.clientX, y: e.clientY, start: current, last: current };
+    }
+
+    function onGripPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+        const resize = resizeRef.current;
+        if (!resize) return;
+        const corner = panelGripCorner(position, vw, vh, petSize);
+        const dx = e.clientX - resize.x;
+        const dy = e.clientY - resize.y;
+        // 손잡이가 왼쪽·위에 있으면 바깥(왼쪽·위)으로 끌수록 커진다
+        resize.last = {
+            width: Math.max(MIN_PANEL_SIZE.width, resize.start.width + (corner.horizontal === "left" ? -dx : dx)),
+            height: Math.max(MIN_PANEL_SIZE.height, resize.start.height + (corner.vertical === "top" ? -dy : dy)),
+        };
+        setPanelSize(resize.last);
+    }
+
+    function onGripPointerUp() {
+        const resize = resizeRef.current;
+        resizeRef.current = null;
+        if (!resize) return;
+        try {
+            localStorage.setItem(PANEL_SIZE_STORAGE_KEY, JSON.stringify(resize.last));
+        } catch {
+            // 저장이 막힌 환경에서는 이번 방문 동안만 유지
+        }
+    }
+
     function changeSize(next: PetSizeKey) {
         setSizeKey(next);
         try {
@@ -305,13 +357,15 @@ function QuestPetBody() {
     }
 
     const lowerHalf = petInLowerHalf(position, vh, petSize);
+    const placement = panelPlacement(position, vw, vh, petSize, panelSize);
+    const grip = panelGripCorner(position, vw, vh, petSize);
     const count = quests.length;
     const label = count > 0 ? `퀘스트 ${count}개 남음 — 눌러서 열기, 끌어서 옮기기` : "퀘스트 열기 — 끌어서 옮기기";
 
     return (
         <div ref={containerRef}>
             {open && (
-                <div className="fixed z-[60]" style={panelPlacement(position, vw, vh, petSize)}>
+                <div className="fixed z-[60]" style={placement}>
                     <QuestTodoPanel
                         onClose={() => setOpen(false)}
                         onEvent={handlePanelEvent}
@@ -320,6 +374,32 @@ function QuestPetBody() {
                         onPetSizeChange={changeSize}
                         onPortal={pipSupported ? openPortal : undefined}
                     />
+                    {/* 크기 조절 손잡이 — 펫 반대쪽 모서리. 끌어서 바꾼 크기는 브라우저에 저장한다 */}
+                    <div
+                        role="separator"
+                        aria-label="패널 크기 조절"
+                        title="끌어서 패널 크기 조절"
+                        onPointerDown={(e) =>
+                            onGripPointerDown(e, { width: Number(placement.width), height: Number(placement.height) })
+                        }
+                        onPointerMove={onGripPointerMove}
+                        onPointerUp={onGripPointerUp}
+                        onPointerCancel={() => {
+                            resizeRef.current = null;
+                        }}
+                        className={`absolute z-10 size-4 touch-none ${grip.vertical === "top" ? "-top-1" : "-bottom-1"} ${
+                            grip.horizontal === "left" ? "-left-1" : "-right-1"
+                        } ${
+                            (grip.vertical === "top") === (grip.horizontal === "left") ? "cursor-nwse-resize" : "cursor-nesw-resize"
+                        }`}
+                    >
+                        <span
+                            aria-hidden
+                            className={`absolute size-2.5 border-amber-800/60 ${grip.vertical === "top" ? "top-1 border-t-2" : "bottom-1 border-b-2"} ${
+                                grip.horizontal === "left" ? "left-1 border-l-2" : "right-1 border-r-2"
+                            }`}
+                        />
+                    </div>
                 </div>
             )}
             {pipWindow &&

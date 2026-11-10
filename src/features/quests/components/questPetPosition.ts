@@ -14,6 +14,7 @@ export function isPetSizeKey(value: unknown): value is PetSizeKey {
 
 const EDGE_GAP = 8;
 const PANEL_WIDTH = 320;
+/** 기본 패널 높이 */
 const PANEL_MAX_HEIGHT = 440;
 const PANEL_MIN_HEIGHT = 200;
 /** 모바일 하단 네비게이션 높이 (Nav.tsx h-[67px]) — lg 미만에서만 있다 */
@@ -41,8 +42,27 @@ export function petInLowerHalf(pos: PetPosition, vh: number, size: number) {
     return pos.bottom + size / 2 < vh / 2;
 }
 
+/** 패널 크기 — 사용자가 손잡이로 바꾼 값. 화면에 맞게 줄여서 쓴다 */
+export type PanelSize = { width: number; height: number };
+export const DEFAULT_PANEL_SIZE: PanelSize = { width: PANEL_WIDTH, height: PANEL_MAX_HEIGHT };
+export const MIN_PANEL_SIZE: PanelSize = { width: 260, height: PANEL_MIN_HEIGHT };
+
+/** 크기 조절 손잡이는 펫 반대쪽 모서리 — 펫과 붙은 쪽은 고정되고 바깥쪽으로 늘어난다 */
+export function panelGripCorner(pos: PetPosition, vw: number, vh: number, size: number) {
+    return {
+        vertical: petInLowerHalf(pos, vh, size) ? ("top" as const) : ("bottom" as const),
+        horizontal: pos.right + size / 2 < vw / 2 ? ("left" as const) : ("right" as const),
+    };
+}
+
 /** 패널은 펫이 있는 쪽의 반대편(화면 안쪽)으로 연다 */
-export function panelPlacement(pos: PetPosition, vw: number, vh: number, size: number): CSSProperties {
+export function panelPlacement(
+    pos: PetPosition,
+    vw: number,
+    vh: number,
+    size: number,
+    preferred: PanelSize = DEFAULT_PANEL_SIZE,
+): CSSProperties {
     const opensUp = petInLowerHalf(pos, vh, size);
     const vertical = opensUp
         ? { bottom: pos.bottom + size + EDGE_GAP }
@@ -50,10 +70,11 @@ export function panelPlacement(pos: PetPosition, vw: number, vh: number, size: n
     const room = opensUp
         ? vh - (pos.bottom + size + EDGE_GAP) - EDGE_GAP
         : pos.bottom - EDGE_GAP * 2;
-    const width = Math.min(PANEL_WIDTH, vw - EDGE_GAP * 2);
+    const width = Math.min(Math.max(preferred.width, MIN_PANEL_SIZE.width), vw - EDGE_GAP * 2);
+    const height = Math.max(PANEL_MIN_HEIGHT, Math.min(Math.max(preferred.height, MIN_PANEL_SIZE.height), room));
     const horizontal =
         pos.right + size / 2 < vw / 2
             ? { right: Math.min(pos.right, vw - width - EDGE_GAP) }
             : { left: Math.max(EDGE_GAP, Math.min(vw - pos.right - size, vw - width - EDGE_GAP)) };
-    return { ...vertical, ...horizontal, width, height: Math.max(PANEL_MIN_HEIGHT, Math.min(PANEL_MAX_HEIGHT, room)) };
+    return { ...vertical, ...horizontal, width, height };
 }
