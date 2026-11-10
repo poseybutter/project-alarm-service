@@ -64,11 +64,13 @@ export function useTasksData(teamId: string | null) {
         [teamId],
     );
 
-    /** 외부(핸들러) 호출용 — 로딩 표시 후 업무 목록을 재조회한다. */
+    /**
+     * 외부(핸들러) 호출용 — 기존 목록을 보여둔 채 업무 목록을 재조회한다.
+     * 스피너로 바꾸면 목록이 잠깐 사라져 페이지 높이가 줄고 스크롤이 맨 위로 튄다.
+     */
     const loadTasks = useCallback(
         async (requestedTeamId = teamId, isCancelled: () => boolean = () => false) => {
             if (!requestedTeamId) return;
-            setLoading(true);
             await fetchTasks(requestedTeamId, isCancelled);
         },
         [teamId, fetchTasks],
@@ -156,6 +158,7 @@ export function useTasksData(teamId: string | null) {
     /** 오류 화면의 "다시 시도" — 업무·프로젝트를 함께 재조회한다. */
     const retry = useCallback(async () => {
         if (!teamId) return;
+        setLoading(true);
         await Promise.all([loadTasks(teamId), loadProjects(teamId)]);
     }, [teamId, loadTasks, loadProjects]);
 

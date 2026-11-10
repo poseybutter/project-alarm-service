@@ -722,9 +722,11 @@ export default function ManagePage() {
 
     }, [teamId]);
 
-    // 이벤트 핸들러 경로 — 로딩 전환 후 재조회 (여기서는 동기 setState 허용)
-    const loadData = useCallback(async () => {
-        setLoading(true);
+    // 이벤트 핸들러 경로 — 저장·삭제 뒤에는 화면을 둔 채 재조회한다 (여기서는 동기 setState 허용).
+    // 스피너로 바꾸면 목록이 잠깐 사라져 페이지 높이가 줄고 스크롤이 맨 위로 튄다.
+    // 오류 화면의 "다시 시도"만 스피너를 보여준다.
+    const loadData = useCallback(async (options?: { showSpinner?: boolean }) => {
+        if (options?.showSpinner) setLoading(true);
         setLoadError(null);
         await fetchData();
     }, [fetchData]);
@@ -1536,7 +1538,7 @@ export default function ManagePage() {
                             <button
                                 type="button"
                                 className="mt-3 rounded-lg bg-red-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-red-700"
-                                onClick={() => void loadData()}
+                                onClick={() => void loadData({ showSpinner: true })}
                             >
                                 다시 시도
                             </button>
