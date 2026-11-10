@@ -31,7 +31,8 @@ function submitOnEnter(e: React.KeyboardEvent<HTMLTextAreaElement>) {
 
 /** 펫이 반응할 패널 이벤트 — EXP 팝업·레벨 업·말풍선은 펫(QuestPet)이 그린다 */
 export type QuestPetEvent =
-    | { type: "completed"; quest: Quest; result: ScoreOutcome; point: { x: number; y: number } }
+    // point 는 본창 좌표 — 미니창에서 완료하면 본창에 팝업을 그릴 수 없어 null
+    | { type: "completed"; quest: Quest; result: ScoreOutcome; point: { x: number; y: number } | null }
     | { type: "undone"; quest: Quest }
     | { type: "added" }
     | { type: "deleted" };
@@ -44,10 +45,30 @@ export function npcLine(remaining: number, doneThisSession: number) {
     return "아래 퀘스트를 수행하거라! 중요한 것부터 처리하거라.";
 }
 
+/** 포털 버튼 — 미니창으로 내보내기(포털) / 본창으로 돌아오기(귀환). 게임 UI 처럼 눌리는 금색 버튼 */
+function PortalButton({ label, title, onClick }: { label: string; title: string; onClick: () => void }) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            title={title}
+            className="inline-flex items-center gap-1 rounded-md border-2 border-amber-900/70 bg-gradient-to-b from-amber-200 to-amber-500 px-1.5 py-0.5 text-[11px] font-black text-amber-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_2px_0_#78350f] transition-transform hover:brightness-105 active:translate-y-0.5 active:shadow-[inset_0_1px_0_rgba(255,255,255,0.5)]"
+        >
+            {/* 소용돌이 포털 — 동작 줄이기 설정이면 멈춘다 */}
+            <span
+                aria-hidden
+                className="size-3 animate-[spin_2.4s_linear_infinite] rounded-full bg-[conic-gradient(#7c3aed,#22d3ee,#a78bfa,#7c3aed)] shadow-[0_0_6px_#a78bfa] motion-reduce:animate-none"
+            />
+            {label}
+        </button>
+    );
+}
+
 /**
  * 퀘스트 TODO 패널 — 퀘스트 펫을 누르면 열린다. 업무와 분리된 개인 할 일 목록.
  * - 완료·되돌리기는 set_quest_done RPC 가 상태와 EXP 를 함께 처리한다 (ADR: 점수 쓰기 RPC 단일화)
  * - 수정은 텍스트만 다룬다 (리치 텍스트·프로젝트·마감일·정렬은 다루지 않음)
+ * - 미니창(inPip)에서는 같은 화면을 쓰되 닫기 대신 "귀환", 펫 크기 선택은 숨긴다
  */
 export default function QuestTodoPanel({
     onClose,
@@ -55,13 +76,19 @@ export default function QuestTodoPanel({
     doneThisSession,
     petSize,
     onPetSizeChange,
+    onPortal,
+    inPip = false,
 }: {
+    /** 본창에서는 패널 닫기, 미니창에서는 귀환(미니창 닫기) */
     onClose: () => void;
     onEvent: (event: QuestPetEvent) => void;
     /** 이번 방문에서 완료한 퀘스트 수 — 펫이 들고 있어 패널을 닫았다 열어도 유지된다 */
     doneThisSession: number;
     petSize: PetSizeKey;
     onPetSizeChange: (size: PetSizeKey) => void;
+    /** 미니창으로 내보내기 — 브라우저가 지원할 때만 넘긴다 */
+    onPortal?: () => void;
+    inPip?: boolean;
 }) {
     const { member, playerId, teamId, canWrite } = useAuth();
     const { data: quests = [], isLoading, isError, refetch } = useMyOpenQuestsQuery(teamId, member);
@@ -103,7 +130,7 @@ export default function QuestTodoPanel({
             return;
         }
         setLastDone(quest);
-        onEvent({ type: "completed", quest, result, point });
+        onEvent({ type: "completed", quest, result, point: inPip ? null : point });
         if (result.levelUp && result.newLv) {
             showToastMsg(`🎉 레벨 업! ${result.newLv.name}`);
         } else {
@@ -153,21 +180,40 @@ export default function QuestTodoPanel({
     const allDone = totalCount > 0 && quests.length === 0;
 
     return (
-        <div className="flex h-full flex-col overflow-hidden rounded-xl border-2 border-amber-800/40 bg-[#fffbeb] text-stone-800 shadow-2xl">
+        <div
+            className={`flex h-full flex-col overflow-hidden bg-[#fffbeb] text-stone-800 ${
+                inPip ? "" : "rounded-xl border-2 border-amber-800/40 shadow-2xl"
+            }`}
+        >
             <header
                 className="border-b-2 border-amber-800/20 px-3 pb-2.5 pt-2"
                 style={{ background: "linear-gradient(to bottom, #f5e6c8, #efe0c0)" }}
             >
                 <div className="flex items-center justify-between gap-2">
                     <h2 className="text-sm font-bold text-amber-900">⚔️ 오늘의 퀘스트</h2>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        aria-label="퀘스트 패널 닫기"
-                        className="rounded px-1 text-base leading-none text-amber-900/60 hover:bg-amber-200/60 hover:text-amber-900"
-                    >
-                        ×
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                        {inPip ? (
+                            <PortalButton label="귀환" title="미니창을 닫고 앱으로 돌아가기" onClick={onClose} />
+                        ) : (
+                            <>
+                                {onPortal && (
+                                    <PortalButton
+                                        label="포털"
+                                        title="다른 창 위에 항상 떠 있는 미니창으로 내보내기 (앱을 최소화해도 남아요)"
+                                        onClick={onPortal}
+                                    />
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={onClose}
+                                    aria-label="퀘스트 패널 닫기"
+                                    className="rounded px-1 text-base leading-none text-amber-900/60 hover:bg-amber-200/60 hover:text-amber-900"
+                                >
+                                    ×
+                                </button>
+                            </>
+                        )}
+                    </div>
                 </div>
                 <p className="mt-1.5 rounded-lg border border-amber-800/20 bg-white/50 px-2.5 py-1.5 text-xs leading-relaxed text-amber-950">
                     <span className="font-bold text-amber-900/70">주먹펴고 일어서 </span>
@@ -245,6 +291,7 @@ export default function QuestTodoPanel({
                     </button>
                 </form>
             )}
+            {!inPip && (
             <div className="flex items-center justify-end gap-1 border-t border-amber-800/10 bg-amber-50/60 px-2 py-1" role="group" aria-label="펫 크기">
                 <span className="mr-0.5 text-[11px] text-stone-400">펫 크기</span>
                 {(Object.keys(PET_SIZES) as PetSizeKey[]).map((key) => (
@@ -261,6 +308,7 @@ export default function QuestTodoPanel({
                     </button>
                 ))}
             </div>
+            )}
         </div>
     );
 }

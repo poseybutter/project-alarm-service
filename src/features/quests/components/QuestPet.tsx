@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
@@ -8,6 +9,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/infrastructure/supabase/client";
 import { useAuth } from "@/components/AuthProvider";
+import { useDocumentPip } from "@/hooks/useDocumentPip";
 import QuestTodoPanel, { type QuestPetEvent } from "@/features/quests/components/QuestTodoPanel";
 import { myOpenQuestsKey, useMyOpenQuestsQuery } from "@/features/quests/hooks/useQuests";
 import {
@@ -34,6 +36,7 @@ const DRAG_THRESHOLD = 4;
 const BOB_HEIGHT = 10;
 /** 말풍선이 떠 있는 시간 */
 const BUBBLE_MS = 2600;
+const PIP_WINDOW_SIZE = { width: 340, height: 520 };
 
 // 채널 이름 충돌 방지 (useNotifications 와 같은 이유 — 같은 topic 재사용 시 subscribe 이후 .on() 오류)
 let channelSeq = 0;
@@ -112,6 +115,8 @@ function QuestPetBody() {
     const [dragging, setDragging] = useState(false);
     const dragRef = useRef<{ x: number; y: number; start: PetPosition; last: PetPosition; moved: boolean } | null>(null);
     const containerRef = useRef<HTMLDivElement>(null);
+    // 포털(미니창) — 앱을 최소화해도 다른 창 위에 남는다. 펫이 사라지는 화면으로 가면 함께 닫힌다
+    const { supported: pipSupported, pipWindow, open: openPip, close: closePip } = useDocumentPip();
 
     // 게이미피케이션 연출 상태 — 패널을 닫았다 열어도 이번 방문 동안 유지한다
     const [doneThisSession, setDoneThisSession] = useState(0);
@@ -136,7 +141,7 @@ function QuestPetBody() {
             case "completed": {
                 setDoneThisSession((n) => n + 1);
                 const { result, point } = event;
-                if (result.scored) {
+                if (result.scored && point) {
                     const popupId = ++bubbleSeq.current;
                     setExpPopups((prev) => [...prev, { id: popupId, amount: result.amount, ...point }]);
                 }
@@ -199,6 +204,23 @@ function QuestPetBody() {
         };
     }, [open]);
 
+    function openPortal() {
+        setOpen(false);
+        openPip(PIP_WINDOW_SIZE)
+            .then((win) => {
+                if (win) say("포털 너머에서 기다리겠다!");
+            })
+            .catch((error) => {
+                console.error("[quest-pet] 미니창을 열지 못했습니다", error);
+                say("포털이 열리지 않는구나...");
+            });
+    }
+
+    function returnFromPortal() {
+        closePip();
+        say("돌아왔다!");
+    }
+
     function changeSize(next: PetSizeKey) {
         setSizeKey(next);
         try {
@@ -247,6 +269,11 @@ function QuestPetBody() {
             savePosition(drag.last);
             return;
         }
+        // 포털이 열려 있으면 미니창을 앞으로 가져온다
+        if (pipWindow) {
+            pipWindow.focus();
+            return;
+        }
         setOpen((prev) => !prev);
     }
 
@@ -264,9 +291,24 @@ function QuestPetBody() {
                         doneThisSession={doneThisSession}
                         petSize={sizeKey}
                         onPetSizeChange={changeSize}
+                        onPortal={pipSupported ? openPortal : undefined}
                     />
                 </div>
             )}
+            {pipWindow &&
+                createPortal(
+                    <div className="h-screen">
+                        <QuestTodoPanel
+                            inPip
+                            onClose={returnFromPortal}
+                            onEvent={handlePanelEvent}
+                            doneThisSession={doneThisSession}
+                            petSize={sizeKey}
+                            onPetSizeChange={changeSize}
+                        />
+                    </div>,
+                    pipWindow.document.body,
+                )}
             {/* 말풍선 — 패널이 열려 있으면 패널 대사와 겹치므로 닫혀 있을 때만 */}
             {bubble && !open && (
                 <motion.div
