@@ -183,12 +183,17 @@ textarea {
     opacity: 1;
 }
 
-/* iOS Safari input zoom 방지 */
+/*
+ * iOS Safari 입력 확대 방지 — 글자가 16px 보다 작은 입력칸에 포커스하면 화면을 확대한다.
+ * Tailwind text-sm·react-select 내부 input 스타일보다 앞서도록 !important 로 고정한다.
+ * (확대 자체를 막는 maximum-scale 은 손가락 확대까지 막아 접근성을 해치므로 쓰지 않는다)
+ */
 @supports (-webkit-touch-callout: none) {
     input,
     select,
-    textarea {
-        font-size: 14px;
+    textarea,
+    [contenteditable="true"] {
+        font-size: 16px !important;
     }
 }
 
