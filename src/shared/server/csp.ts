@@ -2,10 +2,11 @@
 
 /**
  * CSP 헤더 이름.
- * 1단계는 Report-Only 로 위반만 수집하고, 위반이 없으면 Content-Security-Policy 로 바꿔 차단을 켠다.
+ * 1단계(#113)는 Report-Only 로 위반만 수집했고, 위반이 없어 2단계에서 Content-Security-Policy 로 차단을 켰다.
+ * 차단 중에도 report-uri 로 위반을 계속 수집한다 (/api/csp-report → Vercel 로그 "[csp-report]").
  * Next.js 는 두 헤더 모두에서 nonce 를 읽는다 (next/dist/server/route-modules/app-page/parse-request-headers.js).
  */
-export const CSP_HEADER = "Content-Security-Policy-Report-Only";
+export const CSP_HEADER = "Content-Security-Policy";
 
 export const CSP_REPORT_PATH = "/api/csp-report";
 
@@ -30,6 +31,8 @@ function supabaseOrigin(supabaseUrl: string | undefined) {
  * - script-src: nonce + strict-dynamic — nonce 가 붙은 스크립트와 그 스크립트가 불러온 것만 실행
  * - style-src 'unsafe-inline': React 의 style 속성·framer-motion·정제된 본문 HTML 의 style 이 필요
  * - img/connect: 자기 출처 + Supabase(REST·Realtime·Storage)만 허용해 외부 유출 경로를 막는다
+ * - worker-src blob: canvas-confetti(레벨 업·MVP 연출)가 blob 주소로 Web Worker 를 만든다.
+ *   지정하지 않으면 script-src 로 대체되어 막힌다 (라이브러리가 메인 스레드로 대체하지만 위반 보고가 쌓임)
  */
 export function buildCsp(options: {
     nonce: string;
@@ -48,6 +51,7 @@ export function buildCsp(options: {
         ["img-src 'self' data: blob:", supabase].filter(Boolean).join(" "),
         "font-src 'self' data:",
         ["connect-src 'self'", supabase, supabaseWs].filter(Boolean).join(" "),
+        "worker-src 'self' blob:",
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",

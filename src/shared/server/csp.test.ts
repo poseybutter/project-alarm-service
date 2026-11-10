@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCsp, createNonce } from "./csp";
+import { buildCsp, createNonce, CSP_HEADER } from "./csp";
 
 function directives(csp: string) {
     return Object.fromEntries(
@@ -21,6 +21,12 @@ describe("createNonce", () => {
     });
 });
 
+describe("CSP_HEADER", () => {
+    it("차단 모드 헤더를 쓴다 (Report-Only 아님)", () => {
+        expect(CSP_HEADER).toBe("Content-Security-Policy");
+    });
+});
+
 describe("buildCsp", () => {
     it("운영: nonce·strict-dynamic 만 허용하고 unsafe-inline·unsafe-eval 을 넣지 않는다", () => {
         const d = directives(buildCsp({ nonce: "N", isDev: false, supabaseUrl: SUPABASE_URL }));
@@ -38,6 +44,11 @@ describe("buildCsp", () => {
         const d = directives(buildCsp({ nonce: "N", isDev: false, supabaseUrl: `${SUPABASE_URL}/rest/v1` }));
         expect(d["connect-src"]).toBe("'self' https://abc.supabase.co wss://abc.supabase.co");
         expect(d["img-src"]).toBe("'self' data: blob: https://abc.supabase.co");
+    });
+
+    it("Web Worker 는 자기 출처와 blob 만 허용한다 (canvas-confetti)", () => {
+        const d = directives(buildCsp({ nonce: "N", isDev: false, supabaseUrl: SUPABASE_URL }));
+        expect(d["worker-src"]).toBe("'self' blob:");
     });
 
     it("Supabase URL 이 없거나 잘못되면 자기 출처만 허용한다", () => {
