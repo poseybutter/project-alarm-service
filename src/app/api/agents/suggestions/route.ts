@@ -24,6 +24,7 @@ import type {
     AgentType,
     NewAgentSuggestion,
 } from "@/features/agents/server/types";
+import { loadEnabledTeamModules } from "@/features/team-context/server/teamModules";
 
 const AGENT_TYPES = new Set<AgentType>([
     "task_quality",
@@ -138,6 +139,11 @@ export async function GET(req: NextRequest) {
 
     try {
         const service = createServiceSupabaseClient();
+        // 알림 에이전트 모듈이 꺼진 팀은 막는다 (service_role 조회는 RLS 모듈 가드를 거치지 않는다)
+        const modules = await loadEnabledTeamModules(service, teamId);
+        if (!modules.has("agent")) {
+            return NextResponse.json({ message: "알림 에이전트를 쓰지 않는 팀입니다" }, { status: 403 });
+        }
         const shouldShowTeam =
             scopeParam === "team" &&
             (await hasAdminPermission(teamId, "integrations.read"));
@@ -212,6 +218,11 @@ export async function POST(req: NextRequest) {
 
     try {
         const service = createServiceSupabaseClient();
+        // 알림 에이전트 모듈이 꺼진 팀은 막는다 (service_role 조회는 RLS 모듈 가드를 거치지 않는다)
+        const modules = await loadEnabledTeamModules(service, teamId);
+        if (!modules.has("agent")) {
+            return NextResponse.json({ message: "알림 에이전트를 쓰지 않는 팀입니다" }, { status: 403 });
+        }
         const memberNames = new Set(
             (await listActiveTeamMembers(service, teamId)).map((m) => m.name),
         );

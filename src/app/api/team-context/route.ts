@@ -14,6 +14,7 @@ import type {
     TeamMemberOption,
 } from "@/features/team-context/types";
 import { ALL_MODULES } from "@/features/team-context/types";
+import { resolveEnabledModules } from "@/features/team-context/modules";
 
 const CURRENT_TEAM_COOKIE = "current_team_id";
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
@@ -123,11 +124,7 @@ async function loadTeamContext(requestedTeamId?: string, strictTeamSelection = f
         ? moduleSchemaMissing
             ? ALL_MODULES
             : []
-        : moduleRows.length === 0
-          ? ALL_MODULES
-          : moduleRows
-                .filter((row) => row.enabled)
-                .map((row) => row.module as ModuleKey);
+        : resolveEnabledModules(moduleRows);
 
     const memberNames: string[] = teamMembers.map((m) => m.name);
     const memberOptions: TeamMemberOption[] = teamMembers.map((m) => ({
