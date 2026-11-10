@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { signOut } from "@/infrastructure/supabase/auth";
 import { useAuth } from "@/components/AuthProvider";
@@ -141,8 +142,8 @@ export default function PendingPage() {
                                 관문 앞에서 대기 중…
                             </h1>
                             <p className="text-[14px] text-stone-500 mt-3 leading-relaxed max-w-[480px] mx-auto">
-                                관리자가 신청을 확인하고 소속 팀을 배정하고
-                                있어요. 승인되면{" "}
+                                길드장 주먹펴고 일어서가 신청서를 살펴보고
+                                소속 팀을 정하고 있어요. 승인되면{" "}
                                 <b className="text-amber-700">
                                     이 화면이 자동으로 넘어가요
                                 </b>
@@ -159,7 +160,7 @@ export default function PendingPage() {
                                         emoji: "📜",
                                     },
                                     {
-                                        label: "관리자 검토 중",
+                                        label: "길드장 검토 중",
                                         sub: "⏳ 자동으로 확인 중",
                                         state: "now" as const,
                                         emoji: "🔍",
@@ -179,18 +180,30 @@ export default function PendingPage() {
                                 ))}
                             </div>
 
-                            {/* 담당자·팀은 승인 때 관리자가 정하므로 특정 사람이나 팀을 적지 않는다 */}
+                            {/*
+                              승인 담당은 게임 속 길드장 NPC(퀘스트 펫과 같은 캐릭터)로 보여준다.
+                              실제 승인·팀 배정은 관리자가 하므로 실존 인물의 이름·연락처는 적지 않는다
+                            */}
                             <div className="mt-8 p-4 rounded-lg bg-stone-50 border-2 border-stone-200 flex items-center gap-3 text-left">
-                                <div className="w-11 h-11 shrink-0 rounded-md bg-amber-100 border-2 border-amber-300 grid place-items-center text-[20px]">
-                                    🛡️
+                                <div className="shrink-0 rounded-md bg-amber-50 border-2 border-amber-300 p-1">
+                                    <Image src="/npc.webp" alt="" width={44} height={44} className="size-11 object-contain" />
                                 </div>
                                 <div className="flex-1">
-                                    <div className="text-[14px] font-extrabold text-stone-900">
-                                        팀 배정은 관리자가 해요
+                                    <div className="text-[10px] text-stone-400 font-mono-auth font-extrabold tracking-widest">
+                                        승인 담당 길드장
                                     </div>
-                                    <div className="text-[12px] text-stone-500 mt-0.5 leading-relaxed">
-                                        승인되면 배정된 팀으로 바로 입장해요. 이 화면은
-                                        15초마다 승인 여부를 확인합니다.
+                                    <div className="text-[14px] font-extrabold mt-0.5 flex items-center gap-1.5">
+                                        주먹펴고 일어서
+                                        <Chip tone="amber" icon="🛡️">
+                                            관문지기
+                                        </Chip>
+                                    </div>
+                                    <div className="text-[12px] text-stone-500 mt-1 leading-relaxed">
+                                        &ldquo;신청서는 잘 받았다. 승인하면 네가 갈 팀으로 바로
+                                        안내하겠다.&rdquo;
+                                        <span className="block text-[11px] text-stone-400 mt-0.5">
+                                            이 화면은 15초마다 승인 여부를 확인해요.
+                                        </span>
                                     </div>
                                 </div>
                             </div>
