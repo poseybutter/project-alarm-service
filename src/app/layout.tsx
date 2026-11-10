@@ -13,6 +13,7 @@ import PageTransition from "@/components/PageTransition";
 import { AuthProvider } from "@/components/AuthProvider";
 import QueryProvider from "@/components/QueryProvider";
 import AccessibilityMissionPopup from "@/components/AccessibilityMissionPopup";
+import QuestPet from "@/features/quests/components/QuestPet";
 
 /** 배포 후 아이콘이 폰에 안 바뀌면 숫자만 올려서 캐시 무효화 */
 const ICON_CACHE = "v=2";
@@ -90,6 +91,7 @@ export default async function RootLayout({
                         <PageTransition>{children}</PageTransition>
                         <AccessibilityMissionPopup />
                         <Nav />
+                        <QuestPet />
                     </AuthProvider>
                 </QueryProvider>
             </body>

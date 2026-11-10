@@ -2,7 +2,7 @@
 
 import { useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { fetchHomeData, type HomeData } from "@/features/home/api/homeApi";
+import { fetchHomeData } from "@/features/home/api/homeApi";
 
 export const homeKey = (teamId: string | null, member: string | null) =>
     ["home", teamId, member] as const;
@@ -28,23 +28,6 @@ export function useReloadHomeData(
     const queryClient = useQueryClient();
     return useCallback(
         () => queryClient.invalidateQueries({ queryKey: homeKey(teamId, member) }),
-        [queryClient, teamId, member],
-    );
-}
-
-/** 낙관적 갱신용 — 홈 캐시를 부분 수정 (완료 애니메이션 등 즉시 반영 경로) */
-export function useUpdateHomeCache(
-    teamId: string | null,
-    member: string | null,
-) {
-    const queryClient = useQueryClient();
-    return useCallback(
-        (updater: (prev: HomeData) => HomeData) => {
-            queryClient.setQueryData<HomeData>(
-                homeKey(teamId, member),
-                (prev) => (prev ? updater(prev) : prev),
-            );
-        },
         [queryClient, teamId, member],
     );
 }
