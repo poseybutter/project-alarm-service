@@ -100,6 +100,13 @@ export default function QuestMiniWindow() {
         showToastMsg(result ? "되돌렸어요" : "되돌리기에 실패했어요");
     }
 
+    // Enter 는 등록, Shift+Enter 는 줄바꿈. 한글 조합 중 Enter 는 글자 확정이므로 등록하지 않는다
+    function submitOnEnter(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+        if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        e.currentTarget.form?.requestSubmit();
+    }
+
     async function addQuest(e: React.FormEvent) {
         e.preventDefault();
         const content = draft.trim();
@@ -178,13 +185,15 @@ export default function QuestMiniWindow() {
             )}
 
             {canWrite && (
-                <form onSubmit={addQuest} className="flex gap-1.5 border-t border-amber-800/15 bg-white/70 p-2">
-                    <input
+                <form onSubmit={addQuest} className="flex items-end gap-1.5 border-t border-amber-800/15 bg-white/70 p-2">
+                    <textarea
                         value={draft}
                         onChange={(e) => setDraft(e.target.value)}
-                        placeholder="할 일을 적고 Enter"
+                        onKeyDown={submitOnEnter}
+                        rows={2}
+                        placeholder="Enter 등록 · Shift+Enter 줄바꿈"
                         aria-label="새 퀘스트 내용"
-                        className="min-w-0 flex-1 rounded border border-amber-800/20 bg-white px-2 py-1 text-sm outline-none focus:border-amber-600"
+                        className="min-w-0 flex-1 resize-none rounded border border-amber-800/20 bg-white px-2 py-1 text-sm leading-snug outline-none focus:border-amber-600"
                     />
                     <button
                         type="submit"
