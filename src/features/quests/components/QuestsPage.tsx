@@ -8,6 +8,7 @@ import { useAuth } from '@/components/AuthProvider'
 import { findProjectId, findTeamMemberId, getDiff } from '@/shared/utils/utils'
 import type { Quest } from '@/features/quests/api/questsApi'
 import QuestCardContent from '@/features/gamification/QuestCardContent'
+import { canModifyQuest } from '@/features/quests/questPermissions'
 import {
   useAddQuestMutation,
   useDeleteQuestMutation,
@@ -18,7 +19,7 @@ import {
 
 export default function QuestsPage() {
   // viewer·게스트는 읽기 전용 — 추가/완료/삭제 컨트롤을 숨긴다
-  const { member, members, memberOptions, teamId, canWrite } = useAuth()
+  const { member, members, memberOptions, teamId, playerId, role, canWrite } = useAuth()
   const memberOptionNames = memberOptions.map(o => o.name)
   const [filter, setFilter]     = useState('')
   const [showModal, setShowModal] = useState(false)
@@ -240,7 +241,8 @@ export default function QuestsPage() {
                           {diff !== null && diff >= 0 && diff <= 7 && ` D-${diff}`}
                         </span>
                       )}
-                      {canWrite && (
+                      {/* 삭제는 본인 퀘스트이거나 팀 관리자만 (db/V77 RLS 와 같은 기준) */}
+                      {canModifyQuest({ canWrite, role, playerId, member }, q) && (
                         <Tooltip label="삭제">
                           <button
                             onClick={() => deleteQuest(q.id)}
