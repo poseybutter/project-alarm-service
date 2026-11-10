@@ -45,6 +45,7 @@ const subscribeNoop = () => () => {};
  * 미니창 열기·닫기 훅.
  * - 서버 렌더와 첫 하이드레이션에서는 supported=false 로 맞춰 불일치를 피한다
  * - 사용자가 미니창의 닫기 버튼을 누르면 pagehide 로 상태를 비운다
+ * - 닫힐 때의 창 크기를 onClosed 로 알려 다음에 같은 크기로 열 수 있게 한다 (크기 조절은 창 모서리를 끌어서 한다)
  * - requestWindow 는 클릭 같은 사용자 동작 안에서만 호출할 수 있다
  */
 export function useDocumentPip() {
@@ -52,7 +53,7 @@ export function useDocumentPip() {
     const [pipWindow, setPipWindow] = useState<Window | null>(null);
 
     const open = useCallback(
-        async (size: PipSize) => {
+        async (size: PipSize, onClosed?: (lastSize: PipSize) => void) => {
             if (pipWindow) {
                 pipWindow.focus();
                 return pipWindow;
@@ -62,7 +63,14 @@ export function useDocumentPip() {
             const win = await api.requestWindow(size);
             win.document.documentElement.lang = "ko";
             copyStyles(win.document);
-            win.addEventListener("pagehide", () => setPipWindow(null), { once: true });
+            win.addEventListener(
+                "pagehide",
+                () => {
+                    onClosed?.({ width: win.innerWidth, height: win.innerHeight });
+                    setPipWindow(null);
+                },
+                { once: true },
+            );
             setPipWindow(win);
             return win;
         },

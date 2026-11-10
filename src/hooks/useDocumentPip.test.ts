@@ -15,6 +15,8 @@ function createFakePipWindow(): FakePipWindow {
     const listeners = new Map<string, () => void>();
     return {
         document: doc,
+        innerWidth: 400,
+        innerHeight: 600,
         focus: vi.fn(),
         close: vi.fn(),
         addEventListener: (type: string, fn: () => void) => listeners.set(type, fn),
@@ -87,6 +89,19 @@ describe("useDocumentPip", () => {
 
         act(() => win.fire("pagehide"));
         expect(result.current.pipWindow).toBeNull();
+    });
+
+    it("닫힐 때 사용자가 조절한 창 크기를 onClosed 로 알린다", async () => {
+        const win = createFakePipWindow();
+        installPipApi(win);
+        const onClosed = vi.fn();
+        const { result } = renderHook(() => useDocumentPip());
+
+        await act(async () => {
+            await result.current.open({ width: 320, height: 440 }, onClosed);
+        });
+        act(() => win.fire("pagehide"));
+        expect(onClosed).toHaveBeenCalledWith({ width: 400, height: 600 });
     });
 
     it("이미 열려 있으면 새로 요청하지 않고 기존 창에 포커스한다", async () => {

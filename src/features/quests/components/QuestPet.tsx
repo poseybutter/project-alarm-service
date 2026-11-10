@@ -9,7 +9,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/infrastructure/supabase/client";
 import { useAuth } from "@/components/AuthProvider";
-import { useDocumentPip } from "@/hooks/useDocumentPip";
+import { useDocumentPip, type PipSize } from "@/hooks/useDocumentPip";
 import QuestTodoPanel, { type QuestPetEvent } from "@/features/quests/components/QuestTodoPanel";
 import { myOpenQuestsKey, useMyOpenQuestsQuery } from "@/features/quests/hooks/useQuests";
 import {
@@ -36,7 +36,10 @@ const DRAG_THRESHOLD = 4;
 const BOB_HEIGHT = 10;
 /** 말풍선이 떠 있는 시간 */
 const BUBBLE_MS = 2600;
-const PIP_WINDOW_SIZE = { width: 340, height: 520 };
+const PIP_SIZE_STORAGE_KEY = "quest-pet-pip-size";
+const DEFAULT_PIP_SIZE: PipSize = { width: 340, height: 520 };
+/** 너무 작게 저장된 크기로 열면 목록이 안 보이므로 최소 크기를 둔다 */
+const MIN_PIP_SIZE: PipSize = { width: 260, height: 320 };
 
 // 채널 이름 충돌 방지 (useNotifications 와 같은 이유 — 같은 topic 재사용 시 subscribe 이후 .on() 오류)
 let channelSeq = 0;
@@ -61,6 +64,30 @@ function readStoredSize(): PetSizeKey {
         return isPetSizeKey(stored) ? stored : DEFAULT_PET_SIZE;
     } catch {
         return DEFAULT_PET_SIZE;
+    }
+}
+
+/** 지난번 미니창 크기 — 사용자가 모서리를 끌어 바꾼 크기를 다음에도 쓴다 */
+function readStoredPipSize(): PipSize {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(PIP_SIZE_STORAGE_KEY) ?? "null");
+        if (typeof parsed?.width === "number" && typeof parsed?.height === "number") {
+            return {
+                width: Math.max(MIN_PIP_SIZE.width, Math.round(parsed.width)),
+                height: Math.max(MIN_PIP_SIZE.height, Math.round(parsed.height)),
+            };
+        }
+    } catch {
+        // 저장값이 없거나 깨졌으면 기본 크기
+    }
+    return DEFAULT_PIP_SIZE;
+}
+
+function storePipSize(size: PipSize) {
+    try {
+        localStorage.setItem(PIP_SIZE_STORAGE_KEY, JSON.stringify(size));
+    } catch {
+        // 저장이 막힌 환경에서는 다음에 기본 크기로 연다
     }
 }
 
@@ -206,7 +233,7 @@ function QuestPetBody() {
 
     function openPortal() {
         setOpen(false);
-        openPip(PIP_WINDOW_SIZE)
+        openPip(readStoredPipSize(), storePipSize)
             .then((win) => {
                 if (win) say("포털 너머에서 기다리겠다!");
             })

@@ -82,7 +82,7 @@ export default function QuestTodoPanel({
     /** 본창에서는 패널 닫기, 미니창에서는 귀환(미니창 닫기) */
     onClose: () => void;
     onEvent: (event: QuestPetEvent) => void;
-    /** 이번 방문에서 완료한 퀘스트 수 — 펫이 들고 있어 패널을 닫았다 열어도 유지된다 */
+    /** 이번 방문에서 완료한 퀘스트 수 — NPC 대사 반응에만 쓴다 (새로고침하면 0, 숫자로 보여주지 않음) */
     doneThisSession: number;
     petSize: PetSizeKey;
     onPetSizeChange: (size: PetSizeKey) => void;
@@ -174,11 +174,6 @@ export default function QuestTodoPanel({
         }
     }
 
-    // 오늘의 진행률 — 이번 방문에서 완료한 수 / (남은 수 + 완료한 수)
-    const totalCount = quests.length + doneThisSession;
-    const progressPct = totalCount > 0 ? Math.round((doneThisSession / totalCount) * 100) : 0;
-    const allDone = totalCount > 0 && quests.length === 0;
-
     return (
         <div
             className={`flex h-full flex-col overflow-hidden bg-[#fffbeb] text-stone-800 ${
@@ -190,7 +185,12 @@ export default function QuestTodoPanel({
                 style={{ background: "linear-gradient(to bottom, #f5e6c8, #efe0c0)" }}
             >
                 <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-sm font-bold text-amber-900">⚔️ 오늘의 퀘스트</h2>
+                    <h2 className="flex items-baseline gap-1.5 text-sm font-bold text-amber-900">
+                        ⚔️ 오늘의 퀘스트
+                        {!isLoading && !isError && (
+                            <span className="text-xs font-medium text-amber-800/70">남은 퀘스트 {quests.length}개</span>
+                        )}
+                    </h2>
                     <div className="flex items-center gap-1.5">
                         {inPip ? (
                             <PortalButton label="귀환" title="미니창을 닫고 앱으로 돌아가기" onClick={onClose} />
@@ -219,19 +219,6 @@ export default function QuestTodoPanel({
                     <span className="block font-bold text-amber-900/70">주먹펴고 일어서</span>
                     {isLoading ? "..." : npcLine(quests.length, doneThisSession)}
                 </p>
-                {totalCount > 0 && (
-                    <div className="mt-2 flex items-center gap-2">
-                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-amber-200/60">
-                            <div
-                                className={`h-full rounded-full transition-all duration-500 ${allDone ? "bg-green-500" : "bg-amber-600"}`}
-                                style={{ width: `${progressPct}%` }}
-                            />
-                        </div>
-                        <span className="shrink-0 text-xs font-bold text-amber-800">
-                            {doneThisSession}/{totalCount}
-                        </span>
-                    </div>
-                )}
             </header>
 
             <ul className="flex-1 overflow-y-auto px-2 py-1" aria-busy={isLoading}>
