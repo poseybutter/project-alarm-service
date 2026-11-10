@@ -1,7 +1,7 @@
 {
-    "name": "UD2팀 업무 관리",
-    "short_name": "UD2",
-    "description": "UD2 퍼블리싱팀 업무 관리 앱",
+    "name": "빵빵이 · Project Alarm Service",
+    "short_name": "빵빵이",
+    "description": "팀 업무·리포트·알림을 한곳에서 관리하는 앱",
     "start_url": "/",
     "display": "standalone",
     "background_color": "#ffffff",
