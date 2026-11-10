@@ -6,12 +6,20 @@ import Image from "next/image";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
-import { useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/infrastructure/supabase/client";
 import { useAuth } from "@/components/AuthProvider";
-import { useDocumentPip, type PipSize } from "@/hooks/useDocumentPip";
+import { useDocumentPip } from "@/hooks/useDocumentPip";
 import QuestTodoPanel, { type QuestPetEvent } from "@/features/quests/components/QuestTodoPanel";
-import { myOpenQuestsKey, useMyOpenQuestsQuery } from "@/features/quests/hooks/useQuests";
+import { useMyOpenQuestsQuery } from "@/features/quests/hooks/useQuests";
+import { useQuestsRealtime } from "@/features/quests/hooks/useQuestsRealtime";
+import {
+    QUEST_WINDOW_CHANNEL,
+    QUEST_WINDOW_NAME,
+    QUEST_WINDOW_PATH,
+    canOpenQuestWindow,
+    questWindowFeatures,
+    readStoredDetachedSize,
+    storeDetachedSize,
+} from "@/features/quests/components/questPortal";
 import {
     DEFAULT_PET_SIZE,
     DEFAULT_POSITION,
@@ -40,14 +48,6 @@ const DRAG_THRESHOLD = 4;
 const BOB_HEIGHT = 10;
 /** 말풍선이 떠 있는 시간 */
 const BUBBLE_MS = 2600;
-const PIP_SIZE_STORAGE_KEY = "quest-pet-pip-size";
-const DEFAULT_PIP_SIZE: PipSize = { width: 340, height: 520 };
-/** 너무 작게 저장된 크기로 열면 목록이 안 보이므로 최소 크기를 둔다 */
-const MIN_PIP_SIZE: PipSize = { width: 260, height: 320 };
-
-// 채널 이름 충돌 방지 (useNotifications 와 같은 이유 — 같은 topic 재사용 시 subscribe 이후 .on() 오류)
-let channelSeq = 0;
-
 function readStoredPosition(): PetPosition {
     if (typeof window === "undefined") return DEFAULT_POSITION;
     try {
@@ -85,30 +85,6 @@ function readStoredPanelSize(): PanelSize | undefined {
     return undefined;
 }
 
-/** 지난번 미니창 크기 — 사용자가 모서리를 끌어 바꾼 크기를 다음에도 쓴다 */
-function readStoredPipSize(): PipSize {
-    try {
-        const parsed = JSON.parse(localStorage.getItem(PIP_SIZE_STORAGE_KEY) ?? "null");
-        if (typeof parsed?.width === "number" && typeof parsed?.height === "number") {
-            return {
-                width: Math.max(MIN_PIP_SIZE.width, Math.round(parsed.width)),
-                height: Math.max(MIN_PIP_SIZE.height, Math.round(parsed.height)),
-            };
-        }
-    } catch {
-        // 저장값이 없거나 깨졌으면 기본 크기
-    }
-    return DEFAULT_PIP_SIZE;
-}
-
-function storePipSize(size: PipSize) {
-    try {
-        localStorage.setItem(PIP_SIZE_STORAGE_KEY, JSON.stringify(size));
-    } catch {
-        // 저장이 막힌 환경에서는 다음에 기본 크기로 연다
-    }
-}
-
 function subscribeViewport(onChange: () => void) {
     window.addEventListener("resize", onChange);
     return () => window.removeEventListener("resize", onChange);
@@ -137,7 +113,9 @@ export default function QuestPet() {
         pathname !== "/login" &&
         pathname !== "/pending" &&
         !pathname.startsWith("/admin") &&
-        !pathname.startsWith("/auth");
+        !pathname.startsWith("/auth") &&
+        // 작은 창 자체에는 펫을 띄우지 않는다
+        pathname !== QUEST_WINDOW_PATH;
 
     if (!visible) return null;
     // 팀을 바꾸면 이전 팀의 완료 수·말풍선·열린 패널이 남지 않도록 통째로 새로 만든다
@@ -146,7 +124,6 @@ export default function QuestPet() {
 
 function QuestPetBody() {
     const { member, teamId } = useAuth();
-    const queryClient = useQueryClient();
     const reduceMotion = useReducedMotion();
     const { data: quests = [] } = useMyOpenQuestsQuery(teamId, member);
 
@@ -164,6 +141,17 @@ function QuestPetBody() {
     const resizeRef = useRef<{ x: number; y: number; start: PanelSize; last: PanelSize } | null>(null);
     // 포털(미니창) — 앱을 최소화해도 다른 창 위에 남는다. 펫이 사라지는 화면으로 가면 함께 닫힌다
     const { supported: pipSupported, pipWindow, open: openPip, close: closePip } = useDocumentPip();
+    // PiP 를 못 쓰는 Safari·Firefox PC 는 작은 창(window.open)으로 대신한다 — 항상 위는 아니다
+    const [questWindowSupported] = useState(
+        () =>
+            typeof window !== "undefined" &&
+            canOpenQuestWindow({
+                finePointer: window.matchMedia?.("(pointer: fine)").matches ?? false,
+                userAgent: navigator.userAgent,
+                maxTouchPoints: navigator.maxTouchPoints ?? 0,
+            }),
+    );
+    const questWindowRef = useRef<Window | null>(null);
 
     // 게이미피케이션 연출 상태 — 패널을 닫았다 열어도 이번 방문 동안 유지한다
     const [doneThisSession, setDoneThisSession] = useState(0);
@@ -215,24 +203,21 @@ function QuestPetBody() {
         }
     }
 
-    // 다른 화면·다른 기기에서 바뀐 퀘스트를 배지와 패널에 반영한다 (홈 Realtime 구독과 같은 필터 규칙)
+    // 다른 화면·다른 창·다른 기기에서 바뀐 퀘스트를 배지와 패널에 반영한다
+    useQuestsRealtime(teamId, member);
+
+    // 작은 창이 닫히면 펫이 알아챈다 (작은 창이 pagehide 때 보낸다)
     useEffect(() => {
-        if (!teamId) return;
-        const refresh = () => {
-            void queryClient.invalidateQueries({ queryKey: myOpenQuestsKey(teamId, member) });
+        if (typeof BroadcastChannel === "undefined") return;
+        const channel = new BroadcastChannel(QUEST_WINDOW_CHANNEL);
+        channel.onmessage = (e: MessageEvent<{ type?: string }>) => {
+            if (e.data?.type === "closed") {
+                questWindowRef.current = null;
+                say("돌아왔다!");
+            }
         };
-        const teamFilter = `team_id=eq.${teamId}`;
-        const channel = supabase
-            .channel(`quest-pet-${++channelSeq}`)
-            .on("postgres_changes", { event: "INSERT", schema: "public", table: "quests", filter: teamFilter }, refresh)
-            .on("postgres_changes", { event: "UPDATE", schema: "public", table: "quests", filter: teamFilter }, refresh)
-            // DELETE 페이로드에는 PK 만 있어 필터를 걸면 이벤트가 오지 않는다
-            .on("postgres_changes", { event: "DELETE", schema: "public", table: "quests" }, refresh)
-            .subscribe();
-        return () => {
-            supabase.removeChannel(channel).catch(console.error);
-        };
-    }, [member, queryClient, teamId]);
+        return () => channel.close();
+    }, [say]);
 
     // 패널 밖을 누르거나 Esc 를 누르면 닫는다
     useEffect(() => {
@@ -253,7 +238,11 @@ function QuestPetBody() {
 
     function openPortal() {
         setOpen(false);
-        openPip(readStoredPipSize(), storePipSize)
+        if (!pipSupported) {
+            openQuestWindow();
+            return;
+        }
+        openPip(readStoredDetachedSize(), storeDetachedSize)
             .then((win) => {
                 if (win) say("포털 너머에서 기다리겠다!");
             })
@@ -261,6 +250,22 @@ function QuestPetBody() {
                 console.error("[quest-pet] 미니창을 열지 못했습니다", error);
                 say("포털이 열리지 않는구나...");
             });
+    }
+
+    /** Safari·Firefox — 클릭 안에서 바로 열어야 팝업 차단에 걸리지 않는다 */
+    function openQuestWindow() {
+        const win = window.open(
+            QUEST_WINDOW_PATH,
+            QUEST_WINDOW_NAME,
+            questWindowFeatures(readStoredDetachedSize(), window.screen?.availWidth ?? window.innerWidth),
+        );
+        if (!win) {
+            say("포털이 막혔구나... 팝업 차단을 풀어 보거라.");
+            return;
+        }
+        questWindowRef.current = win;
+        win.focus();
+        say("포털 너머에서 기다리겠다!");
     }
 
     function returnFromPortal() {
@@ -348,9 +353,14 @@ function QuestPetBody() {
             savePosition(drag.last);
             return;
         }
-        // 포털이 열려 있으면 미니창을 앞으로 가져온다
+        // 포털이 열려 있으면 미니창·작은 창을 앞으로 가져온다
         if (pipWindow) {
             pipWindow.focus();
+            return;
+        }
+        const questWindow = questWindowRef.current;
+        if (questWindow && !questWindow.closed) {
+            questWindow.focus();
             return;
         }
         setOpen((prev) => !prev);
@@ -372,7 +382,7 @@ function QuestPetBody() {
                         doneThisSession={doneThisSession}
                         petSize={sizeKey}
                         onPetSizeChange={changeSize}
-                        onPortal={pipSupported ? openPortal : undefined}
+                        onPortal={pipSupported || questWindowSupported ? openPortal : undefined}
                     />
                     {/* 크기 조절 손잡이 — 펫 반대쪽 모서리. 끌어서 바꾼 크기는 브라우저에 저장한다 */}
                     <div
@@ -406,7 +416,7 @@ function QuestPetBody() {
                 createPortal(
                     <div className="h-screen">
                         <QuestTodoPanel
-                            inPip
+                            detached
                             onClose={returnFromPortal}
                             onEvent={handlePanelEvent}
                             doneThisSession={doneThisSession}

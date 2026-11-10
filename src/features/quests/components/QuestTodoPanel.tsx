@@ -68,27 +68,28 @@ function PortalButton({ label, title, onClick }: { label: string; title: string;
  * 퀘스트 TODO 패널 — 퀘스트 펫을 누르면 열린다. 업무와 분리된 개인 할 일 목록.
  * - 완료·되돌리기는 set_quest_done RPC 가 상태와 EXP 를 함께 처리한다 (ADR: 점수 쓰기 RPC 단일화)
  * - 수정은 텍스트만 다룬다 (리치 텍스트·프로젝트·마감일·정렬은 다루지 않음)
- * - 미니창(inPip)에서는 같은 화면을 쓰되 닫기 대신 "귀환", 펫 크기 선택은 숨긴다
+ * - 따로 띄운 창(detached — PiP 미니창·작은 창)에서는 같은 화면을 쓰되 닫기 대신 "귀환", 펫 크기 선택은 숨긴다
  */
 export default function QuestTodoPanel({
     onClose,
     onEvent,
-    doneThisSession,
+    doneThisSession = 0,
     petSize,
     onPetSizeChange,
     onPortal,
-    inPip = false,
+    detached = false,
 }: {
     /** 본창에서는 패널 닫기, 미니창에서는 귀환(미니창 닫기) */
     onClose: () => void;
-    onEvent: (event: QuestPetEvent) => void;
+    /** 펫 반응용 — 작은 창(/quest-window)처럼 펫이 없는 곳에서는 넘기지 않는다 */
+    onEvent?: (event: QuestPetEvent) => void;
     /** 이번 방문에서 완료한 퀘스트 수 — NPC 대사 반응에만 쓴다 (새로고침하면 0, 숫자로 보여주지 않음) */
-    doneThisSession: number;
-    petSize: PetSizeKey;
-    onPetSizeChange: (size: PetSizeKey) => void;
+    doneThisSession?: number;
+    petSize?: PetSizeKey;
+    onPetSizeChange?: (size: PetSizeKey) => void;
     /** 미니창으로 내보내기 — 브라우저가 지원할 때만 넘긴다 */
     onPortal?: () => void;
-    inPip?: boolean;
+    detached?: boolean;
 }) {
     const { member, playerId, teamId, canWrite } = useAuth();
     const { data: quests = [], isLoading, isError, refetch } = useMyOpenQuestsQuery(teamId, member);
@@ -130,7 +131,8 @@ export default function QuestTodoPanel({
             return;
         }
         setLastDone(quest);
-        onEvent({ type: "completed", quest, result, point: inPip ? null : point });
+        // 따로 띄운 창의 좌표는 본창 좌표가 아니라 팝업을 그릴 수 없다
+        onEvent?.({ type: "completed", quest, result, point: detached ? null : point });
         if (result.levelUp && result.newLv) {
             showToastMsg(`🎉 레벨 업! ${result.newLv.name}`);
         } else {
@@ -145,7 +147,7 @@ export default function QuestTodoPanel({
         const result = await setQuestDoneMutation
             .mutateAsync({ id: quest.id, done: false, member })
             .catch(() => null);
-        if (result) onEvent({ type: "undone", quest });
+        if (result) onEvent?.({ type: "undone", quest });
         showToastMsg(result ? "되돌렸어요" : "되돌리기에 실패했어요");
     }
 
@@ -168,7 +170,7 @@ export default function QuestTodoPanel({
                 teamId,
             });
             setDraft("");
-            onEvent({ type: "added" });
+            onEvent?.({ type: "added" });
         } catch {
             showToastMsg("퀘스트 등록에 실패했어요");
         }
@@ -177,7 +179,7 @@ export default function QuestTodoPanel({
     return (
         <div
             className={`flex h-full flex-col overflow-hidden bg-[#fffbeb] text-stone-800 ${
-                inPip ? "" : "rounded-xl border-2 border-amber-800/40 shadow-2xl"
+                detached ? "" : "rounded-xl border-2 border-amber-800/40 shadow-2xl"
             }`}
         >
             <header
@@ -192,7 +194,7 @@ export default function QuestTodoPanel({
                         )}
                     </h2>
                     <div className="flex items-center gap-1.5">
-                        {inPip ? (
+                        {detached ? (
                             <PortalButton label="귀환" title="미니창을 닫고 앱으로 돌아가기" onClick={onClose} />
                         ) : (
                             <>
@@ -241,7 +243,7 @@ export default function QuestTodoPanel({
                         canWrite={canWrite}
                         completing={completingIds.has(quest.id)}
                         onComplete={completeQuest}
-                        onDeleted={() => onEvent({ type: "deleted" })}
+                        onDeleted={() => onEvent?.({ type: "deleted" })}
                         onError={showToastMsg}
                     />
                 ))}
@@ -278,7 +280,7 @@ export default function QuestTodoPanel({
                     </button>
                 </form>
             )}
-            {!inPip && (
+            {!detached && onPetSizeChange && (
             <div className="flex items-center justify-end gap-1 border-t border-amber-800/10 bg-amber-50/60 px-2 py-1" role="group" aria-label="펫 크기">
                 <span className="mr-0.5 text-[11px] text-stone-400">펫 크기</span>
                 {(Object.keys(PET_SIZES) as PetSizeKey[]).map((key) => (
