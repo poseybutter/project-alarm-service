@@ -27,6 +27,7 @@ import {
 } from "@/infrastructure/google-chat";
 import { resolveTeamRoomWebhook } from "@/features/agents/server/teamWebhooks";
 import { decryptIntegrationToken } from "@/infrastructure/security/tokenEncryption";
+import { loadEnabledTeamModules } from "@/features/team-context/server/teamModules";
 
 type SendRequest = {
     id?: number;
@@ -74,12 +75,20 @@ export async function POST(req: NextRequest) {
     }
 
     const service = createServiceSupabaseClient();
+    // 알림 에이전트 모듈이 꺼진 팀은 막고, 접근성 모듈이 꺼지면 접근성 알림은 보내지 않는다
+    const modules = await loadEnabledTeamModules(service, teamId);
+    if (!modules.has("agent")) {
+        return NextResponse.json({ message: "알림 에이전트를 쓰지 않는 팀입니다" }, { status: 403 });
+    }
     const { data, error } = await service
         .from("agent_suggestions")
         .select("*")
         .eq("team_id", teamId)
         .eq("id", body.id)
-        .in("agent_type", ["notification", "accessibility_reminder"])
+        .in(
+            "agent_type",
+            modules.has("accessibility") ? ["notification", "accessibility_reminder"] : ["notification"],
+        )
         .eq("status", "approved")
         .maybeSingle();
 

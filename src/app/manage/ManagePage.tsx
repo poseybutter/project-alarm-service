@@ -470,7 +470,9 @@ function ProjectDetailTabs({
 const TOTP_EXPIRY_MS = 5 * 60 * 1000; // 5분
 
 export default function ManagePage() {
-    const { member, members, memberOptions, role, teamId } = useAuth();
+    const { member, members, memberOptions, role, teamId, modules } = useAuth();
+    // 접근성은 팀 모듈 — 꺼진 팀은 탭·데이터·딥링크를 모두 건너뛴다 (db/V78 가드도 막는다)
+    const accessibilityOn = modules.has("accessibility");
     // 뷰어·게스트는 읽기 전용 (DB 도 viewer 쓰기를 차단하지만 UI 에서도 쓰기 컨트롤을 숨긴다)
     const canWrite =
         (role === "admin" || role === "member") && member !== "GUEST";
@@ -486,6 +488,8 @@ export default function ManagePage() {
             return "project";
         },
     );
+    // 접근성 모듈이 꺼진 팀에서 ?tab=accessibility 로 들어오면 프로젝트 탭을 보여준다
+    const activeTab = manageTab === "accessibility" && !accessibilityOn ? "project" : manageTab;
     const [projects, setProjects] = useState<Project[]>([]);
     const [accessibility, setAccessibility] = useState<Accessibility[]>([]);
     const [loading, setLoading] = useState(true);
@@ -662,11 +666,13 @@ export default function ManagePage() {
                     .select("*")
                     .eq("team_id", teamId)
                     .order("name", { ascending: true }),
-                supabase
-                    .from("accessibility")
-                    .select("*")
-                    .eq("team_id", teamId)
-                    .order("end_date", { ascending: true }),
+                accessibilityOn
+                    ? supabase
+                          .from("accessibility")
+                          .select("*")
+                          .eq("team_id", teamId)
+                          .order("end_date", { ascending: true })
+                    : Promise.resolve({ data: [] as Accessibility[], error: null }),
             ]);
             if (projResult.error) throw projResult.error;
             if (accResult.error) throw accResult.error;
@@ -707,7 +713,7 @@ export default function ManagePage() {
             const params = new URLSearchParams(window.location.search);
             const accId = Number(params.get("accId"));
             const row = normalizedAccessibility.find((item) => item.id === accId);
-            if (row) {
+            if (row && accessibilityOn) {
                 setManageTab("accessibility");
                 openAccModalForEdit(row);
                 params.delete("accId");
@@ -720,7 +726,7 @@ export default function ManagePage() {
             }
         }
 
-    }, [teamId]);
+    }, [teamId, accessibilityOn]);
 
     // 이벤트 핸들러 경로 — 저장·삭제 뒤에는 화면을 둔 채 재조회한다 (여기서는 동기 setState 허용).
     // 스피너로 바꾸면 목록이 잠깐 사라져 페이지 높이가 줄고 스크롤이 맨 위로 튄다.
@@ -1476,7 +1482,7 @@ export default function ManagePage() {
                         </h1>
                         <div className="flex items-center gap-2 shrink-0">
                             <div className="lg:hidden"><TeamSwitcher /></div>
-                            {manageTab === "project" && !readOnly && (
+                            {activeTab === "project" && !readOnly && (
                                 <button
                                     type="button"
                                     onClick={openProjModalForAdd}
@@ -1485,7 +1491,7 @@ export default function ManagePage() {
                                     + 프로젝트 추가
                                 </button>
                             )}
-                            {manageTab === "accessibility" && !readOnly && (
+                            {activeTab === "accessibility" && !readOnly && (
                                 <button
                                     type="button"
                                     onClick={openAccModalForAdd}
@@ -1508,23 +1514,25 @@ export default function ManagePage() {
                             type="button"
                             onClick={() => setManageTab("project")}
                             className={`flex-1 py-2 text-xs font-medium rounded-md transition-all
-                ${manageTab === "project" ? "bg-amber-500 text-white shadow-sm" : "text-stone-400 hover:text-stone-600"}`}
+                ${activeTab === "project" ? "bg-amber-500 text-white shadow-sm" : "text-stone-400 hover:text-stone-600"}`}
                         >
                             프로젝트
                         </button>
+                        {accessibilityOn && (
                         <button
                             type="button"
                             onClick={() => setManageTab("accessibility")}
                             className={`flex-1 py-2 text-xs font-medium rounded-md transition-all
-                ${manageTab === "accessibility" ? "bg-amber-500 text-white shadow-sm" : "text-stone-400 hover:text-stone-600"}`}
+                ${activeTab === "accessibility" ? "bg-amber-500 text-white shadow-sm" : "text-stone-400 hover:text-stone-600"}`}
                         >
                             접근성
                         </button>
+                        )}
                         <button
                             type="button"
                             onClick={() => setManageTab("credentials")}
                             className={`flex-1 py-2 text-xs font-medium rounded-md transition-all
-                ${manageTab === "credentials" ? "bg-amber-500 text-white shadow-sm" : "text-stone-400 hover:text-stone-600"}`}
+                ${activeTab === "credentials" ? "bg-amber-500 text-white shadow-sm" : "text-stone-400 hover:text-stone-600"}`}
                         >
                             계정 정보
                         </button>
@@ -1543,7 +1551,7 @@ export default function ManagePage() {
                                 다시 시도
                             </button>
                         </div>
-                    ) : manageTab === "credentials" ? (
+                    ) : activeTab === "credentials" ? (
                         <MemberCredentials
                             teamId={teamId}
                             isAdmin={isAdmin}
@@ -1551,7 +1559,7 @@ export default function ManagePage() {
                             totpToken={totpToken}
                             onTotpRequired={(cb) => { setTotpModal({ callback: cb }); setTotpInput(""); setTotpError(""); }}
                         />
-                    ) : manageTab === "project" ? (
+                    ) : activeTab === "project" ? (
                         <div>
                             {/* 검색 */}
                             <div className="relative text-xs mb-2">

@@ -195,6 +195,7 @@ describe("GET /api/team-context", () => {
             "gamification",
             "agent",
             "manage",
+            "accessibility",
         ]);
     });
 });

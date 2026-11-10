@@ -27,6 +27,8 @@ import { internalErrorResponse } from "@/shared/server/apiResponse";
 import { mapWithConcurrency } from "@/shared/server/concurrency";
 import { decryptIntegrationToken } from "@/infrastructure/security/tokenEncryption";
 import { listActiveTeamMembers } from "@/features/identity/server/identityRepository";
+import { loadEnabledTeamModules } from "@/features/team-context/server/teamModules";
+import type { ModuleKey } from "@/features/team-context/types";
 
 // 멤버 수만큼 캘린더 동기화·웹훅 발송을 하므로 기본 실행 시간으로는 잘릴 수 있다.
 export const maxDuration = 60;
@@ -127,6 +129,8 @@ async function buildFreshSuggestion(
     supabase: ReturnType<typeof createServiceSupabaseClient>,
     teamId: string,
     setting: NotificationSetting,
+    // 팀 모듈 — 꺼진 모듈(접근성·퀘스트)의 항목은 브리핑에 넣지 않는다 (service_role 은 RLS 가드를 거치지 않음)
+    modules: Set<ModuleKey>,
     // 팀 캘린더는 멤버마다 다르지 않으므로 호출부가 한 번만 동기화해 공유한다.
     loadTeamCalendarEvents: () => ReturnType<typeof syncTodayTeamCalendarEvents>,
 ) {
@@ -163,20 +167,24 @@ async function buildFreshSuggestion(
             .select("*")
             .eq("team_id", teamId)
             .eq("member", setting.member),
-        supabase
-            .from("accessibility")
-            .select("*")
-            .eq("team_id", teamId)
-            .eq("member", setting.member)
-            .order("end_date", { ascending: true }),
-        supabase
-            .from("quests")
-            .select("id, member, content, proj, end_date, task_id, status")
-            .eq("team_id", teamId)
-            .eq("member", setting.member)
-            .is("task_id", null)
-            .order("order_index", { ascending: true, nullsFirst: false })
-            .order("created_at", { ascending: true }),
+        modules.has("accessibility")
+            ? supabase
+                  .from("accessibility")
+                  .select("*")
+                  .eq("team_id", teamId)
+                  .eq("member", setting.member)
+                  .order("end_date", { ascending: true })
+            : Promise.resolve({ data: [], error: null }),
+        modules.has("gamification")
+            ? supabase
+                  .from("quests")
+                  .select("id, member, content, proj, end_date, task_id, status")
+                  .eq("team_id", teamId)
+                  .eq("member", setting.member)
+                  .is("task_id", null)
+                  .order("order_index", { ascending: true, nullsFirst: false })
+                  .order("created_at", { ascending: true })
+            : Promise.resolve({ data: [], error: null }),
     ]);
 
     if (taskError || accError || questError) {
@@ -209,6 +217,10 @@ async function processTeam(
     forceSend: boolean,
     today: string,
 ): Promise<BriefingOutcome[]> {
+    // 알림 에이전트 모듈이 꺼진 팀에는 아침 브리핑을 보내지 않는다
+    const modules = await loadEnabledTeamModules(supabase, teamId);
+    if (!modules.has("agent")) return [];
+
     let teamMembers;
     try {
         teamMembers = await listActiveTeamMembers(supabase, teamId);
@@ -307,6 +319,7 @@ async function processTeam(
                 supabase,
                 teamId,
                 setting,
+                modules,
                 loadTeamCalendarEvents,
             );
             if (!fresh) {
