@@ -42,6 +42,8 @@ const LevelUpOverlay = dynamic(() => import("@/components/LevelUpOverlay"), { ss
 const STORAGE_KEY = "quest-pet-position";
 const SIZE_STORAGE_KEY = "quest-pet-size";
 const PANEL_SIZE_STORAGE_KEY = "quest-pet-panel-size";
+/** 이 폭 미만(모바일)은 펫 옆 패널 대신 하단 시트 */
+const MOBILE_SHEET_MAX_WIDTH = 640;
 /** 이만큼 움직이면 클릭이 아니라 드래그로 본다 */
 const DRAG_THRESHOLD = 4;
 /** 대기 중 위아래로 떠오르는 높이(px) */
@@ -366,6 +368,7 @@ function QuestPetBody() {
         setOpen((prev) => !prev);
     }
 
+    const isMobileSheet = vw < MOBILE_SHEET_MAX_WIDTH;
     const lowerHalf = petInLowerHalf(position, vh, petSize);
     const placement = panelPlacement(position, vw, vh, petSize, panelSize);
     const grip = panelGripCorner(position, vw, vh, petSize);
@@ -374,7 +377,23 @@ function QuestPetBody() {
 
     return (
         <div ref={containerRef}>
-            {open && (
+            {/* 모바일 — 펫 옆 공간이 좁아 목록이 안 보이므로 하단 네비 위 시트로 연다 */}
+            {open && isMobileSheet && (
+                <>
+                    <div className="fixed inset-0 z-[60] bg-black/30" onClick={() => setOpen(false)} aria-hidden />
+                    <div className="fixed inset-x-2 bottom-[calc(var(--nav-height,0px)+0.5rem)] z-[61] h-[min(70dvh,560px)]">
+                        <QuestTodoPanel
+                            onClose={() => setOpen(false)}
+                            onEvent={handlePanelEvent}
+                            doneThisSession={doneThisSession}
+                            petSize={sizeKey}
+                            onPetSizeChange={changeSize}
+                            onPortal={pipSupported || questWindowSupported ? openPortal : undefined}
+                        />
+                    </div>
+                </>
+            )}
+            {open && !isMobileSheet && (
                 <div className="fixed z-[60]" style={placement}>
                     <QuestTodoPanel
                         onClose={() => setOpen(false)}
