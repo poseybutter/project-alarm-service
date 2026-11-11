@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { weekCandidateFilter, workloadInRange } from "./weeklyWorkload";
+import { taskWorkRange, weekCandidateFilter, workloadInRange } from "./weeklyWorkload";
 
 /**
  * 프로필 "이번 주 팀원별 공수" 집계 — 공수 달력과 같은 기준이어야 같은 페이지에서 숫자가 어긋나지 않는다.
@@ -71,5 +71,20 @@ describe("workloadInRange", () => {
 describe("weekCandidateFilter", () => {
     it("실제 작업 범위(V84 work_start·work_end)로 후보를 거른다 — 업무 기간이 다른 주여도 작업 기간이 이번 주면 포함", () => {
         expect(weekCandidateFilter(FROM, TO)).toBe("and(work_start.lt.2026-11-16,work_end.gte.2026-11-09)");
+    });
+});
+
+describe("taskWorkRange", () => {
+    it("V84 작업 범위가 있으면 그 범위 — 업무 기간이 다른 주여도", () => {
+        expect(taskWorkRange({ start_date: "2026-11-02", end_date: "2026-11-04", work_start: "2026-11-09", work_end: "2026-11-09" }))
+            .toEqual({ start: "2026-11-09", end: "2026-11-09" });
+    });
+
+    it("작업 범위 컬럼이 없는 행은 업무 기간으로 대신한다 (한쪽만 있으면 그 날)", () => {
+        expect(taskWorkRange({ start_date: "2026-11-02", end_date: null })).toEqual({ start: "2026-11-02", end: "2026-11-02" });
+    });
+
+    it("작업 범위가 비었으면(날짜 전혀 없음) null — 업무 기간으로 되돌아가지 않는다", () => {
+        expect(taskWorkRange({ start_date: null, end_date: null, work_start: null, work_end: null })).toBeNull();
     });
 });
