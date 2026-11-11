@@ -17,7 +17,7 @@ import NotificationButton from "@/components/NotificationButton";
 import { useAuth } from "@/components/AuthProvider";
 import { PageSpinner } from "@/components/Spinner";
 import type { Task } from "@/shared/types";
-import { normalizeStatus, REPORT_WEEK_START_DOW, REPORT_EDITABLE_DOW, REPORT_EDITABLE_HOUR_END } from "@/shared/constants";
+import { normalizeStatus, REPORT_EDITABLE_HOUR_END } from "@/shared/constants";
 import { toLocalYmd } from "@/shared/utils/toLocalYmd";
 import dynamic from "next/dynamic";
 
@@ -124,8 +124,8 @@ function htmlToMarkdown(html: string): string {
         .trim();
 }
 
-/** 브리핑 편집 허용 윈도우 (KST). 요일·마감시각은 constants에서 관리. */
-function isEditableWindow(): boolean {
+/** 브리핑 편집 허용 윈도우 (KST) — 팀 주간 시작 요일 마감 시각 전 (db/V85 와 같은 규칙) */
+function isEditableWindow(weekStartDow: number): boolean {
     const parts = new Intl.DateTimeFormat("en-US", {
         timeZone: "Asia/Seoul",
         weekday: "short",
@@ -135,7 +135,7 @@ function isEditableWindow(): boolean {
     const dayMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
     const dow = dayMap[parts.find((p) => p.type === "weekday")?.value ?? ""] ?? -1;
     const hour = Number(parts.find((p) => p.type === "hour")?.value ?? -1);
-    if (dow === REPORT_EDITABLE_DOW && hour >= 0 && hour < REPORT_EDITABLE_HOUR_END) return true;
+    if (dow === weekStartDow && hour >= 0 && hour < REPORT_EDITABLE_HOUR_END) return true;
     return false;
 }
 
@@ -156,10 +156,10 @@ function seoulNow() {
     };
 }
 
-function getWeekWin(offset: number) {
+function getWeekWin(offset: number, weekStartDow: number) {
     const { year, month, day, dow } = seoulNow();
-    // 주 시작 요일은 constants에서 관리 (REPORT_WEEK_START_DOW).
-    const daysFromWeekStart = (dow - REPORT_WEEK_START_DOW + 7) % 7;
+    // 주 시작 요일은 팀 설정 (teams.week_start_dow, db/V85)
+    const daysFromWeekStart = (dow - weekStartDow + 7) % 7;
     const thu = new Date(year, month, day - daysFromWeekStart + offset * 7);
     thu.setHours(0, 0, 0, 0);
     const nextThu = new Date(
@@ -472,7 +472,7 @@ const EMPTY_ASSIGN_FORM: {
 };
 
 export default function ReportPage() {
-    const { member: currentMember, members, role, teamId } = useAuth();
+    const { member: currentMember, members, role, teamId, weekStartDow } = useAuth();
     // 뷰어·게스트는 읽기 전용
     const canWrite =
         (role === "admin" || role === "member") && currentMember !== "GUEST";
@@ -596,13 +596,13 @@ export default function ReportPage() {
         savingOkrRef.current = savingOkr;
     }, [saving, savingNotice, savingChecklist, savingOkr]);
 
-    const wk = getWeekWin(wOff);
+    const wk = getWeekWin(wOff, weekStartDow);
     const mn = getMonthWin(mOff);
 
     const loadBriefing = useCallback(async () => {
         if (!teamId) return;
         const offsetAtStart = wOffRef.current;
-        const weekStart = getWeekWin(offsetAtStart).from;
+        const weekStart = getWeekWin(offsetAtStart, weekStartDow).from;
         const { data, error } = await supabase
             .from("briefings")
             .select(
@@ -673,7 +673,7 @@ export default function ReportPage() {
             edited_by: data?.edited_by ?? null,
             updated_at: data?.updated_at ?? null,
         });
-    }, [teamId]);
+    }, [teamId, weekStartDow]);
 
     const loadAssignments = useCallback(async () => {
         if (!teamId) return;
@@ -880,7 +880,7 @@ export default function ReportPage() {
 
     // 업무별 브리핑 카드 저장 내용 로드 (GET /api/briefing-tasks?week=week_start)
     const loadBriefingTasks = useCallback(async () => {
-        const week = getWeekWin(wOffRef.current).from;
+        const week = getWeekWin(wOffRef.current, weekStartDow).from;
         try {
             const res = await fetch(
                 `/api/briefing-tasks?week=${encodeURIComponent(week)}&teamId=${encodeURIComponent(teamId ?? "")}`,
@@ -899,7 +899,7 @@ export default function ReportPage() {
         } catch (e) {
             console.error("[loadBriefingTasks]", e);
         }
-    }, [wOff, teamId]);
+    }, [wOff, teamId, weekStartDow]);
 
     // 주차/모드/팀 변경 시 렌더 중에 저장본 초기화 (ref 초안은 effect 에서 정리)
     const briefTasksResetKey = `${mode}|${wOff}|${teamId ?? ""}`;
@@ -1004,7 +1004,7 @@ export default function ReportPage() {
         return [...ordered, ...extra, ...(hasUnassigned ? ["미지정"] : [])];
     }, [curTasks, members]);
 
-    const canOpenEdit = canWrite && isEditableWindow();
+    const canOpenEdit = canWrite && isEditableWindow(weekStartDow);
     const editAllowed = canOpenEdit && editMode;
 
     /** 업무별 브리핑 카드 저장 (POST /api/briefing-tasks upsert) */

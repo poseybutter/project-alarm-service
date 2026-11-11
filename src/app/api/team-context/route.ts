@@ -15,6 +15,7 @@ import type {
 } from "@/features/team-context/types";
 import { ALL_MODULES } from "@/features/team-context/types";
 import { resolveEnabledModules } from "@/features/team-context/modules";
+import { normalizeWeekStartDow } from "@/shared/constants";
 
 const CURRENT_TEAM_COOKIE = "current_team_id";
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
@@ -55,7 +56,8 @@ async function loadTeamContext(requestedTeamId?: string, strictTeamSelection = f
 
     const { data: teamRows, error: teamsError } = await supabase
         .from("teams")
-        .select("id, name, status")
+        // week_start_dow(V85) 가 없는 환경에서도 실패하지 않도록 전체 컬럼
+        .select("*")
         .in(
             "id",
             memberships.map((membership) => membership.teamId),
@@ -155,6 +157,9 @@ async function loadTeamContext(requestedTeamId?: string, strictTeamSelection = f
         avatarUrl,
         role: membership?.role ?? "viewer",
         modules,
+        weekStartDow: normalizeWeekStartDow(
+            (teamRows ?? []).find((team) => String(team.id) === selectedTeam.id)?.week_start_dow,
+        ),
     };
     return { body } as const;
 }

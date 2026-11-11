@@ -20,6 +20,11 @@ function parseModules(raw: unknown): TeamModuleKey[] | undefined {
   return valid;
 }
 
+/** 0~6 정수만 — 그 밖은 바꾸지 않음 */
+function parseWeekStartDow(raw: unknown): number | undefined {
+  return typeof raw === "number" && Number.isInteger(raw) && raw >= 0 && raw <= 6 ? raw : undefined;
+}
+
 export async function GET(request: NextRequest) {
   try {
     return NextResponse.json({
@@ -37,6 +42,7 @@ export async function POST(request: NextRequest) {
       name?: unknown;
       description?: unknown;
       modules?: unknown;
+      weekStartDow?: unknown;
     };
     if (typeof body.id !== "string" || typeof body.name !== "string") {
       return NextResponse.json(
@@ -52,6 +58,7 @@ export async function POST(request: NextRequest) {
           description:
             typeof body.description === "string" ? body.description : undefined,
           modules: parseModules(body.modules),
+          weekStartDow: parseWeekStartDow(body.weekStartDow),
         }),
       },
       { status: 201 },
@@ -69,6 +76,7 @@ export async function PATCH(request: NextRequest) {
       description?: unknown;
       status?: unknown;
       modules?: unknown;
+      weekStartDow?: unknown;
     };
     if (
       typeof body.id !== "string" ||
@@ -88,6 +96,7 @@ export async function PATCH(request: NextRequest) {
           typeof body.description === "string" ? body.description : undefined,
         status: body.status,
         modules: parseModules(body.modules),
+        weekStartDow: parseWeekStartDow(body.weekStartDow),
       }),
     });
   } catch (error) {

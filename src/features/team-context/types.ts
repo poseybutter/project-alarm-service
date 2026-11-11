@@ -41,4 +41,6 @@ export type TeamContextResponse = {
     avatarUrl: string | null;
     role: "admin" | "member" | "viewer" | "guest";
     modules: ModuleKey[];
+    /** 팀 주간 시작 요일 (0=일 … 6=토, db/V85) */
+    weekStartDow: number;
 };
