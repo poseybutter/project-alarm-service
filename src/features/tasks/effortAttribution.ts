@@ -154,8 +154,10 @@ export function monthEffort(tasks: Task[], monthStart: string, monthEnd: string)
     return { minutes: projects.reduce((s, p) => s + p.minutes, 0), projects, days, undated };
 }
 
-/** 분 → 시간 표기 (소수 둘째 자리까지, 끝의 0 제거). 예: 96 → "1.6h", 90 → "1.5h" */
-export function formatHours(minutes: number) {
-    if (!minutes) return "0h";
-    return `${Number((minutes / 60).toFixed(2))}h`;
+/** 분 → "2시간 14분" 표기. 예: 45 → "45분", 120 → "2시간", 0 → "0분" */
+export function formatDuration(minutes: number) {
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    if (h === 0) return `${m}분`;
+    return m === 0 ? `${h}시간` : `${h}시간 ${m}분`;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Task } from "@/shared/types";
-import { formatHours, monthBreakdown, monthEffort, spreadMinutes, taskEffortSegments } from "./effortAttribution";
+import { formatDuration, monthBreakdown, monthEffort, spreadMinutes, taskEffortSegments } from "./effortAttribution";
 
 /**
  * 공수 날짜 귀속 — 월 정산 숫자가 이 규칙에서 나온다. 합계가 원래 공수와 어긋나면 안 된다.
@@ -121,11 +121,12 @@ describe("monthBreakdown", () => {
     });
 });
 
-describe("formatHours", () => {
-    it("소수 둘째 자리까지, 끝의 0은 지운다", () => {
-        expect(formatHours(96)).toBe("1.6h");
-        expect(formatHours(90)).toBe("1.5h");
-        expect(formatHours(120)).toBe("2h");
-        expect(formatHours(100)).toBe("1.67h");
+describe("formatDuration", () => {
+    it("시간·분으로 쓰고 0인 단위는 뺀다", () => {
+        expect(formatDuration(134)).toBe("2시간 14분");
+        expect(formatDuration(45)).toBe("45분");
+        expect(formatDuration(120)).toBe("2시간");
+        expect(formatDuration(0)).toBe("0분");
+        expect(formatDuration(600)).toBe("10시간");
     });
 });

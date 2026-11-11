@@ -5,7 +5,7 @@ import Select from "react-select";
 import type { Task } from "@/shared/types";
 import { taskFilterProjectSelectStyles } from "@/shared/styles/reactSelectStyles";
 import { isHoliday, ymdWeekday } from "@/shared/utils/holidays";
-import { formatHours, monthBreakdown, monthEffort, taskEffortSegments } from "../effortAttribution";
+import { formatDuration, monthBreakdown, monthEffort, taskEffortSegments } from "../effortAttribution";
 
 /** 하루 근무 시간(분) — 넘으면 공수 중복 입력 의심 */
 const DAY_LIMIT_MINUTES = 480;
@@ -20,11 +20,6 @@ function pad2(n: number) {
 function md(ymd: string) {
     const [, m, d] = ymd.split("-");
     return `${Number(m)}/${Number(d)}`;
-}
-
-/** 달력 칸 — 1시간 미만은 분으로 (0.17h 대신 10분) */
-function formatCellMinutes(minutes: number) {
-    return minutes < 60 ? `${minutes}분` : formatHours(minutes);
 }
 
 /** 프로젝트 순서별 색 — 요약 막대와 카드 띠를 맞춘다 */
@@ -75,7 +70,8 @@ type Props = {
  * 귀속 규칙은 effortAttribution (근무일 균등 배분, 세부 항목 일정 우선).
  */
 export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast }: Props) {
-    const [proj, setProj] = useState("");
+    const [calProj, setCalProj] = useState("");
+    const [listProj, setListProj] = useState("");
     const [month, setMonth] = useState(() => new Date());
     const [selectedDay, setSelectedDay] = useState<string | null>(null);
     const [picker, setPicker] = useState<"year" | "month" | null>(null);
@@ -87,15 +83,28 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
     const monthEnd = `${year}-${pad2(monthIndex + 1)}-${pad2(lastDate)}`;
     const monthLabel = `${year}년 ${monthIndex + 1}월`;
 
-    const projectOptions = useMemo(
+    // 달력 선택 — 내 전체 프로젝트
+    const calProjectOptions = useMemo(
         () =>
             [...new Set(tasks.map((t) => t.proj).filter(Boolean))]
                 .sort((a, b) => a.localeCompare(b, "ko"))
                 .map((p) => ({ value: p, label: p })),
         [tasks],
     );
-    const filtered = useMemo(() => (proj ? tasks.filter((t) => t.proj === proj) : tasks), [tasks, proj]);
-    const effort = useMemo(() => monthEffort(filtered, monthStart, monthEnd), [filtered, monthStart, monthEnd]);
+    const calTasks = useMemo(() => (calProj ? tasks.filter((t) => t.proj === calProj) : tasks), [tasks, calProj]);
+    const calendarEffort = useMemo(() => monthEffort(calTasks, monthStart, monthEnd), [calTasks, monthStart, monthEnd]);
+
+    // 목록 선택 — 그 달에 공수가 있는 프로젝트만. 달을 옮겨 없는 프로젝트가 되면 전체로 본다
+    const monthAll = useMemo(() => monthEffort(tasks, monthStart, monthEnd), [tasks, monthStart, monthEnd]);
+    const listProjectOptions = monthAll.projects
+        .map((p) => p.proj)
+        .sort((a, b) => a.localeCompare(b, "ko"))
+        .map((p) => ({ value: p, label: p }));
+    const activeListProj = listProjectOptions.some((o) => o.value === listProj) ? listProj : "";
+    const effort = useMemo(
+        () => (activeListProj ? monthEffort(tasks.filter((t) => (t.proj || "(프로젝트 없음)") === activeListProj), monthStart, monthEnd) : monthAll),
+        [activeListProj, tasks, monthStart, monthEnd, monthAll],
+    );
 
     // 달력 그리드 (일요일 시작)
     const weeks: (number | null)[][] = [];
@@ -119,7 +128,7 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
     }
 
     const daySegments = selectedDay
-        ? filtered.flatMap((t) =>
+        ? calTasks.flatMap((t) =>
               taskEffortSegments(t)
                   .map((seg) => ({ seg, minutes: seg.days.find((d) => d.date === selectedDay)?.minutes ?? 0 }))
                   .filter((x) => x.minutes > 0),
@@ -127,10 +136,10 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
         : [];
 
     function copySummary() {
-        const lines = [`${monthLabel} 공수 · 합계 ${formatHours(effort.minutes)}`];
+        const lines = [`${monthLabel} 공수 · 합계 ${formatDuration(effort.minutes)}`];
         for (const p of effort.projects) {
-            lines.push("", `[${p.proj}] ${formatHours(p.minutes)}`);
-            for (const d of p.daily) lines.push(`${md(d.date)}\t${formatHours(d.minutes)}`);
+            lines.push("", `[${p.proj}] ${formatDuration(p.minutes)}`);
+            for (const d of p.daily) lines.push(`${md(d.date)}\t${formatDuration(d.minutes)}`);
         }
         void navigator.clipboard.writeText(lines.join("\n")).then(
             () => onToast("프로젝트별 일별 공수가 복사되었어요"),
@@ -141,12 +150,12 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
     return (
         <div>
             <div className="bg-white rounded-xl border border-stone-200 mb-3 overflow-hidden">
-                {/* 프로젝트 선택 */}
+                {/* 달력 프로젝트 선택 */}
                 <div className="px-4 pt-3 pb-2">
                     <Select
-                        options={projectOptions}
-                        value={proj ? { value: proj, label: proj } : null}
-                        onChange={(opt) => setProj(opt?.value ?? "")}
+                        options={calProjectOptions}
+                        value={calProj ? { value: calProj, label: calProj } : null}
+                        onChange={(opt) => setCalProj(opt?.value ?? "")}
                         placeholder="전체 프로젝트"
                         isClearable
                         isSearchable
@@ -205,7 +214,7 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
                                 if (day === null) return <span key={di} className="min-h-[3.5rem]" />;
                                 const key = `${year}-${pad2(monthIndex + 1)}-${pad2(day)}`;
                                 const off = di === 0 || di === 6 || isHoliday(key);
-                                const cell = effort.days.get(key);
+                                const cell = calendarEffort.days.get(key);
                                 const over = !!cell && cell.minutes > DAY_LIMIT_MINUTES;
                                 const isSelected = selectedDay === key;
                                 return (
@@ -214,7 +223,7 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
                                         type="button"
                                         disabled={!cell}
                                         onClick={() => setSelectedDay(isSelected ? null : key)}
-                                        title={over ? `하루 ${formatHours(DAY_LIMIT_MINUTES)}를 넘어요 — 공수가 겹치게 입력됐는지 확인해 주세요` : undefined}
+                                        title={over ? `하루 ${formatDuration(DAY_LIMIT_MINUTES)}를 넘어요 — 공수가 겹치게 입력됐는지 확인해 주세요` : undefined}
                                         className={`flex flex-col items-center justify-start py-1.5 min-h-[3.5rem] rounded-lg transition-colors ${isSelected ? "bg-amber-50 ring-1 ring-amber-400" : cell ? "hover:bg-stone-50 cursor-pointer" : "cursor-default"} ${off && !cell ? "opacity-40" : ""}`}
                                     >
                                         <span className={`text-[13px] font-medium ${di === 0 || isHoliday(key) ? "text-red-400" : di === 6 ? "text-blue-400" : "text-stone-600"}`}>
@@ -222,7 +231,7 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
                                         </span>
                                         {cell && (
                                             <span className={`mt-1 rounded px-1 py-0.5 text-[11px] font-bold leading-tight ${over ? "bg-red-500 text-white" : cell.estimated ? "bg-amber-100 text-amber-700" : "bg-amber-500 text-white"}`}>
-                                                {cell.estimated ? "≈" : ""}{formatCellMinutes(cell.minutes)}
+                                                {cell.estimated ? "≈" : ""}{formatDuration(cell.minutes)}
                                             </span>
                                         )}
                                     </button>
@@ -231,7 +240,7 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
                         </div>
                     ))}
                     <p className="mt-1 px-1 text-[11px] text-stone-400">
-                        ≈ 여러 날에 걸친 공수를 근무일(주말·공휴일 제외)에 나눈 값 · 빨간색은 하루 {formatHours(DAY_LIMIT_MINUTES)} 초과
+                        ≈ 여러 날에 걸친 공수를 근무일(주말·공휴일 제외)에 나눈 값 · 빨간색은 하루 {formatDuration(DAY_LIMIT_MINUTES)} 초과
                     </p>
                 </div>
 
@@ -239,7 +248,7 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
                 {selectedDay && daySegments.length > 0 && (
                     <div className="border-t border-stone-200 px-4 py-3">
                         <p className="text-[13px] font-bold text-stone-600 mb-1.5">
-                            {md(selectedDay)} · {formatHours(daySegments.reduce((s, x) => s + x.minutes, 0))}
+                            {md(selectedDay)} · {formatDuration(daySegments.reduce((s, x) => s + x.minutes, 0))}
                         </p>
                         <div className="divide-y divide-stone-100">
                             {daySegments.map(({ seg, minutes }, i) => (
@@ -250,12 +259,27 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
                 )}
             </div>
 
+            {/* 목록 프로젝트 선택 — 그 달에 한 프로젝트만 */}
+            <div className="mb-2">
+                <Select
+                    options={listProjectOptions}
+                    value={activeListProj ? { value: activeListProj, label: activeListProj } : null}
+                    onChange={(opt) => setListProj(opt?.value ?? "")}
+                    placeholder={`전체 프로젝트 (${monthIndex + 1}월 ${listProjectOptions.length}개)`}
+                    isClearable
+                    isSearchable
+                    styles={taskFilterProjectSelectStyles}
+                    menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                    noOptionsMessage={() => "프로젝트가 없어요"}
+                />
+            </div>
+
             {/* 월 요약 */}
             <div className="bg-white rounded-xl border border-stone-200 px-4 py-3.5 mb-2">
                 <div className="flex items-end justify-between gap-3">
                     <div>
                         <p className="text-[11px] font-semibold text-stone-400">{monthLabel} 공수</p>
-                        <p className="mt-0.5 text-2xl font-bold tabular-nums text-stone-900">{formatHours(effort.minutes)}</p>
+                        <p className="mt-0.5 text-2xl font-bold tabular-nums text-stone-900">{formatDuration(effort.minutes)}</p>
                     </div>
                     <p className="pb-1 text-right text-[11px] leading-relaxed text-stone-400">
                         프로젝트 {effort.projects.length}개 · 작업일 {effort.days.size}일
@@ -270,7 +294,7 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
                 {effort.minutes > 0 && (
                     <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-stone-100">
                         {effort.projects.map((p, pi) => (
-                            <span key={p.proj} className={projectColor(pi).bar} style={{ width: `${(p.minutes / effort.minutes) * 100}%` }} title={`${p.proj} ${formatHours(p.minutes)}`} />
+                            <span key={p.proj} className={projectColor(pi).bar} style={{ width: `${(p.minutes / effort.minutes) * 100}%` }} title={`${p.proj} ${formatDuration(p.minutes)}`} />
                         ))}
                     </div>
                 )}
@@ -289,7 +313,7 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
                                     <span className="truncate text-[13px] font-semibold text-stone-800">{p.proj}</span>
                                 </span>
                                 <span className="shrink-0 tabular-nums">
-                                    <span className="text-[15px] font-bold text-stone-900">{formatHours(p.minutes)}</span>
+                                    <span className="text-[15px] font-bold text-stone-900">{formatDuration(p.minutes)}</span>
                                     <span className="ml-1 text-[11px] text-stone-400">{Math.round((p.minutes / effort.minutes) * 100)}%</span>
                                 </span>
                             </div>
@@ -301,7 +325,7 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
                                         <span className={`text-[10px] tabular-nums ${d.minutes >= 480 ? "text-white/80" : dayTone(d.date)}`}>
                                             {md(d.date)} {WEEKDAYS[ymdWeekday(d.date)]}
                                         </span>
-                                        <span className="text-[13px] font-bold tabular-nums">{formatHours(d.minutes)}</span>
+                                        <span className="text-[13px] font-bold tabular-nums">{formatDuration(d.minutes)}</span>
                                     </div>
                                 ))}
                             </div>
@@ -319,7 +343,7 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
             {effort.undated.length > 0 && (
                 <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
                     <p className="text-[13px] font-semibold text-amber-800">
-                        ⚠ 날짜 없는 공수 {effort.undated.length}건 · {formatHours(effort.undated.reduce((s, x) => s + x.minutes, 0))}
+                        ⚠ 날짜 없는 공수 {effort.undated.length}건 · {formatDuration(effort.undated.reduce((s, x) => s + x.minutes, 0))}
                     </p>
                     <p className="mt-0.5 text-[11px] text-amber-700">일정을 넣어야 월 공수에 들어가요. 눌러서 바로 수정할 수 있어요.</p>
                     <div className="mt-1.5 divide-y divide-amber-100">
@@ -374,13 +398,13 @@ function SegmentRow({
                 </span>
                 {months.length > 1 && (
                     <span className="mt-0.5 block text-[11px] text-stone-400 tabular-nums">
-                        전체 {formatHours(seg.minutes)} → {months.map((m) => `${Number(m.month.slice(5))}월 ${formatHours(m.minutes)}`).join(" · ")}
+                        전체 {formatDuration(seg.minutes)} → {months.map((m) => `${Number(m.month.slice(5))}월 ${formatDuration(m.minutes)}`).join(" · ")}
                     </span>
                 )}
             </span>
             <span className="shrink-0 text-right tabular-nums">
-                <span className="text-[13px] font-semibold text-stone-800">{formatHours(minutes)}</span>
-                {partial && months.length <= 1 && <span className="ml-0.5 text-[11px] text-stone-400">/{formatHours(seg.minutes)}</span>}
+                <span className="text-[13px] font-semibold text-stone-800">{formatDuration(minutes)}</span>
+                {partial && months.length <= 1 && <span className="ml-0.5 text-[11px] text-stone-400">/{formatDuration(seg.minutes)}</span>}
             </span>
         </button>
     );
