@@ -195,8 +195,25 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
             {/* ── 달력 (PC 는 스크롤을 따라온다) ── */}
             <div ref={calendarRef} className="mb-3 scroll-mt-16 lg:sticky lg:top-16 lg:mb-0">
                 <div className="bg-white rounded-xl border border-stone-200 overflow-hidden">
+                    {/* 달력 프로젝트 선택 */}
+                    <div className="px-4 pt-3 pb-1">
+                        <Select
+                            {...selectCommon}
+                            options={calProjectOptions}
+                            value={calProj ? { value: calProj, label: calProj } : null}
+                            onChange={(opt) => changeCalProj(opt?.value ?? "")}
+                            placeholder={`전체 프로젝트 · ${formatDuration(monthAll.minutes)}`}
+                            menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                        />
+                        {calProj && (
+                            <p className="mt-1 px-1 text-[11px] text-stone-500">
+                                {monthIndex + 1}월 {calProj} <b className="font-bold text-amber-600 tabular-nums">{formatDuration(calendarEffort.minutes)}</b>
+                            </p>
+                        )}
+                    </div>
+
                     {/* 월 이동 (연도·월 피커) */}
-                    <div className="relative flex items-center justify-between px-4 pt-3 pb-1">
+                    <div className="relative flex items-center justify-between px-4 py-1">
                         <button type="button" onClick={() => moveMonth(new Date(year, monthIndex - 1, 1))} className="p-1 text-stone-400 hover:text-stone-700" aria-label="이전 달">
                             <i className="ri-arrow-left-s-line text-base" aria-hidden />
                         </button>
@@ -228,23 +245,6 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                                     ))}
                                 </div>
                             </div>
-                        )}
-                    </div>
-
-                    {/* 달력 프로젝트 선택 */}
-                    <div className="px-4 pb-2">
-                        <Select
-                            {...selectCommon}
-                            options={calProjectOptions}
-                            value={calProj ? { value: calProj, label: calProj } : null}
-                            onChange={(opt) => changeCalProj(opt?.value ?? "")}
-                            placeholder={`전체 프로젝트 · ${formatDuration(monthAll.minutes)}`}
-                            menuPortalTarget={typeof document !== "undefined" ? document.body : null}
-                        />
-                        {calProj && (
-                            <p className="mt-1 px-1 text-[11px] text-stone-500">
-                                {monthIndex + 1}월 {calProj} <b className="font-bold text-amber-600 tabular-nums">{formatDuration(calendarEffort.minutes)}</b>
-                            </p>
                         )}
                     </div>
 
@@ -313,6 +313,20 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
 
             {/* ── 프로젝트 목록 ── */}
             <div>
+                {/* 목록 프로젝트 선택 — 그 달에 한 프로젝트만 */}
+                {monthAll.projects.length > 0 && (
+                    <div className="mb-2">
+                        <Select
+                            {...selectCommon}
+                            options={listProjectOptions}
+                            value={activeListProj ? { value: activeListProj, label: activeListProj } : null}
+                            onChange={(opt) => setListProj(opt?.value ?? "")}
+                            placeholder={`전체 프로젝트 (${monthIndex + 1}월 ${listProjectOptions.length}개)`}
+                            menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                        />
+                    </div>
+                )}
+
                 {/* 월 요약 — 막대를 눌러도 프로젝트 선택 */}
                 <div className="bg-white rounded-xl border border-stone-200 px-4 py-3.5 mb-2">
                     <div className="flex items-end justify-between gap-3">
@@ -346,20 +360,6 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                         </div>
                     )}
                 </div>
-
-                {/* 목록 프로젝트 선택 — 그 달에 한 프로젝트만 */}
-                {monthAll.projects.length > 0 && (
-                    <div className="mb-2">
-                        <Select
-                            {...selectCommon}
-                            options={listProjectOptions}
-                            value={activeListProj ? { value: activeListProj, label: activeListProj } : null}
-                            onChange={(opt) => setListProj(opt?.value ?? "")}
-                            placeholder={`전체 프로젝트 (${monthIndex + 1}월 ${listProjectOptions.length}개)`}
-                            menuPortalTarget={typeof document !== "undefined" ? document.body : null}
-                        />
-                    </div>
-                )}
 
                 {monthAll.projects.length === 0 ? (
                     <p className="bg-white rounded-xl border border-stone-200 px-4 py-6 text-center text-[13px] text-stone-400">해당 월에 공수가 없어요</p>
