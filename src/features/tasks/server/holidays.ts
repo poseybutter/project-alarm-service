@@ -7,7 +7,7 @@ import {
     type GoogleCalendarConnection,
     type GoogleHolidayEvent,
 } from "@/infrastructure/google-calendar";
-import { staticHolidays } from "@/shared/utils/holidays";
+import { staticHolidayName, staticHolidays } from "@/shared/utils/holidays";
 
 export type HolidayResult = {
     year: number;
@@ -15,6 +15,8 @@ export type HolidayResult = {
     source: "google" | "static";
     /** 근무일 배분에서 뺄 날짜 (YYYY-MM-DD, 정렬) */
     dates: string[];
+    /** 날짜 → 공휴일 이름 (Google 이름 우선, 없으면 코드 목록 이름) */
+    names: Record<string, string>;
     /** 비교용 — Google 에만 있는 공휴일 / 코드 목록에만 있는 공휴일 */
     googleOnly: string[];
     staticOnly: string[];
@@ -29,14 +31,24 @@ export function isPublicHolidayEvent(event: GoogleHolidayEvent) {
     return /공휴일|public holiday/i.test(event.description);
 }
 
+function staticNames(year: number) {
+    const names: Record<string, string> = {};
+    for (const date of staticHolidays(year)) names[date] = staticHolidayName(date) ?? "공휴일";
+    return names;
+}
+
 export function mergeHolidays(year: number, events: GoogleHolidayEvent[]): HolidayResult {
-    const google = new Set(events.filter(isPublicHolidayEvent).map((e) => e.date));
+    const publicEvents = events.filter(isPublicHolidayEvent);
+    const google = new Set(publicEvents.map((e) => e.date));
     const fallback = new Set(staticHolidays(year));
+    const names = staticNames(year);
+    for (const e of publicEvents) if (e.name) names[e.date] = e.name;
     return {
         year,
         source: "google",
         // 코드 목록(월력요항 기준)은 항상 포함 — Google 은 임시공휴일 등 빠진 날을 채운다
         dates: [...new Set([...google, ...fallback])].sort(),
+        names,
         googleOnly: [...google].filter((d) => !fallback.has(d)).sort(),
         staticOnly: [...fallback].filter((d) => !google.has(d)).sort(),
         excluded: events.filter((e) => !isPublicHolidayEvent(e)),
@@ -44,7 +56,7 @@ export function mergeHolidays(year: number, events: GoogleHolidayEvent[]): Holid
 }
 
 export function staticHolidayResult(year: number, reason: string): HolidayResult {
-    return { year, source: "static", dates: [...staticHolidays(year)], googleOnly: [], staticOnly: [], excluded: [], reason };
+    return { year, source: "static", dates: staticHolidays(year), names: staticNames(year), googleOnly: [], staticOnly: [], excluded: [], reason };
 }
 
 // 공휴일은 팀과 무관 — 연도별로 인스턴스 메모리에 반나절 캐시 (Google 성공 결과만)

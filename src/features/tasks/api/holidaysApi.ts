@@ -4,6 +4,7 @@ export type HolidaysResponse = {
     year: number;
     source: "google" | "static";
     dates: string[];
+    names: Record<string, string>;
     reason?: string;
 };
 

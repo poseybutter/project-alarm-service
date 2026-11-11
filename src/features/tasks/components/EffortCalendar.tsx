@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import Select from "react-select";
 import type { Task } from "@/shared/types";
 import { taskFilterProjectSelectStyles } from "@/shared/styles/reactSelectStyles";
-import { isHoliday, ymdWeekday } from "@/shared/utils/holidays";
+import { isHoliday, staticHolidayName } from "@/shared/utils/holidays";
 import { formatDuration, monthBreakdown, monthEffort, taskEffortSegments } from "../effortAttribution";
 import { useHolidays } from "../hooks/useHolidays";
 
@@ -35,22 +35,6 @@ const PROJECT_COLORS = [
 
 function projectColor(index: number) {
     return PROJECT_COLORS[Math.min(index, PROJECT_COLORS.length - 1)];
-}
-
-/** 일별 칸 배경 — 공수가 많을수록 진하게 (8시간 이상 최고) */
-function heatClass(minutes: number) {
-    if (minutes >= 480) return "bg-amber-400 text-white";
-    if (minutes >= 240) return "bg-amber-200 text-amber-900";
-    if (minutes >= 60) return "bg-amber-100 text-amber-800";
-    return "bg-amber-50 text-amber-700";
-}
-
-/** 일별 칸 요일 색 — 일·공휴일 빨강, 토 파랑 */
-function dayTone(ymd: string, holidays?: ReadonlySet<string>) {
-    const wd = ymdWeekday(ymd);
-    if (wd === 0 || isHoliday(ymd, holidays)) return "text-red-500";
-    if (wd === 6) return "text-blue-500";
-    return "text-stone-600";
 }
 
 function rangeLabel(start: string | null, end: string | null) {
@@ -271,10 +255,14 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                                             title={over ? `이날 전체 ${formatDuration(dayTotal)} — 하루 ${formatDuration(DAY_LIMIT_MINUTES)}를 넘어요. 공수가 겹치게 입력됐는지 확인해 주세요` : undefined}
                                             className={`flex flex-col items-center justify-start py-1.5 min-h-[3.5rem] rounded-lg transition-colors ${isSelected ? "bg-amber-50 ring-1 ring-amber-400" : cell ? "hover:bg-stone-50 cursor-pointer" : "cursor-default"} ${off && !cell ? "opacity-40" : ""}`}
                                         >
-                                            <span className={`flex items-center gap-px text-[13px] font-medium ${di === 0 || holiday ? "text-red-400" : di === 6 ? "text-blue-400" : "text-stone-600"}`}>
+                                            <span className={`text-[13px] font-medium ${di === 0 || holiday ? "text-red-400" : di === 6 ? "text-blue-400" : "text-stone-600"}`}>
                                                 {day}
-                                                {holiday && <i className="ri-calendar-event-line text-[11px]" aria-label="공휴일" />}
                                             </span>
+                                            {holiday && (
+                                                <span className="max-w-full truncate px-0.5 text-[9px] font-medium leading-tight text-red-400">
+                                                    {holidays.names.get(key) ?? staticHolidayName(key) ?? "공휴일"}
+                                                </span>
+                                            )}
                                             {cell && (
                                                 <span className={`mt-1 rounded px-1 py-0.5 text-[11px] font-bold leading-tight [word-break:auto-phrase] ${over ? "bg-red-500 text-white" : cell.estimated ? "bg-amber-100 text-amber-700" : "bg-amber-500 text-white"}`}>
                                                     {cell.estimated ? "≈" : ""}{formatDuration(cell.minutes)}
@@ -286,8 +274,8 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                             </div>
                         ))}
                         {/* 범례 */}
-                        <div className="mt-2 rounded-lg bg-sky-50 px-3 py-2">
-                            <p className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold text-sky-800">
+                        <div className="mt-2 rounded-lg border border-stone-200 bg-stone-50 px-3 py-2">
+                            <p className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold text-stone-500">
                                 <i className="ri-information-line text-sm" aria-hidden />
                                 달력 보는 법
                             </p>
@@ -304,14 +292,6 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                                     <span className="w-12 shrink-0 rounded bg-red-500 px-1 py-px text-center font-bold text-white">9시간</span>
                                     하루 {formatDuration(DAY_LIMIT_MINUTES)} 초과 — 공수가 겹치게 입력됐는지 확인
                                 </li>
-                                {holidays.source && (
-                                    <li className="flex items-center gap-2">
-                                        <span className="flex w-12 shrink-0 justify-center text-red-400">
-                                            <i className="ri-calendar-event-line text-sm" aria-hidden />
-                                        </span>
-                                        공휴일 (기준: {holidays.source === "google" ? "Google 캘린더 + 기본 목록" : "기본 목록"})
-                                    </li>
-                                )}
                             </ul>
                         </div>
                     </div>
@@ -408,18 +388,12 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                                     </button>
                                     {open && (
                                         <div className="px-4 pb-3">
-                                            {/* 일별 — 날짜별 입력에 그대로 옮기는 칸, 많은 날일수록 진하게 */}
-                                            <div className="grid grid-cols-[repeat(auto-fill,minmax(3.5rem,1fr))] gap-1">
-                                                {p.daily.map((d) => (
-                                                    <div key={d.date} className={`flex flex-col items-center rounded-lg py-1 ${heatClass(d.minutes)}`}>
-                                                        <span className={`text-[10px] font-semibold tabular-nums ${d.minutes >= 480 ? "text-white" : dayTone(d.date, holidays.dates)}`}>
-                                                            {md(d.date)} {WEEKDAYS[ymdWeekday(d.date)]}
-                                                        </span>
-                                                        <span className="text-center text-[11px] font-bold tabular-nums [word-break:auto-phrase]">{formatDuration(d.minutes)}</span>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                            <div className="mt-2.5 border-t border-stone-100 pt-1 divide-y divide-stone-50">
+                                            {/* 날짜별 시간은 달력이 보여 준다 (펼치면 달력 선택이 이 프로젝트로 바뀜) */}
+                                            <p className="flex items-center gap-1 rounded-md bg-stone-50 px-2 py-1.5 text-[11px] text-stone-500">
+                                                <i className="ri-calendar-line text-xs" aria-hidden />
+                                                작업일 {p.daily.length}일 · 날짜별 시간은 달력에 표시돼요
+                                            </p>
+                                            <div className="mt-1 divide-y divide-stone-100">
                                                 {p.rows.map(({ segment, monthMinutes }, i) => (
                                                     <SegmentRow key={`${segment.task.id}-${i}`} seg={segment} minutes={monthMinutes} currentMonth={monthStart.slice(0, 7)} canEdit={canEditTask(segment.task)} onEdit={onEditTask} />
                                                 ))}
@@ -484,11 +458,12 @@ function SegmentRow({
         <button
             type="button"
             onClick={() => canEdit && onEdit(seg.task)}
-            className={`grid w-full grid-cols-[4.75rem_1fr_auto] items-start gap-2 rounded-md px-1 py-1.5 text-left ${canEdit ? "hover:bg-stone-50 cursor-pointer" : "cursor-default"}`}
+            title={seg.label || undefined}
+            className={`grid w-full grid-cols-[4.75rem_1fr_auto] items-baseline gap-3 rounded-md px-1 py-2 text-left ${canEdit ? "hover:bg-stone-50 cursor-pointer" : "cursor-default"}`}
         >
-            <span className="pt-0.5 text-[11px] tabular-nums text-stone-400">{rangeLabel(seg.start, seg.end)}</span>
+            <span className="text-[11px] font-medium tabular-nums text-stone-500">{rangeLabel(seg.start, seg.end)}</span>
             <span className="min-w-0">
-                <span className="block truncate text-[13px] text-stone-700">
+                <span className="block truncate text-[13px] text-stone-800">
                     {showProject && <span className="mr-1 font-semibold text-stone-500">{seg.task.proj}</span>}
                     {seg.label || "(내용 없음)"}
                 </span>
