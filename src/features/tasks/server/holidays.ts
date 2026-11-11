@@ -37,12 +37,17 @@ function staticNames(year: number) {
     return names;
 }
 
+/** Google 은 대체공휴일을 "쉬는 날 삼일절"처럼 부른다 — 달력 칸이 좁아 코드 목록과 같은 "대체공휴일"로 */
+export function displayHolidayName(name: string) {
+    return name.startsWith("쉬는 날") ? "대체공휴일" : name;
+}
+
 export function mergeHolidays(year: number, events: GoogleHolidayEvent[]): HolidayResult {
     const publicEvents = events.filter(isPublicHolidayEvent);
     const google = new Set(publicEvents.map((e) => e.date));
     const fallback = new Set(staticHolidays(year));
     const names = staticNames(year);
-    for (const e of publicEvents) if (e.name) names[e.date] = e.name;
+    for (const e of publicEvents) if (e.name) names[e.date] = displayHolidayName(e.name);
     return {
         year,
         source: "google",
