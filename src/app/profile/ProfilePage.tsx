@@ -49,6 +49,9 @@ import {
     RARITY_STYLE,
 } from "@/features/gamification/titles";
 
+/** 프로필 카드에 펼치지 않고 보여 줄 칭호 수 — 넘으면 일부 + "+N" */
+const TITLE_BADGE_LIMIT = 8;
+
 function getThisWeekRange() {
     const now = new Date();
     const day = now.getDay();
@@ -149,6 +152,7 @@ export default function ProfilePage() {
     const [showDatePicker, setShowDatePicker] = useState(false);
     const [isAttending, setIsAttending] = useState(false);
     const [showAvatarMenu, setShowAvatarMenu] = useState(false);
+    const [showAllTitles, setShowAllTitles] = useState(false);
     const [historyEditTask, setHistoryEditTask] = useState<Task | null>(null);
     const [completedQuests, setCompletedQuests] = useState<Quest[]>([]);
     const [seasonHistory, setSeasonHistory] = useState<
@@ -639,7 +643,11 @@ export default function ProfilePage() {
                                 </div>
                                 {myTitles.length > 0 && (
                                     <div className="mb-4 flex flex-wrap justify-center gap-2">
-                                        {myTitles.slice(0, 4).map((t) => {
+                                        {/* 많으면 일부만 + "+N" (레어리티 높은 순) */}
+                                        {(showAllTitles || myTitles.length <= TITLE_BADGE_LIMIT
+                                            ? myTitles
+                                            : myTitles.slice(0, TITLE_BADGE_LIMIT - 1)
+                                        ).map((t) => {
                                             const s = RARITY_STYLE[t.rarity];
                                             return (
                                                 <div
@@ -651,6 +659,15 @@ export default function ProfilePage() {
                                                 </div>
                                             );
                                         })}
+                                        {myTitles.length > TITLE_BADGE_LIMIT && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowAllTitles((v) => !v)}
+                                                className="flex min-w-[3.5rem] flex-col items-center justify-center rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-[11px] font-medium text-stone-500 hover:bg-stone-50"
+                                            >
+                                                {showAllTitles ? "접기" : `+${myTitles.length - (TITLE_BADGE_LIMIT - 1)}`}
+                                            </button>
+                                        )}
                                     </div>
                                 )}
                                 {canWrite && (
