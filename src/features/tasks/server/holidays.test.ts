@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeHolidays, staticHolidayResult } from "./holidays";
+import { displayHolidayName, mergeHolidays, staticHolidayResult } from "./holidays";
 
 /**
  * Google "대한민국의 휴일" 병합 — 기념일은 빼고, 코드 목록(월력요항)은 항상 남긴다.
@@ -32,5 +32,18 @@ describe("mergeHolidays", () => {
         expect(r.source).toBe("static");
         expect(r.dates).toContain("2026-10-05");
         expect(r.reason).toBe("팀 캘린더 미연결");
+    });
+});
+
+describe("displayHolidayName", () => {
+    it('Google 의 "쉬는 날 …" 대체공휴일 이름을 "대체공휴일"로 바꾼다', () => {
+        expect(displayHolidayName("쉬는 날 삼일절")).toBe("대체공휴일");
+        expect(displayHolidayName("쉬는 날 개천절")).toBe("대체공휴일");
+        expect(displayHolidayName("추석")).toBe("추석");
+    });
+
+    it("병합 결과 이름에도 적용된다", () => {
+        const r = mergeHolidays(2026, [{ date: "2026-03-02", name: "쉬는 날 삼일절", description: "공휴일" }]);
+        expect(r.names["2026-03-02"]).toBe("대체공휴일");
     });
 });
