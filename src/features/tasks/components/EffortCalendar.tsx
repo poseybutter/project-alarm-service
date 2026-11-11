@@ -271,8 +271,9 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                                             title={over ? `이날 전체 ${formatDuration(dayTotal)} — 하루 ${formatDuration(DAY_LIMIT_MINUTES)}를 넘어요. 공수가 겹치게 입력됐는지 확인해 주세요` : undefined}
                                             className={`flex flex-col items-center justify-start py-1.5 min-h-[3.5rem] rounded-lg transition-colors ${isSelected ? "bg-amber-50 ring-1 ring-amber-400" : cell ? "hover:bg-stone-50 cursor-pointer" : "cursor-default"} ${off && !cell ? "opacity-40" : ""}`}
                                         >
-                                            <span className={`text-[13px] font-medium ${di === 0 || holiday ? "text-red-400" : di === 6 ? "text-blue-400" : "text-stone-600"}`}>
+                                            <span className={`flex items-center gap-px text-[13px] font-medium ${di === 0 || holiday ? "text-red-400" : di === 6 ? "text-blue-400" : "text-stone-600"}`}>
                                                 {day}
+                                                {holiday && <i className="ri-calendar-event-line text-[11px]" aria-label="공휴일" />}
                                             </span>
                                             {cell && (
                                                 <span className={`mt-1 rounded px-1 py-0.5 text-[11px] font-bold leading-tight [word-break:auto-phrase] ${over ? "bg-red-500 text-white" : cell.estimated ? "bg-amber-100 text-amber-700" : "bg-amber-500 text-white"}`}>
@@ -308,7 +309,7 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                                         <span className="flex w-12 shrink-0 justify-center text-red-400">
                                             <i className="ri-calendar-event-line text-sm" aria-hidden />
                                         </span>
-                                        공휴일 기준: {holidays.source === "google" ? "Google 캘린더 + 기본 목록" : "기본 목록"}
+                                        공휴일 (기준: {holidays.source === "google" ? "Google 캘린더 + 기본 목록" : "기본 목록"})
                                     </li>
                                 )}
                             </ul>
