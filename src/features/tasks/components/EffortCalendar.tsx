@@ -270,7 +270,7 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                                                 </span>
                                             )}
                                             {cell && (
-                                                <span className={`mt-1 rounded px-1 py-0.5 text-[11px] font-bold leading-tight [word-break:auto-phrase] ${over ? "bg-red-500 text-white" : cell.estimated ? "bg-amber-100 text-amber-700" : "bg-amber-500 text-white"}`}>
+                                                <span className={`mx-1 mt-1 rounded px-1 py-0.5 text-center text-[11px] font-bold leading-tight [word-break:auto-phrase] ${over ? "bg-red-500 text-white" : cell.estimated ? "bg-amber-100 text-amber-700" : "bg-amber-500 text-white"}`}>
                                                     {cell.estimated ? "≈" : ""}{formatDuration(cell.minutes)}
                                                 </span>
                                             )}
