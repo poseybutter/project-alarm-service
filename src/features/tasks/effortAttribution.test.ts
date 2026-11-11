@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Task } from "@/shared/types";
-import { formatHours, monthEffort, spreadMinutes, taskEffortSegments } from "./effortAttribution";
+import { formatHours, monthBreakdown, monthEffort, spreadMinutes, taskEffortSegments } from "./effortAttribution";
 
 /**
  * 공수 날짜 귀속 — 월 정산 숫자가 이 규칙에서 나온다. 합계가 원래 공수와 어긋나면 안 된다.
@@ -108,6 +108,16 @@ describe("monthEffort", () => {
         ], "2026-11-01", "2026-11-30");
         expect(r.undated.map((s) => s.task.id)).toEqual([1]);
         expect(r.minutes).toBe(0);
+    });
+});
+
+describe("monthBreakdown", () => {
+    it("10/29~11/9 3시간 — 근무일 8일(10월 2·11월 6)에 나눠 10월 46분·11월 134분", () => {
+        const [seg] = taskEffortSegments(task({ start_date: "2026-10-29", end_date: "2026-11-09", workload: 180 }));
+        expect(monthBreakdown(seg.days)).toEqual([
+            { month: "2026-10", minutes: 46 },
+            { month: "2026-11", minutes: 134 },
+        ]);
     });
 });
 

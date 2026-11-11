@@ -78,6 +78,15 @@ export function taskEffortSegments(task: Task): EffortSegment[] {
     });
 }
 
+/** 귀속분의 월별 합계 (월순, month = YYYY-MM) — 월에 걸친 업무가 어느 달에 얼마 갔는지 보여 줄 때 */
+export function monthBreakdown(days: DayShare[]) {
+    const byMonth = new Map<string, number>();
+    for (const d of days) byMonth.set(d.date.slice(0, 7), (byMonth.get(d.date.slice(0, 7)) ?? 0) + d.minutes);
+    return [...byMonth.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([month, minutes]) => ({ month, minutes }));
+}
+
 /** 귀속분 중 [from, to] (둘 다 포함) 에 들어가는 몫 */
 export function minutesWithin(days: DayShare[], from: string, to: string) {
     return days.reduce((sum, d) => (d.date >= from && d.date <= to ? sum + d.minutes : sum), 0);
