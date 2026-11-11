@@ -22,6 +22,11 @@ function md(ymd: string) {
     return `${Number(m)}/${Number(d)}`;
 }
 
+/** 달력 칸 — 1시간 미만은 분으로 (0.17h 대신 10분) */
+function formatCellMinutes(minutes: number) {
+    return minutes < 60 ? `${minutes}분` : formatHours(minutes);
+}
+
 /** 일별 칸 요일 색 — 일·공휴일 빨강, 토 파랑 */
 function dayTone(ymd: string) {
     const wd = ymdWeekday(ymd);
@@ -195,7 +200,7 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
                                         </span>
                                         {cell && (
                                             <span className={`mt-1 rounded px-1 py-0.5 text-xs font-bold leading-tight ${over ? "bg-red-500 text-white" : cell.estimated ? "bg-amber-100 text-amber-700" : "bg-amber-500 text-white"}`}>
-                                                {cell.estimated ? "≈" : ""}{formatHours(cell.minutes)}
+                                                {cell.estimated ? "≈" : ""}{formatCellMinutes(cell.minutes)}
                                             </span>
                                         )}
                                     </button>
