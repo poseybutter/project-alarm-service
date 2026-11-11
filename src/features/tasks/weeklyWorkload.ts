@@ -36,14 +36,9 @@ export function workloadInRange(task: WorkloadTask, from: string, toExclusive: s
 
 /**
  * 서버에서 받아올 후보 업무 필터 (PostgREST or 조건).
- * 업무 일정이 기간과 겹치는 업무 + 업무 일정이 비어 있는 업무(세부 항목에만 일정이 있을 수 있음).
- * 업무 일정이 기간 밖인데 세부 항목 일정만 기간 안인 업무는 받지 않는다 (리포트 주간 조회와 같은 한계).
+ * 실제 작업 범위(db/V84 work_start·work_end — 업무 기간 + 세부 업무 작업 기간)가 기간과 겹치는 업무.
+ * 날짜가 전혀 없는 업무는 범위가 비어 후보가 아니다 (공수도 귀속되지 않음).
  */
 export function weekCandidateFilter(from: string, toExclusive: string) {
-    return [
-        `and(start_date.lt.${toExclusive},end_date.gte.${from})`,
-        `and(start_date.is.null,end_date.lt.${toExclusive},end_date.gte.${from})`,
-        `and(end_date.is.null,start_date.lt.${toExclusive},start_date.gte.${from})`,
-        "and(start_date.is.null,end_date.is.null)",
-    ].join(",");
+    return `and(work_start.lt.${toExclusive},work_end.gte.${from})`;
 }

@@ -21,6 +21,9 @@ export type Task = {
     workload: number;
     start_date: string | null;
     end_date: string | null;
+    /** 실제 작업 범위 — 업무 기간 + 세부 업무 작업 기간 (db/V84 생성 컬럼, 읽기 전용) */
+    work_start?: string | null;
+    work_end?: string | null;
     priority: string | null;
     issue: string | null;
     is_plan?: boolean | null;

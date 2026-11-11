@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { workloadInRange } from "./weeklyWorkload";
+import { weekCandidateFilter, workloadInRange } from "./weeklyWorkload";
 
 /**
  * 프로필 "이번 주 팀원별 공수" 집계 — 공수 달력과 같은 기준이어야 같은 페이지에서 숫자가 어긋나지 않는다.
@@ -65,5 +65,11 @@ describe("workloadInRange", () => {
 
     it("여러 주에 걸친 항목은 기간 비율로 나누지 않고 전체를 센다", () => {
         expect(workloadInRange(task({ start_date: "2026-11-05", end_date: "2026-11-19", workload: 480 }), FROM, TO)).toBe(480);
+    });
+});
+
+describe("weekCandidateFilter", () => {
+    it("실제 작업 범위(V84 work_start·work_end)로 후보를 거른다 — 업무 기간이 다른 주여도 작업 기간이 이번 주면 포함", () => {
+        expect(weekCandidateFilter(FROM, TO)).toBe("and(work_start.lt.2026-11-16,work_end.gte.2026-11-09)");
     });
 });
