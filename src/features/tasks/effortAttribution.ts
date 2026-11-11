@@ -35,10 +35,10 @@ function normalizeRange(start: string | null | undefined, end: string | null | u
 }
 
 /** [start, end] 에 minutes 를 귀속 규칙대로 나눈다 */
-export function spreadMinutes(start: string, end: string, minutes: number): DayShare[] {
+export function spreadMinutes(start: string, end: string, minutes: number, extraHolidays?: ReadonlySet<string>): DayShare[] {
     const all: string[] = [];
     for (let d = start, i = 0; d <= end && i < MAX_RANGE_DAYS; d = addDaysYmd(d, 1), i++) all.push(d);
-    const working = all.filter(isWorkingDay);
+    const working = all.filter((d) => isWorkingDay(d, extraHolidays));
     const targets = working.length > 0 ? working : all;
     if (targets.length === 0 || minutes <= 0) return [];
     const base = Math.floor(minutes / targets.length);
@@ -48,7 +48,7 @@ export function spreadMinutes(start: string, end: string, minutes: number): DayS
         .filter((share) => share.minutes > 0);
 }
 
-function segment(task: Task, label: string, start: string | null | undefined, end: string | null | undefined, minutes: number): EffortSegment {
+function segment(task: Task, label: string, start: string | null | undefined, end: string | null | undefined, minutes: number, extraHolidays?: ReadonlySet<string>): EffortSegment {
     const range = normalizeRange(start, end);
     if (!range) return { task, label, start: null, end: null, minutes, days: [], estimated: false };
     return {
@@ -57,24 +57,24 @@ function segment(task: Task, label: string, start: string | null | undefined, en
         start: range.start,
         end: range.end,
         minutes,
-        days: spreadMinutes(range.start, range.end, minutes),
+        days: spreadMinutes(range.start, range.end, minutes, extraHolidays),
         estimated: range.start !== range.end,
     };
 }
 
-/** 업무 하나를 귀속 단위(세부 항목 또는 업무)로 나눈다. 계획 업무는 공수에서 뺀다 */
-export function taskEffortSegments(task: Task): EffortSegment[] {
+/** 업무 하나를 귀속 단위(세부 항목 또는 업무)로 나눈다. 계획 업무는 공수에서 뺀다. extraHolidays = 코드 목록 밖 공휴일 */
+export function taskEffortSegments(task: Task, extraHolidays?: ReadonlySet<string>): EffortSegment[] {
     if (task.is_plan) return [];
     const items = task.content_items && task.content_items.length > 0 ? task.content_items : null;
     if (!items) {
         const label = (task.content || "").split("\n")[0]?.trim() || task.proj || "";
-        return [segment(task, label, task.start_date, task.end_date, task.workload || 0)];
+        return [segment(task, label, task.start_date, task.end_date, task.workload || 0, extraHolidays)];
     }
     return items.map((ci) => {
         const hasOwnDates = !!(ci.start_date || ci.end_date);
         return hasOwnDates
-            ? segment(task, ci.text, ci.start_date, ci.end_date, ci.workload || 0)
-            : segment(task, ci.text, task.start_date, task.end_date, ci.workload || 0);
+            ? segment(task, ci.text, ci.start_date, ci.end_date, ci.workload || 0, extraHolidays)
+            : segment(task, ci.text, task.start_date, task.end_date, ci.workload || 0, extraHolidays);
     });
 }
 
@@ -111,13 +111,13 @@ export type MonthEffort = {
 };
 
 /** 한 달 [monthStart, monthEnd] 의 프로젝트별·날짜별 공수 */
-export function monthEffort(tasks: Task[], monthStart: string, monthEnd: string): MonthEffort {
+export function monthEffort(tasks: Task[], monthStart: string, monthEnd: string, extraHolidays?: ReadonlySet<string>): MonthEffort {
     const byProj = new Map<string, ProjectMonthEffort>();
     const days = new Map<string, { minutes: number; estimated: boolean }>();
     const undated: EffortSegment[] = [];
 
     for (const task of tasks) {
-        for (const seg of taskEffortSegments(task)) {
+        for (const seg of taskEffortSegments(task, extraHolidays)) {
             if (seg.start === null) {
                 const created = task.created_at?.slice(0, 10) ?? "";
                 if (seg.minutes > 0 && created >= monthStart && created <= monthEnd) undated.push(seg);

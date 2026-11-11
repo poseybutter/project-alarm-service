@@ -58,8 +58,13 @@ const HOLIDAY_SET = new Set(Object.values(HOLIDAYS).flat());
 /** 공휴일 목록이 있는 연도 */
 export const HOLIDAY_YEARS = Object.keys(HOLIDAYS).map(Number);
 
-export function isHoliday(ymd: string) {
-    return HOLIDAY_SET.has(ymd);
+/** 코드에 둔 그해 공휴일 (목록이 없는 해는 빈 배열) */
+export function staticHolidays(year: number): readonly string[] {
+    return HOLIDAYS[year] ?? [];
+}
+
+export function isHoliday(ymd: string, extra?: ReadonlySet<string>) {
+    return HOLIDAY_SET.has(ymd) || !!extra?.has(ymd);
 }
 
 /** YYYY-MM-DD 의 요일 (0=일 ~ 6=토). 기기 시간대와 무관하게 날짜 문자열 그대로 계산 */
@@ -68,10 +73,10 @@ export function ymdWeekday(ymd: string) {
     return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 }
 
-/** 주말·공휴일이 아닌 날 */
-export function isWorkingDay(ymd: string) {
+/** 주말·공휴일이 아닌 날. extra = 코드 목록 밖에서 받은 공휴일 (Google 캘린더) */
+export function isWorkingDay(ymd: string, extra?: ReadonlySet<string>) {
     const wd = ymdWeekday(ymd);
-    return wd !== 0 && wd !== 6 && !isHoliday(ymd);
+    return wd !== 0 && wd !== 6 && !isHoliday(ymd, extra);
 }
 
 /** YYYY-MM-DD 에 n 일을 더한다 (시간대 무관) */
