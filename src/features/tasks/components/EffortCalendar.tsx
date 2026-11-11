@@ -325,7 +325,7 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
                                         <span className={`text-[10px] tabular-nums ${d.minutes >= 480 ? "text-white/80" : dayTone(d.date)}`}>
                                             {md(d.date)} {WEEKDAYS[ymdWeekday(d.date)]}
                                         </span>
-                                        <span className="text-[13px] font-bold tabular-nums">{formatDuration(d.minutes)}</span>
+                                        <span className="text-center text-[13px] font-bold tabular-nums">{formatDuration(d.minutes)}</span>
                                     </div>
                                 ))}
                             </div>
