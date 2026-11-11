@@ -23,20 +23,20 @@ function md(ymd: string) {
     return `${Number(m)}/${Number(d)}`;
 }
 
-/** 프로젝트 순서별 색 — 요약 막대·목록 점을 맞춘다. 이웃한 색끼리 구분되게 색상환을 건너뛰며 배치, 넘치면 처음부터 */
+/** 프로젝트 순서별 색 (파스텔) — 요약 막대·목록 점을 맞춘다. 이웃한 색끼리 구분되게 색상환을 건너뛰며 배치, 넘치면 처음부터 */
 const PROJECT_COLORS = [
-    { bar: "bg-amber-500" },
-    { bar: "bg-sky-500" },
-    { bar: "bg-violet-500" },
-    { bar: "bg-emerald-500" },
-    { bar: "bg-rose-500" },
-    { bar: "bg-indigo-500" },
-    { bar: "bg-lime-500" },
-    { bar: "bg-fuchsia-500" },
-    { bar: "bg-teal-500" },
-    { bar: "bg-orange-600" },
-    { bar: "bg-cyan-600" },
-    { bar: "bg-pink-400" },
+    { bar: "bg-amber-300" },
+    { bar: "bg-sky-300" },
+    { bar: "bg-violet-300" },
+    { bar: "bg-emerald-300" },
+    { bar: "bg-rose-300" },
+    { bar: "bg-indigo-300" },
+    { bar: "bg-lime-300" },
+    { bar: "bg-fuchsia-300" },
+    { bar: "bg-teal-300" },
+    { bar: "bg-orange-300" },
+    { bar: "bg-cyan-300" },
+    { bar: "bg-pink-300" },
 ];
 
 function projectColor(index: number) {
