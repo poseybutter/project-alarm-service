@@ -743,7 +743,7 @@ export default function ProfilePage() {
                     <div className="flex bg-white rounded-xl border border-stone-200 p-1 mb-4">
                         {[
                             { key: "info", label: "내 정보" },
-                            { key: "history", label: "지난 업무" },
+                            { key: "history", label: "공수 달력" },
                             { key: "quests", label: "완료 퀘스트" },
                             { key: "titles", label: "성장" },
                         ].map((t) => (
@@ -998,12 +998,12 @@ export default function ProfilePage() {
                         </div>
                     )}
 
-                    {/* 지난 업무 탭 */}
+                    {/* 공수 달력 탭 */}
                     {tab === "history" && (
                         <div>
                             {isGuest ? (
                                 <div className="text-center py-10 text-stone-400 text-sm">
-                                    게스트 계정은 지난 업무를 조회할 수 없어요
+                                    게스트 계정은 공수 달력을 조회할 수 없어요
                                 </div>
                             ) : (
                                 <>
