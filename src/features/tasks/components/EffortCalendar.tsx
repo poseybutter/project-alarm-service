@@ -389,7 +389,7 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                                     {open && (
                                         <div className="px-4 pb-3">
                                             {/* 날짜별 시간은 달력이 보여 준다 (펼치면 달력 선택이 이 프로젝트로 바뀜) */}
-                                            <p className="flex items-center gap-1 rounded-md bg-stone-50 px-2 py-1.5 text-[11px] text-stone-500">
+                                            <p className="flex items-center gap-1 px-1 pb-0.5 text-[11px] text-stone-400">
                                                 <i className="ri-calendar-line text-xs" aria-hidden />
                                                 작업일 {p.daily.length}일 · 날짜별 시간은 달력에 표시돼요
                                             </p>
