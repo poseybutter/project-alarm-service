@@ -48,6 +48,7 @@ import {
     RARITY_LABEL,
     RARITY_STYLE,
 } from "@/features/gamification/titles";
+import { weekCandidateFilter, workloadInRange } from "@/features/tasks/weeklyWorkload";
 
 function getThisWeekRange() {
     const now = new Date();
@@ -133,7 +134,7 @@ export default function ProfilePage() {
     const [tab, setTab] = useState<"info" | "history" | "titles" | "quests">("info");
     const [players, setPlayers] = useState<Player[]>([]);
     const [tasks, setTasks] = useState<Task[]>([]);
-    const [weekTasks, setWeekTasks] = useState<Task[]>([]);
+    const [weekWorkload, setWeekWorkload] = useState<Map<string, number>>(() => new Map());
     const [toast, setToast] = useState("");
     const [historyFilter, setHistoryFilter] = useState<
         "week" | "lastweek" | "month" | "custom"
@@ -160,6 +161,7 @@ export default function ProfilePage() {
 
     const loadAll = useCallback(async () => {
         if (!teamId) return;
+        const wr = getThisWeekRange();
         const [
             { data: playerData },
             { data: taskData },
@@ -173,8 +175,14 @@ export default function ProfilePage() {
                 .eq("team_id", teamId)
                 .eq("member", member)
                 .order("created_at", { ascending: false }),
+            // 전 기간을 받으면 응답 상한(1000행)에 걸려 이번 주 업무가 잘린다 — 이번 주 후보만 서버에서 거른다
             members.length > 0
-                ? supabase.from("tasks").select("*").eq("team_id", teamId).in("member", members)
+                ? supabase
+                      .from("tasks")
+                      .select("*")
+                      .eq("team_id", teamId)
+                      .in("member", members)
+                      .or(weekCandidateFilter(wr.from, wr.to))
                 : Promise.resolve({ data: [] as Task[] }),
             isGuest
                 ? Promise.resolve({ data: [] as Quest[] })
@@ -190,15 +198,14 @@ export default function ProfilePage() {
         setTasks(taskData || []);
         setCompletedQuests((completedQuestData as Quest[]) || []);
 
-        // 이번 주와 기간이 겹치는 업무를 모두 집계 (리포트 페이지와 동일한 겹침 규칙, wr.to 는 미포함)
-        const wr = getThisWeekRange();
-        const weekly = (teamTaskData || []).filter((t) => {
-            const s = t.start_date || t.end_date;
-            const e = t.end_date || t.start_date;
-            if (!s || !e) return false;
-            return s < wr.to && e >= wr.from;
-        });
-        setWeekTasks(weekly);
+        // 팀원별 이번 주 공수 — 세부 항목 개별 일정 반영 (공수 달력과 같은 기준, wr.to 는 미포함)
+        const weekly = new Map<string, number>();
+        for (const t of (teamTaskData || []) as Task[]) {
+            if (t.is_plan) continue;
+            const wl = workloadInRange(t, wr.from, wr.to);
+            if (wl > 0) weekly.set(t.member, (weekly.get(t.member) ?? 0) + wl);
+        }
+        setWeekWorkload(weekly);
     }, [isGuest, member, members, teamId]);
 
     useEffect(() => {
@@ -828,25 +835,9 @@ export default function ProfilePage() {
                                 </p>
                                 <div className="space-y-3">
                                     {members.map((m) => {
-                                        const mWL = weekTasks
-                                            .filter((t) => t.member === m && !t.is_plan)
-                                            .reduce(
-                                                (s, t) => s + (t.workload || 0),
-                                                0,
-                                            );
+                                        const mWL = weekWorkload.get(m) ?? 0;
                                         const maxWL = Math.max(
-                                            ...members.map((mem) =>
-                                                weekTasks
-                                                    .filter(
-                                                        (t) => t.member === mem && !t.is_plan,
-                                                    )
-                                                    .reduce(
-                                                        (s, t) =>
-                                                            s +
-                                                            (t.workload || 0),
-                                                        0,
-                                                    ),
-                                            ),
+                                            ...members.map((mem) => weekWorkload.get(mem) ?? 0),
                                             1,
                                         );
                                         const c = getMemberColors(m);
