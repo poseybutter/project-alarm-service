@@ -395,8 +395,8 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                                     {open && (
                                         <div className="px-4 pb-3">
                                             {/* 날짜별 시간은 달력이 보여 준다 (펼치면 달력 선택이 이 프로젝트로 바뀜) */}
-                                            <p className="flex items-center gap-1 px-1 pb-0.5 text-[11px] text-stone-400">
-                                                <i className="ri-calendar-line text-xs" aria-hidden />
+                                            <p className="flex items-center gap-1 px-1 pb-0.5 text-[11px] font-medium text-stone-600">
+                                                <i className="ri-calendar-line text-xs text-amber-600" aria-hidden />
                                                 {monthIndex + 1}월 작업일 {p.daily.length}일 · {p.daily.map((d) => md(d.date)).join(", ")}
                                             </p>
                                             <div className="mt-1 divide-y divide-stone-100">
