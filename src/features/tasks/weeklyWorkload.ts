@@ -2,6 +2,17 @@ import type { Task } from "@/shared/types";
 
 type WorkloadTask = Pick<Task, "start_date" | "end_date" | "workload" | "content_items">;
 
+/**
+ * 업무의 실제 작업 범위 [start, end] (YYYY-MM-DD) — db/V84 work_start·work_end (업무 기간 + 세부 업무 작업 기간).
+ * 컬럼을 받지 않은 행(V84 전·일부 select)은 업무 기간으로 대신한다. 날짜가 전혀 없으면 null.
+ */
+export function taskWorkRange(task: Pick<Task, "start_date" | "end_date" | "work_start" | "work_end">) {
+    const hasWorkColumns = task.work_start !== undefined || task.work_end !== undefined;
+    const s = hasWorkColumns ? task.work_start || task.work_end : task.start_date || task.end_date;
+    const e = hasWorkColumns ? task.work_end || task.work_start : task.end_date || task.start_date;
+    return s && e ? { start: s.slice(0, 10), end: e.slice(0, 10) } : null;
+}
+
 /** [s, e] 가 [from, toExclusive) 와 겹치는지 (YYYY-MM-DD). 한쪽 날짜만 있으면 그 날 하루로 본다. */
 function overlaps(
     start: string | null | undefined,

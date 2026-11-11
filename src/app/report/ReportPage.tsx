@@ -37,6 +37,7 @@ const TiptapNoticeEditor = dynamic(
 import Select from "react-select";
 import { modalFormSelectStyles } from "@/shared/styles/reactSelectStyles";
 import { sanitizeHtml } from "@/shared/utils/sanitizeHtml";
+import { taskWorkRange } from "@/features/tasks/weeklyWorkload";
 
 /** 전달사항 HTML이 사용자에게 보일 내용이 있는지 (빈 에디터·공백 태그 제외) */
 function noticeHtmlHasText(html: string | null | undefined): boolean {
@@ -747,8 +748,8 @@ export default function ReportPage() {
         if (!teamId) return;
         const seq = ++taskSeqRef.current;
         // 전 기간 전체를 받으면 완료 업무가 쌓일수록 로드가 선형으로 느려진다.
-        // 보이는 기간과 겹치는 업무 + 미완료 계획 업무만 서버에서 가져온다.
-        // 아래 wTasks/mTasks memo 와 같은 규칙의 상위집합이라 표시 결과는 같다.
+        // 실제 작업 범위(db/V84 work_start·work_end — 업무 기간 + 세부 업무 작업 기간)가 보이는 기간과 겹치는 업무
+        // + 미완료 계획 업무만 서버에서 가져온다. 아래 wTasks/mTasks memo 와 같은 규칙이다.
         const from = mode === "weekly" ? wk.from : mn.first;
         const to = mode === "weekly" ? wk.to : mn.last;
         const { data, error } = await supabase
@@ -757,10 +758,7 @@ export default function ReportPage() {
             .eq("team_id", teamId)
             .or(
                 [
-                    // 겹침: coalesce(start,end) <= to AND coalesce(end,start) >= from
-                    `and(start_date.lte.${to},end_date.gte.${from})`,
-                    `and(start_date.is.null,end_date.lte.${to},end_date.gte.${from})`,
-                    `and(end_date.is.null,start_date.lte.${to},start_date.gte.${from})`,
+                    `and(work_start.lte.${to},work_end.gte.${from})`,
                     // 미완료 계획 업무는 기간과 무관하게 항상 보인다 (wTasks 규칙)
                     "and(is_plan.eq.true,or(status.is.null,status.neq.완료))",
                 ].join(","),
@@ -974,10 +972,8 @@ export default function ReportPage() {
         () =>
             tasks.filter((t) => {
                 if (t.is_plan && t.status !== "완료") return true;
-                const s = t.start_date || t.end_date;
-                const e = t.end_date || t.start_date;
-                if (!s || !e) return false;
-                return s <= wk.to && e >= wk.from;
+                const range = taskWorkRange(t);
+                return !!range && range.start <= wk.to && range.end >= wk.from;
             }),
         [tasks, wk.from, wk.to],
     );
@@ -985,10 +981,8 @@ export default function ReportPage() {
     const mTasks = useMemo(
         () =>
             tasks.filter((t) => {
-                const s = t.start_date || t.end_date;
-                const e = t.end_date || t.start_date;
-                if (!s || !e) return false;
-                return s <= mn.last && e >= mn.first;
+                const range = taskWorkRange(t);
+                return !!range && range.start <= mn.last && range.end >= mn.first;
             }),
         [tasks, mn.first, mn.last],
     );
