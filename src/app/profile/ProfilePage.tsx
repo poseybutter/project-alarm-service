@@ -111,8 +111,12 @@ export default function ProfilePage() {
         teamId,
         playerId,
         avatarUrl,
+        modules,
     } = useAuth();
     const isGuest = member === "GUEST" || role === "guest";
+    // 팀 모듈이 꺼지면 해당 화면을 숨긴다 — DB(V78·V80)도 막으므로 보여도 빈 화면뿐
+    const tasksOn = modules.has("tasks");
+    const gamificationOn = modules.has("gamification");
     // 뷰어·게스트는 읽기 전용 — 수정·삭제·출석·아바타 변경 등 쓰기 컨트롤을 숨긴다
     const canWrite =
         (role === "admin" || role === "member") && member !== "GUEST";
@@ -414,6 +418,11 @@ export default function ProfilePage() {
         }
     }
 
+    const visibleTab =
+        (tab === "history" && !tasksOn) || ((tab === "quests" || tab === "titles") && !gamificationOn)
+            ? "info"
+            : tab;
+
     const player =
         (playerId != null ? players.find((p) => p.id === playerId) : undefined) ??
         players.find((p) => p.name === member);
@@ -504,7 +513,7 @@ export default function ProfilePage() {
                     </div>
                 </div>
 
-                <div className={`max-w-2xl mx-auto px-4 pt-4 pb-24 ${tab === "history" ? "lg:max-w-5xl" : ""}`}>
+                <div className={`max-w-2xl mx-auto px-4 pt-4 pb-24 ${visibleTab === "history" ? "lg:max-w-5xl" : ""}`}>
                     {/* 프로필 카드 */}
                     <div className="bg-white rounded-2xl border border-stone-200 p-5 mb-4 text-center">
                         {/* 아바타 */}
@@ -625,7 +634,7 @@ export default function ProfilePage() {
                             <div className="inline-flex items-center gap-1 px-3 py-1 bg-stone-200 text-stone-600 rounded-full text-xs font-medium mb-3">
                                 게스트
                             </div>
-                        ) : (
+                        ) : gamificationOn && (
                             <>
                                 <div className="inline-flex items-center gap-1 px-3 py-1 bg-amber-100 text-amber-700 rounded-full text-xs font-medium mb-3">
                                     {lv.name}
@@ -677,7 +686,7 @@ export default function ProfilePage() {
                         )}
 
                         {/* EXP 바 */}
-                        {!isGuest && (
+                        {!isGuest && gamificationOn && (
                             <div className="mb-4">
                                 <div className="flex justify-between text-xs text-stone-400 mb-1.5">
                                     <span>
@@ -703,7 +712,7 @@ export default function ProfilePage() {
                         )}
 
                         {/* 스탯 */}
-                        {!isGuest && (
+                        {!isGuest && gamificationOn && (
                             <div className="grid grid-cols-3 gap-2">
                                 {[
                                     {
@@ -741,11 +750,11 @@ export default function ProfilePage() {
                     {/* 탭 */}
                     <div className="flex bg-white rounded-xl border border-stone-200 p-1 mb-4">
                         {[
-                            { key: "info", label: "내 정보" },
-                            { key: "history", label: "공수 달력" },
-                            { key: "quests", label: "완료 퀘스트" },
-                            { key: "titles", label: "성장" },
-                        ].map((t) => (
+                            { key: "info", label: "내 정보", on: true },
+                            { key: "history", label: "공수 달력", on: tasksOn },
+                            { key: "quests", label: "완료 퀘스트", on: gamificationOn },
+                            { key: "titles", label: "성장", on: gamificationOn },
+                        ].filter((t) => t.on).map((t) => (
                             <button
                                 key={t.key}
                                 onClick={() =>
@@ -758,7 +767,7 @@ export default function ProfilePage() {
                                     )
                                 }
                                 className={`flex-1 py-2 text-xs font-medium rounded-lg transition-all
-                  ${tab === t.key ? "bg-amber-500 text-white" : "text-stone-500"}`}
+                  ${visibleTab === t.key ? "bg-amber-500 text-white" : "text-stone-500"}`}
                             >
                                 {t.label}
                             </button>
@@ -766,9 +775,15 @@ export default function ProfilePage() {
                     </div>
 
                     {/* 내 정보 탭 */}
-                    {tab === "info" && (
+                    {visibleTab === "info" && (
                         <div className="space-y-3">
+                            {!tasksOn && !gamificationOn && (
+                                <p className="rounded-xl border border-stone-200 bg-white px-4 py-6 text-center text-xs text-stone-400">
+                                    이 팀에서 켜진 프로필 기능이 없어요
+                                </p>
+                            )}
                             {/* 랭킹 */}
+                            {gamificationOn && (
                             <div>
                                 <div className="flex justify-between items-center mb-2">
                                     <span className="text-xs font-bold text-stone-500 uppercase tracking-wide">
@@ -828,6 +843,8 @@ export default function ProfilePage() {
                                         })}
                                 </div>
                             </div>
+                            )}
+                            {tasksOn && (
                             <div className="bg-white rounded-xl border border-stone-200 p-4 mb-3">
                                 <p className="text-xs font-bold text-stone-400 uppercase tracking-wide mb-3">
                                     이번 주 팀원별 공수
@@ -867,9 +884,10 @@ export default function ProfilePage() {
                                     })}
                                 </div>
                             </div>
+                            )}
 
                             {/* 시즌 기록 */}
-                            {!isGuest && seasonHistory.length > 0 && (
+                            {!isGuest && gamificationOn && seasonHistory.length > 0 && (
                                 <div>
                                     <div className="flex justify-between items-baseline mb-2">
                                         <span className="text-xs font-bold text-stone-500 uppercase tracking-wide">
@@ -998,7 +1016,7 @@ export default function ProfilePage() {
                     )}
 
                     {/* 공수 달력 탭 */}
-                    {tab === "history" && (
+                    {visibleTab === "history" && (
                         <div>
                             {isGuest ? (
                                 <div className="text-center py-10 text-stone-400 text-sm">
@@ -1276,6 +1294,7 @@ export default function ProfilePage() {
                                         </div>
                                     ) : historyView === "effort" ? (
                                         <EffortCalendar
+                                            key={teamId ?? ""}
                                             tasks={tasks.filter((t) => t.member === member)}
                                             teamId={teamId}
                                             canEditTask={(t) => canEditHistoryTask(t.member ?? "")}
@@ -1450,7 +1469,7 @@ export default function ProfilePage() {
                     )}
 
                     {/* 완료 퀘스트 탭 */}
-                    {tab === "quests" && (
+                    {visibleTab === "quests" && (
                         <div>
                             {isGuest ? (
                                 <div className="py-10 text-center text-sm text-stone-400">
@@ -1530,7 +1549,7 @@ export default function ProfilePage() {
                     )}
 
                     {/* 칭호 탭 */}
-                    {tab === "titles" && (
+                    {visibleTab === "titles" && (
                         <div className="space-y-5">
                             {/* 시즌 수상 칭호 */}
                             {mySeasonTitles.length > 0 && (
