@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Select from "react-select";
 import type { Task } from "@/shared/types";
 import { taskFilterProjectSelectStyles } from "@/shared/styles/reactSelectStyles";
-import { isHoliday } from "@/shared/utils/holidays";
+import { isHoliday, ymdWeekday } from "@/shared/utils/holidays";
 import { formatHours, monthEffort, taskEffortSegments } from "../effortAttribution";
 
 /** 하루 근무 시간(분) — 넘으면 공수 중복 입력 의심 */
@@ -20,6 +20,14 @@ function pad2(n: number) {
 function md(ymd: string) {
     const [, m, d] = ymd.split("-");
     return `${Number(m)}/${Number(d)}`;
+}
+
+/** 일별 칸 요일 색 — 일·공휴일 빨강, 토 파랑 */
+function dayTone(ymd: string) {
+    const wd = ymdWeekday(ymd);
+    if (wd === 0 || isHoliday(ymd)) return "text-red-400";
+    if (wd === 6) return "text-blue-400";
+    return "text-stone-400";
 }
 
 function rangeLabel(start: string | null, end: string | null) {
@@ -206,7 +214,7 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
                         <p className="text-xs font-bold text-stone-500 mb-2">
                             {md(selectedDay)} · {formatHours(daySegments.reduce((s, x) => s + x.minutes, 0))}
                         </p>
-                        <div className="space-y-1">
+                        <div className="divide-y divide-stone-100">
                             {daySegments.map(({ seg, minutes }, i) => (
                                 <SegmentRow key={`${seg.task.id}-${i}`} seg={seg} minutes={minutes} showProject canEdit={canEditTask(seg.task)} onEdit={onEditTask} />
                             ))}
@@ -230,15 +238,20 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
                                 <span className="text-sm font-bold text-stone-800 truncate">{p.proj}</span>
                                 <span className="text-sm font-bold text-amber-600 tabular-nums shrink-0">{formatHours(p.minutes)}</span>
                             </div>
-                            {/* 일별 — 날짜별 입력에 그대로 옮기는 줄 */}
-                            <div className="mt-1.5 flex flex-wrap gap-1">
+                            {/* 일별 — 날짜별 입력에 그대로 옮기는 칸 (위 날짜·아래 시간) */}
+                            <p className="mt-2 mb-1 text-[10px] font-bold text-stone-400">일별</p>
+                            <div className="grid grid-cols-[repeat(auto-fill,minmax(3.25rem,1fr))] gap-1">
                                 {p.daily.map((d) => (
-                                    <span key={d.date} className="rounded bg-stone-100 px-1.5 py-0.5 text-[11px] tabular-nums text-stone-600">
-                                        {md(d.date)} <b className="font-semibold text-stone-800">{formatHours(d.minutes)}</b>
-                                    </span>
+                                    <div key={d.date} className="flex flex-col items-center rounded-md border border-stone-200 bg-stone-50 py-1">
+                                        <span className={`text-[10px] tabular-nums ${dayTone(d.date)}`}>
+                                            {md(d.date)} {WEEKDAYS[ymdWeekday(d.date)]}
+                                        </span>
+                                        <span className="text-xs font-bold tabular-nums text-amber-600">{formatHours(d.minutes)}</span>
+                                    </div>
                                 ))}
                             </div>
-                            <div className="mt-2 space-y-0.5">
+                            <p className="mt-3 mb-1 text-[10px] font-bold text-stone-400">업무</p>
+                            <div className="divide-y divide-stone-100">
                                 {p.rows.map(({ segment, monthMinutes }, i) => (
                                     <SegmentRow key={`${segment.task.id}-${i}`} seg={segment} minutes={monthMinutes} canEdit={canEditTask(segment.task)} onEdit={onEditTask} />
                                 ))}
@@ -251,7 +264,7 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
                         <p className="text-xs font-bold text-amber-700">
                             ⚠ 날짜 없는 공수 {effort.undated.length}건 ({formatHours(effort.undated.reduce((s, x) => s + x.minutes, 0))}) — 일정을 넣어야 월 공수에 들어가요
                         </p>
-                        <div className="mt-1.5 space-y-0.5">
+                        <div className="mt-1.5 divide-y divide-amber-100">
                             {effort.undated.map((seg, i) => (
                                 <SegmentRow key={`${seg.task.id}-${i}`} seg={seg} minutes={seg.minutes} showProject canEdit={canEditTask(seg.task)} onEdit={onEditTask} />
                             ))}
@@ -290,16 +303,20 @@ function SegmentRow({
         <button
             type="button"
             onClick={() => canEdit && onEdit(seg.task)}
-            className={`grid w-full grid-cols-[auto_1fr_auto] items-baseline gap-2 rounded-lg px-1.5 py-1 text-left ${canEdit ? "hover:bg-stone-50 cursor-pointer" : "cursor-default"}`}
+            className={`grid w-full grid-cols-[5.5rem_1fr_auto] items-center gap-2.5 px-1 py-1.5 text-left ${canEdit ? "hover:bg-stone-50 cursor-pointer" : "cursor-default"}`}
         >
-            <span className="text-[11px] tabular-nums text-stone-400 w-[4.5rem]">{rangeLabel(seg.start, seg.end)}</span>
+            {/* 날짜 — 배지로 분리 */}
+            <span className="justify-self-start rounded bg-stone-100 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-stone-500">
+                {rangeLabel(seg.start, seg.end)}
+            </span>
             <span className="min-w-0 truncate text-xs text-stone-700">
                 {showProject && <b className="mr-1 font-medium text-stone-500">{seg.task.proj}</b>}
                 {seg.label || "(내용 없음)"}
             </span>
-            <span className="text-[11px] font-medium tabular-nums text-amber-600 shrink-0">
-                {formatHours(minutes)}
-                {partial && <span className="ml-1 font-normal text-stone-400">/ {formatHours(seg.minutes)}</span>}
+            {/* 시간 — 오른쪽 정렬, 이 달 몫 / 전체 */}
+            <span className="text-right shrink-0 tabular-nums leading-tight">
+                <span className="block text-xs font-bold text-amber-600">{formatHours(minutes)}</span>
+                {partial && <span className="block text-[10px] text-stone-400">전체 {formatHours(seg.minutes)}</span>}
             </span>
         </button>
     );
