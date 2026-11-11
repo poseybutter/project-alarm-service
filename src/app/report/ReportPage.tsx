@@ -278,29 +278,8 @@ function escapeHtml(s: string): string {
  * 첫 줄: "⇒ 내용", 이후 줄: 들여쓰기(⇒ 없이 non-breaking space 2칸).
  * (ProseMirror가 선행 일반 공백은 접으므로   사용)
  */
-/** 계획 항목 기간 접두: "5/27~6/2 " (구 브리핑 형식, MM/DD~MM/DD) */
-function planDatePrefix(t: Task): string {
-    const s = t.start_date ? t.start_date.slice(5).replace("-", "/") : "";
-    const e = t.end_date ? t.end_date.slice(5).replace("-", "/") : "";
-    return s && e ? `${s}~${e} ` : e ? `~${e} ` : "";
-}
-
-function contentToCardHtml(
-    t: Task,
-    weekWindow?: { from: string; to: string },
-): string {
-    // 계획 항목(미완료)만 기간 접두 — 단, 이번주 포함 업무는 기간 생략
-    const hasWeekOverlap =
-        weekWindow &&
-        (() => {
-            const s = t.start_date || t.end_date;
-            const e = t.end_date || t.start_date;
-            return s && e && s <= weekWindow.to && e >= weekWindow.from;
-        })();
-    const datePrefix =
-        t.is_plan && t.status !== "완료" && !hasWeekOverlap
-            ? planDatePrefix(t)
-            : "";
+// 리포트에는 일정(업무 기간·세부 업무 일정)을 쓰지 않는다 — 세부 업무 내용만
+function contentToCardHtml(t: Task): string {
     // 빈 항목을 먼저 걸러낸 배열을 기준으로 텍스트와 상태 태그를 함께 만든다 (인덱스 어긋남 방지)
     const items =
         t.content_items && t.content_items.length > 0
@@ -310,19 +289,15 @@ function contentToCardHtml(
         ? items.map((ci) => ci.text.trim())
         : (t.content || "").split("\n").map((line) => line.trim()).filter(Boolean);
     const formattedLines = taskLines.map((line, index) => {
-        const prefix = index === 0 ? datePrefix : "";
         const ci = items?.[index];
         const statusTag = ci?.status && ci.status !== "진행중"
             ? ` <span style="color:${ci.status === "완료" ? "#16a34a" : ci.status === "지연/보류" ? "#dc2626" : "#78716c"};font-size:11px"> — ${escapeHtml(ci.status)}</span>`
             : "";
-        return `⇒ ${prefix}${briefingEscapedToHtmlWithBold(escapeHtml(line))}${statusTag}`;
+        return `⇒ ${briefingEscapedToHtmlWithBold(escapeHtml(line))}${statusTag}`;
     });
 
     if (formattedLines.length > 0) {
         return `<p>${formattedLines.join("<br>")}</p>`;
-    }
-    if (datePrefix) {
-        return `<p>⇒ ${datePrefix.trim()}</p>`;
     }
     const lines = (t.content || "").split("\n");
     const out: string[] = [];
@@ -332,7 +307,7 @@ function contentToCardHtml(
         if (!firstDone) {
             if (!s) continue;
             out.push(
-                `⇒ ${datePrefix}${briefingEscapedToHtmlWithBold(escapeHtml(s))}`,
+                `⇒ ${briefingEscapedToHtmlWithBold(escapeHtml(s))}`,
             );
             firstDone = true;
         } else {
@@ -1813,10 +1788,7 @@ export default function ReportPage() {
                                                                     savedBriefTasks[
                                                                         t.id
                                                                     ] ??
-                                                                    contentToCardHtml(
-                                                                        t,
-                                                                        wk,
-                                                                    );
+                                                                    contentToCardHtml(t);
                                                                 const text =
                                                                     buildBriefProjects(
                                                                         grp.tasks,
@@ -1856,7 +1828,7 @@ export default function ReportPage() {
                                                             savedBriefTasks[
                                                                 t.id
                                                             ] ??
-                                                            contentToCardHtml(t, wk);
+                                                            contentToCardHtml(t);
 
                                                         const renderProj = (p: BriefProject) => (
                                                             <div key={p.proj} className="p-4 space-y-3">
@@ -1887,7 +1859,7 @@ export default function ReportPage() {
                                                                 </div>
                                                                 {p.tasks.map((t) => {
                                                                     const savedHtml = savedBriefTasks[t.id];
-                                                                    const cardInitial = noticeHtmlHasText(savedHtml) ? savedHtml : contentToCardHtml(t, wk);
+                                                                    const cardInitial = noticeHtmlHasText(savedHtml) ? savedHtml : contentToCardHtml(t);
                                                                     return (
                                                                         <div key={t.id} className="space-y-2">
                                                                             {isDoneTagged(p, t) && (
