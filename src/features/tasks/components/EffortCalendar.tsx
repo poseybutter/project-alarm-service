@@ -205,11 +205,6 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                             placeholder={`전체 프로젝트 · ${formatDuration(monthAll.minutes)}`}
                             menuPortalTarget={typeof document !== "undefined" ? document.body : null}
                         />
-                        {calProj && (
-                            <p className="mt-1 px-1 text-[11px] text-stone-500">
-                                {monthIndex + 1}월 {calProj} <b className="font-bold text-amber-600 tabular-nums">{formatDuration(calendarEffort.minutes)}</b>
-                            </p>
-                        )}
                     </div>
 
                     {/* 월 이동 (연도·월 피커) */}
@@ -289,10 +284,35 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                                 })}
                             </div>
                         ))}
-                        <p className="mt-1 px-1 text-[11px] text-stone-400">
-                            ≈ 여러 날 공수를 근무일(주말·공휴일 제외)에 나눈 값 · 빨간색은 하루 {formatDuration(DAY_LIMIT_MINUTES)} 초과
-                            {holidays.source && <> · 공휴일 {holidays.source === "google" ? "Google 캘린더" : "기본 목록"}</>}
-                        </p>
+                        {/* 범례 */}
+                        <div className="mt-2 rounded-lg bg-sky-50 px-3 py-2">
+                            <p className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold text-sky-800">
+                                <i className="ri-information-line text-sm" aria-hidden />
+                                달력 보는 법
+                            </p>
+                            <ul className="space-y-1 text-[11px] text-stone-600">
+                                <li className="flex items-center gap-2">
+                                    <span className="w-12 shrink-0 rounded bg-amber-500 px-1 py-px text-center font-bold text-white">2시간</span>
+                                    그날 하루짜리 공수
+                                </li>
+                                <li className="flex items-center gap-2">
+                                    <span className="w-12 shrink-0 rounded bg-amber-100 px-1 py-px text-center font-bold text-amber-700">≈1시간</span>
+                                    여러 날 공수를 근무일(주말·공휴일 제외)에 나눈 값
+                                </li>
+                                <li className="flex items-center gap-2">
+                                    <span className="w-12 shrink-0 rounded bg-red-500 px-1 py-px text-center font-bold text-white">9시간</span>
+                                    하루 {formatDuration(DAY_LIMIT_MINUTES)} 초과 — 공수가 겹치게 입력됐는지 확인
+                                </li>
+                                {holidays.source && (
+                                    <li className="flex items-center gap-2">
+                                        <span className="flex w-12 shrink-0 justify-center text-red-400">
+                                            <i className="ri-calendar-event-line text-sm" aria-hidden />
+                                        </span>
+                                        공휴일 기준: {holidays.source === "google" ? "Google 캘린더 + 기본 목록" : "기본 목록"}
+                                    </li>
+                                )}
+                            </ul>
+                        </div>
                     </div>
 
                     {/* 선택한 날짜 */}
