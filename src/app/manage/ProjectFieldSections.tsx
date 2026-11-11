@@ -413,7 +413,8 @@ type ExtraSectionProps = {
     onChange: (key: string, val: string) => void;
     onReorder: (fields: ExtraField[]) => void;
     onDelete: (field: ExtraField) => void;
-    onAdd: (label: string, fieldType: string) => void;
+    /** 없으면 새 필드 추가 입력란을 숨긴다 (세팅 정보 모듈이 꺼진 팀) */
+    onAdd?: (label: string, fieldType: string) => void;
     adding: boolean;
     savedSecrets?: Set<string>;
 };
@@ -492,6 +493,7 @@ export function ExtraSection({
                     </div>
                 ))}
                 {/* 필드 추가 */}
+                {onAdd && (
                 <div className="flex items-end gap-2 pt-1">
                     <input
                         className="flex-1 min-w-0 rounded-lg border border-dashed border-stone-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-amber-300 placeholder:text-stone-400"
@@ -522,6 +524,7 @@ export function ExtraSection({
                         추가
                     </button>
                 </div>
+                )}
             </div>
         </div>
     );

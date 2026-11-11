@@ -12,6 +12,7 @@ import {
     rateLimitResponse,
 } from "@/shared/server/rateLimit";
 import { hasAdminPermission } from "@/features/admin/server/adminRepository";
+import { loadEnabledTeamModules } from "@/features/team-context/server/teamModules";
 
 type RevealBody = {
     teamId?: string;
@@ -58,6 +59,10 @@ export async function POST(req: NextRequest) {
 
     try {
         const svc = createServiceSupabaseClient();
+        // 모듈이 꺼진 팀은 막는다 (db/V83 — service_role 은 RLS 를 거치지 않는다)
+        if (!(await loadEnabledTeamModules(svc, teamId)).has("credentials")) {
+            return NextResponse.json({ message: "계정 정보를 쓰지 않는 팀입니다" }, { status: 403 });
+        }
 
         // TOTP 토큰 서버 검증과 자격증명 조회는 서로 독립이므로 함께 보내 왕복을 줄인다.
         // 조회한 행은 TOTP 검증을 통과한 뒤에만 쓴다.

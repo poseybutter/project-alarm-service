@@ -28,7 +28,15 @@ export type AdminIdentity = {
   isOrganizationAdmin: boolean;
 };
 
-export type TeamModuleKey = "tasks" | "report" | "gamification" | "agent" | "manage" | "accessibility";
+export type TeamModuleKey =
+  | "tasks"
+  | "report"
+  | "gamification"
+  | "agent"
+  | "manage"
+  | "accessibility"
+  | "setting_info"
+  | "credentials";
 
 export const TEAM_MODULE_LABELS: Record<TeamModuleKey, string> = {
   tasks: "업무 관리",
@@ -38,6 +46,9 @@ export const TEAM_MODULE_LABELS: Record<TeamModuleKey, string> = {
   manage: "프로젝트 관리",
   // 접근성 탭은 관리 화면 안에 있어 "프로젝트 관리"가 켜져 있어야 보인다
   accessibility: "접근성 관리",
+  // 세팅 정보는 프로젝트 상세 안, 계정 정보는 관리 화면 탭 — "프로젝트 관리"가 켜져 있어야 보인다
+  setting_info: "세팅 정보",
+  credentials: "계정 정보",
 };
 
 export const ALL_TEAM_MODULES: TeamModuleKey[] = [
@@ -47,6 +58,8 @@ export const ALL_TEAM_MODULES: TeamModuleKey[] = [
   "agent",
   "manage",
   "accessibility",
+  "setting_info",
+  "credentials",
 ];
 
 export type AdminTeam = {

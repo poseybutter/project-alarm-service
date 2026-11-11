@@ -196,6 +196,8 @@ describe("GET /api/team-context", () => {
             "agent",
             "manage",
             "accessibility",
+            "setting_info",
+            "credentials",
         ]);
     });
 });
