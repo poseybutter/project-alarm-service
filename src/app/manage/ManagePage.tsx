@@ -481,8 +481,9 @@ export default function ManagePage() {
     // 접근성은 팀 모듈 — 꺼진 팀은 탭·데이터·딥링크를 모두 건너뛴다 (db/V78 가드도 막는다)
     const accessibilityOn = modules.has("accessibility");
     // 세팅 정보·계정 정보도 팀 모듈 (db/V83) — 꺼지면 탭·조회를 건너뛴다 (서버 API 도 403)
-    const settingInfoOn = modules.has("setting_info");
-    const credentialsOn = modules.has("credentials");
+    // 뷰어는 운영 현황만 보므로 모듈과 무관하게 꺼진 것으로 본다 (서버도 뷰어 조회 403)
+    const settingInfoOn = modules.has("setting_info") && role !== "viewer";
+    const credentialsOn = modules.has("credentials") && role !== "viewer";
     // 뷰어·게스트는 읽기 전용 (DB 도 viewer 쓰기를 차단하지만 UI 에서도 쓰기 컨트롤을 숨긴다)
     const canWrite =
         (role === "admin" || role === "member") && member !== "GUEST";
