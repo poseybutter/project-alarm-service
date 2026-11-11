@@ -877,7 +877,7 @@ export default function ProfilePage() {
                                                         }}
                                                     />
                                                 </div>
-                                                <span className="text-xs text-stone-500 w-10 text-right font-medium shrink-0">
+                                                <span className="text-xs text-stone-500 min-w-[4.5rem] text-right font-medium shrink-0 whitespace-nowrap">
                                                     {formatWorkload(mWL)}
                                                 </span>
                                             </div>

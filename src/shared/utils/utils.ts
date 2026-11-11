@@ -79,15 +79,18 @@ export function timeAgo(iso: string) {
     return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())}`;
 }
 
+/**
+ * 분 → "2시간 14분". 예: 45 → "45분", 120 → "2시간", 0 → "0분".
+ * "일" 단위는 쓰지 않는다 — 8시간·24시간 기준이 섞이지 않도록 모든 화면을 시간·분으로 통일
+ */
+export function formatMinutes(min: number) {
+    const h = Math.floor(min / 60);
+    const m = min % 60;
+    if (h === 0) return `${m}분`;
+    return m === 0 ? `${h}시간` : `${h}시간 ${m}분`;
+}
+
+/** 공수 표시 — 0 이면 빈 문자열 (공수 없음), 그 밖은 시간·분 */
 export function formatWorkload(min: number) {
-    if (!min) return "";
-    if (min < 60) return `${min}분`;
-    if (min < 480) return `${(min / 60).toFixed(1).replace(".0", "")}h`;
-
-    const days = Math.floor(min / 480);
-    const remaining = min % 480;
-
-    if (remaining === 0) return `${days}일`;
-    if (remaining < 60) return `${days}일 ${remaining}분`;
-    return `${days}일 ${(remaining / 60).toFixed(1).replace(".0", "")}h`;
+    return min ? formatMinutes(min) : "";
 }

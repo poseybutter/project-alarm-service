@@ -88,13 +88,14 @@ export function normalizeWeekStartDow(value: unknown): number {
 /** 리포트 편집 마감 시각 (시, KST) — 주간 시작 요일 이 시각 전까지 편집 (db/V85 app_briefing_edit_window_open) */
 export const REPORT_EDITABLE_HOUR_END = 18
 
+/** 공수 빠른 선택 (분) — 저장 값은 그대로, 표기만 시간·분 (기존 "1일" = 480분 = 8시간) */
 export const WORKLOAD_PRESETS = [
-  { label: '30분', value: 30  },
-  { label: '1h',   value: 60  },
-  { label: '2h',   value: 120 },
-  { label: '4h',   value: 240 },
-  { label: '1일',  value: 480 },
-  { label: '2일',  value: 960 },
+  { label: '30분',   value: 30  },
+  { label: '1시간',  value: 60  },
+  { label: '2시간',  value: 120 },
+  { label: '4시간',  value: 240 },
+  { label: '8시간',  value: 480 },
+  { label: '16시간', value: 960 },
 ]
 
 export const BAR_COLORS = [
