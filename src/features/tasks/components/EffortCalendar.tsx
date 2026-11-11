@@ -388,7 +388,6 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                                         </span>
                                         <span className="flex shrink-0 items-center gap-1.5 tabular-nums">
                                             <span className="text-[13px] font-bold text-stone-900">{formatDuration(p.minutes)}</span>
-                                            <span className="w-8 text-right text-[11px] text-stone-400">{Math.round((p.minutes / monthAll.minutes) * 100)}%</span>
                                             <i className={`ri-arrow-down-s-line text-base text-stone-400 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
                                         </span>
                                     </button>
