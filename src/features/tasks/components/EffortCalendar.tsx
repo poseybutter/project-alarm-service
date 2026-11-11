@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import Select from "react-select";
 import type { Task } from "@/shared/types";
+import { taskFilterProjectSelectStyles } from "@/shared/styles/reactSelectStyles";
 import { isHoliday, ymdWeekday } from "@/shared/utils/holidays";
 import { formatDuration, monthBreakdown, monthEffort, taskEffortSegments } from "../effortAttribution";
 import { useHolidays } from "../hooks/useHolidays";
@@ -66,17 +68,24 @@ type Props = {
 };
 
 const NO_PROJECT = "(프로젝트 없음)";
-/** 이 수 이상이면 목록 위에 프로젝트 검색을 보여 준다 */
-const SEARCH_MIN_PROJECTS = 6;
+
+const selectCommon = {
+    isClearable: true,
+    isSearchable: true,
+    styles: taskFilterProjectSelectStyles,
+    noOptionsMessage: () => "프로젝트가 없어요",
+} as const;
 
 /**
  * 공수 달력 + 프로젝트별 월 공수 목록.
- * 목록에서 프로젝트를 누르면 펼쳐지고 달력이 그 프로젝트의 일별 공수로 바뀐다 (프로젝트별 달력에 옮겨 적기 쉬운 모양).
+ * 달력 선택(내 전체 프로젝트)과 목록 선택(그 달 프로젝트)은 따로 거른다.
+ * 목록에서 프로젝트를 펼치면 달력 선택도 그 프로젝트로 바뀐다 (프로젝트별 달력에 옮겨 적기 쉬운 모양).
  * PC 는 2열 — 달력이 스크롤을 따라온다. 귀속 규칙은 effortAttribution.
  */
 export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask, onToast }: Props) {
-    const [selectedProj, setSelectedProj] = useState("");
-    const [query, setQuery] = useState("");
+    const [calProj, setCalProj] = useState("");
+    const [listProj, setListProj] = useState("");
+    const [openProj, setOpenProj] = useState("");
     const [month, setMonth] = useState(() => new Date());
     const [selectedDay, setSelectedDay] = useState<string | null>(null);
     const [picker, setPicker] = useState<"year" | "month" | null>(null);
@@ -91,21 +100,33 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
     const holidays = useHolidays(teamId, year);
 
     const monthAll = useMemo(() => monthEffort(tasks, monthStart, monthEnd, holidays.dates), [tasks, monthStart, monthEnd, holidays.dates]);
-    const selectedTasks = useMemo(
-        () => (selectedProj ? tasks.filter((t) => (t.proj || NO_PROJECT) === selectedProj) : tasks),
-        [tasks, selectedProj],
+    // 달력 선택 — 내 전체 프로젝트
+    const calProjectOptions = useMemo(
+        () =>
+            [...new Set(tasks.map((t) => t.proj || NO_PROJECT))]
+                .sort((a, b) => a.localeCompare(b, "ko"))
+                .map((p) => ({ value: p, label: p })),
+        [tasks],
+    );
+    const calTasks = useMemo(
+        () => (calProj ? tasks.filter((t) => (t.proj || NO_PROJECT) === calProj) : tasks),
+        [tasks, calProj],
     );
     const calendarEffort = useMemo(
-        () => (selectedProj ? monthEffort(selectedTasks, monthStart, monthEnd, holidays.dates) : monthAll),
-        [selectedProj, selectedTasks, monthStart, monthEnd, holidays.dates, monthAll],
+        () => (calProj ? monthEffort(calTasks, monthStart, monthEnd, holidays.dates) : monthAll),
+        [calProj, calTasks, monthStart, monthEnd, holidays.dates, monthAll],
     );
-    // 색은 그 달 공수 순서로 고정 — 검색으로 목록이 줄어도 같은 프로젝트는 같은 색
+
+    // 목록 선택 — 그 달에 공수가 있는 프로젝트만. 달을 옮겨 없는 프로젝트가 되면 전체로 본다
+    const listProjectOptions = monthAll.projects
+        .map((p) => p.proj)
+        .sort((a, b) => a.localeCompare(b, "ko"))
+        .map((p) => ({ value: p, label: p }));
+    const activeListProj = listProjectOptions.some((o) => o.value === listProj) ? listProj : "";
+    const listEntry = monthAll.projects.find((p) => p.proj === activeListProj);
+    const visibleProjects = listEntry ? [listEntry] : monthAll.projects;
+    // 색은 그 달 공수 순서로 고정 — 목록을 걸러도 같은 프로젝트는 같은 색
     const colorOf = new Map(monthAll.projects.map((p, i) => [p.proj, projectColor(i)]));
-    const selectedEntry = monthAll.projects.find((p) => p.proj === selectedProj);
-    const trimmedQuery = query.trim().toLowerCase();
-    const visibleProjects = trimmedQuery
-        ? monthAll.projects.filter((p) => p.proj.toLowerCase().includes(trimmedQuery))
-        : monthAll.projects;
 
     // 달력 그리드 (일요일 시작)
     const weeks: (number | null)[][] = [];
@@ -128,18 +149,27 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
         setPicker(null);
     }
 
-    function toggleProject(proj: string) {
-        const next = selectedProj === proj ? "" : proj;
-        setSelectedProj(next);
+    function changeCalProj(proj: string) {
+        setCalProj(proj);
         setSelectedDay(null);
+    }
+
+    /** 목록 펼치기 — 펼칠 때 달력도 그 프로젝트로 */
+    function toggleProject(proj: string) {
+        if (openProj === proj) {
+            setOpenProj("");
+            return;
+        }
+        setOpenProj(proj);
+        changeCalProj(proj);
         // 1열(모바일)에서는 바뀐 달력이 화면 밖이라 위로 올려 보여 준다
-        if (next && typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches) {
+        if (typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches) {
             calendarRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
         }
     }
 
     const daySegments = selectedDay
-        ? selectedTasks.flatMap((t) =>
+        ? calTasks.flatMap((t) =>
               taskEffortSegments(t, holidays.dates)
                   .map((seg) => ({ seg, minutes: seg.days.find((d) => d.date === selectedDay)?.minutes ?? 0 }))
                   .filter((x) => x.minutes > 0),
@@ -147,7 +177,7 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
         : [];
 
     function copySummary() {
-        const targets = selectedEntry ? [selectedEntry] : monthAll.projects;
+        const targets = listEntry ? [listEntry] : monthAll.projects;
         const total = targets.reduce((s, p) => s + p.minutes, 0);
         const lines = [`${monthLabel} 공수 · 합계 ${formatDuration(total)}`];
         for (const p of targets) {
@@ -155,7 +185,7 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
             for (const d of p.daily) lines.push(`${md(d.date)}\t${formatDuration(d.minutes)}`);
         }
         void navigator.clipboard.writeText(lines.join("\n")).then(
-            () => onToast(selectedEntry ? `${selectedEntry.proj} 일별 공수가 복사되었어요` : "프로젝트별 일별 공수가 복사되었어요"),
+            () => onToast(listEntry ? `${listEntry.proj} 일별 공수가 복사되었어요` : "프로젝트별 일별 공수가 복사되었어요"),
             () => onToast("복사에 실패했어요"),
         );
     }
@@ -201,23 +231,20 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                         )}
                     </div>
 
-                    {/* 지금 달력이 보여 주는 범위 */}
-                    <div className="flex items-center justify-between gap-2 px-4 pb-2">
-                        {selectedProj ? (
-                            <>
-                                <span className="flex min-w-0 items-center gap-1.5">
-                                    <span className={`size-2 shrink-0 rounded-full ${colorOf.get(selectedProj)?.bar ?? "bg-stone-400"}`} aria-hidden />
-                                    <span className="truncate text-[13px] font-semibold text-stone-800">{selectedProj}</span>
-                                    <span className="shrink-0 text-[13px] font-bold tabular-nums text-amber-600">{formatDuration(calendarEffort.minutes)}</span>
-                                </span>
-                                <button type="button" onClick={() => toggleProject(selectedProj)} className="shrink-0 rounded-full border border-stone-200 px-2 py-0.5 text-[11px] font-medium text-stone-500 hover:bg-stone-50">
-                                    전체 보기 ✕
-                                </button>
-                            </>
-                        ) : (
-                            <span className="text-[11px] text-stone-400">
-                                전체 프로젝트 · {formatDuration(monthAll.minutes)} — 아래 목록에서 프로젝트를 누르면 그 프로젝트만 보여요
-                            </span>
+                    {/* 달력 프로젝트 선택 */}
+                    <div className="px-4 pb-2">
+                        <Select
+                            {...selectCommon}
+                            options={calProjectOptions}
+                            value={calProj ? { value: calProj, label: calProj } : null}
+                            onChange={(opt) => changeCalProj(opt?.value ?? "")}
+                            placeholder={`전체 프로젝트 · ${formatDuration(monthAll.minutes)}`}
+                            menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                        />
+                        {calProj && (
+                            <p className="mt-1 px-1 text-[11px] text-stone-500">
+                                {monthIndex + 1}월 {calProj} <b className="font-bold text-amber-600 tabular-nums">{formatDuration(calendarEffort.minutes)}</b>
+                            </p>
                         )}
                     </div>
 
@@ -276,7 +303,7 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                             </p>
                             <div className="divide-y divide-stone-100">
                                 {daySegments.map(({ seg, minutes }, i) => (
-                                    <SegmentRow key={`${seg.task.id}-${i}`} seg={seg} minutes={minutes} showProject={!selectedProj} canEdit={canEditTask(seg.task)} onEdit={onEditTask} />
+                                    <SegmentRow key={`${seg.task.id}-${i}`} seg={seg} minutes={minutes} showProject={!calProj} canEdit={canEditTask(seg.task)} onEdit={onEditTask} />
                                 ))}
                             </div>
                         </div>
@@ -310,7 +337,7 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                                     key={p.proj}
                                     type="button"
                                     onClick={() => toggleProject(p.proj)}
-                                    className={`${colorOf.get(p.proj)?.bar} transition-opacity ${selectedProj && selectedProj !== p.proj ? "opacity-30" : ""}`}
+                                    className={`${colorOf.get(p.proj)?.bar} transition-opacity ${calProj && calProj !== p.proj ? "opacity-30" : ""}`}
                                     style={{ width: `${(p.minutes / monthAll.minutes) * 100}%` }}
                                     title={`${p.proj} ${formatDuration(p.minutes)}`}
                                     aria-label={`${p.proj} 선택`}
@@ -320,27 +347,26 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                     )}
                 </div>
 
-                {monthAll.projects.length >= SEARCH_MIN_PROJECTS && (
-                    <div className="relative mb-2">
-                        <i className="ri-search-line pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-stone-400" aria-hidden />
-                        <input
-                            type="search"
-                            value={query}
-                            onChange={(e) => setQuery(e.target.value)}
-                            placeholder="프로젝트 검색"
-                            className="w-full rounded-xl border border-stone-200 bg-white py-2 pl-8 pr-3 text-[13px] text-stone-800 placeholder:text-stone-400 focus:border-amber-400 focus:outline-none"
+                {/* 목록 프로젝트 선택 — 그 달에 한 프로젝트만 */}
+                {monthAll.projects.length > 0 && (
+                    <div className="mb-2">
+                        <Select
+                            {...selectCommon}
+                            options={listProjectOptions}
+                            value={activeListProj ? { value: activeListProj, label: activeListProj } : null}
+                            onChange={(opt) => setListProj(opt?.value ?? "")}
+                            placeholder={`전체 프로젝트 (${monthIndex + 1}월 ${listProjectOptions.length}개)`}
+                            menuPortalTarget={typeof document !== "undefined" ? document.body : null}
                         />
                     </div>
                 )}
 
                 {monthAll.projects.length === 0 ? (
                     <p className="bg-white rounded-xl border border-stone-200 px-4 py-6 text-center text-[13px] text-stone-400">해당 월에 공수가 없어요</p>
-                ) : visibleProjects.length === 0 ? (
-                    <p className="bg-white rounded-xl border border-stone-200 px-4 py-6 text-center text-[13px] text-stone-400">&lsquo;{query}&rsquo; 프로젝트가 없어요</p>
                 ) : (
                     <div className="bg-white rounded-xl border border-stone-200 divide-y divide-stone-100 overflow-hidden">
                         {visibleProjects.map((p) => {
-                            const open = selectedProj === p.proj;
+                            const open = openProj === p.proj || !!listEntry;
                             return (
                                 <div key={p.proj} className={open ? "bg-amber-50/40" : ""}>
                                     <button
@@ -406,7 +432,7 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                         className="mt-3 w-full py-2.5 text-[13px] font-medium text-stone-600 bg-white border border-stone-200 rounded-xl hover:bg-stone-50 transition-colors"
                     >
                         <i className="ri-file-copy-line mr-1" aria-hidden />
-                        {selectedEntry ? `${selectedEntry.proj} 일별 복사` : "프로젝트별 일별 복사"}
+                        {listEntry ? `${listEntry.proj} 일별 복사` : "프로젝트별 일별 복사"}
                     </button>
                 )}
             </div>
