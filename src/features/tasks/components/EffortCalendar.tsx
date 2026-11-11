@@ -303,7 +303,7 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                             </p>
                             <div className="divide-y divide-stone-100">
                                 {daySegments.map(({ seg, minutes }, i) => (
-                                    <SegmentRow key={`${seg.task.id}-${i}`} seg={seg} minutes={minutes} showProject={!calProj} canEdit={canEditTask(seg.task)} onEdit={onEditTask} />
+                                    <SegmentRow key={`${seg.task.id}-${i}`} seg={seg} minutes={minutes} showProject={!calProj} currentMonth={monthStart.slice(0, 7)} canEdit={canEditTask(seg.task)} onEdit={onEditTask} />
                                 ))}
                             </div>
                         </div>
@@ -400,7 +400,7 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                                             </div>
                                             <div className="mt-2.5 border-t border-stone-100 pt-1 divide-y divide-stone-50">
                                                 {p.rows.map(({ segment, monthMinutes }, i) => (
-                                                    <SegmentRow key={`${segment.task.id}-${i}`} seg={segment} minutes={monthMinutes} canEdit={canEditTask(segment.task)} onEdit={onEditTask} />
+                                                    <SegmentRow key={`${segment.task.id}-${i}`} seg={segment} minutes={monthMinutes} currentMonth={monthStart.slice(0, 7)} canEdit={canEditTask(segment.task)} onEdit={onEditTask} />
                                                 ))}
                                             </div>
                                         </div>
@@ -419,7 +419,7 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                         <p className="mt-0.5 text-[11px] text-amber-700">일정을 넣어야 월 공수에 들어가요. 눌러서 바로 수정할 수 있어요.</p>
                         <div className="mt-1.5 divide-y divide-amber-100">
                             {monthAll.undated.map((seg, i) => (
-                                <SegmentRow key={`${seg.task.id}-${i}`} seg={seg} minutes={seg.minutes} showProject canEdit={canEditTask(seg.task)} onEdit={onEditTask} />
+                                <SegmentRow key={`${seg.task.id}-${i}`} seg={seg} minutes={seg.minutes} showProject currentMonth={monthStart.slice(0, 7)} canEdit={canEditTask(seg.task)} onEdit={onEditTask} />
                             ))}
                         </div>
                     </div>
@@ -444,12 +444,15 @@ function SegmentRow({
     seg,
     minutes,
     showProject = false,
+    currentMonth,
     canEdit,
     onEdit,
 }: {
     seg: ReturnType<typeof taskEffortSegments>[number];
     minutes: number;
     showProject?: boolean;
+    /** 보고 있는 달 (YYYY-MM) — 월별 나눔에서 강조 */
+    currentMonth: string;
     canEdit: boolean;
     onEdit: (task: Task) => void;
 }) {
@@ -469,8 +472,19 @@ function SegmentRow({
                     {seg.label || "(내용 없음)"}
                 </span>
                 {months.length > 1 && (
-                    <span className="mt-0.5 block text-[11px] text-stone-400 tabular-nums">
-                        전체 {formatDuration(seg.minutes)} → {months.map((m) => `${Number(m.month.slice(5))}월 ${formatDuration(m.minutes)}`).join(" · ")}
+                    <span className="mt-1 flex flex-wrap items-center gap-1 text-[11px] tabular-nums">
+                        <span className="text-stone-400">총 {formatDuration(seg.minutes)} 중</span>
+                        {months.map((m) =>
+                            m.month === currentMonth ? (
+                                <span key={m.month} className="rounded bg-amber-100 px-1.5 py-px font-semibold text-amber-800">
+                                    이번 달 {formatDuration(m.minutes)}
+                                </span>
+                            ) : (
+                                <span key={m.month} className="rounded bg-stone-100 px-1.5 py-px text-stone-500">
+                                    {Number(m.month.slice(5))}월 {formatDuration(m.minutes)}
+                                </span>
+                            ),
+                        )}
                     </span>
                 )}
             </span>
