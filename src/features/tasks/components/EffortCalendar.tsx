@@ -47,9 +47,9 @@ function heatClass(minutes: number) {
 /** 일별 칸 요일 색 — 일·공휴일 빨강, 토 파랑 */
 function dayTone(ymd: string) {
     const wd = ymdWeekday(ymd);
-    if (wd === 0 || isHoliday(ymd)) return "text-red-400";
-    if (wd === 6) return "text-blue-400";
-    return "text-stone-400";
+    if (wd === 0 || isHoliday(ymd)) return "text-red-500";
+    if (wd === 6) return "text-blue-500";
+    return "text-stone-600";
 }
 
 function rangeLabel(start: string | null, end: string | null) {
@@ -322,7 +322,7 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
                             <div className="mt-2.5 grid grid-cols-[repeat(auto-fill,minmax(3.5rem,1fr))] gap-1">
                                 {p.daily.map((d) => (
                                     <div key={d.date} className={`flex flex-col items-center rounded-lg py-1 ${heatClass(d.minutes)}`}>
-                                        <span className={`text-[10px] tabular-nums ${d.minutes >= 480 ? "text-white/80" : dayTone(d.date)}`}>
+                                        <span className={`text-[10px] font-semibold tabular-nums ${d.minutes >= 480 ? "text-white" : dayTone(d.date)}`}>
                                             {md(d.date)} {WEEKDAYS[ymdWeekday(d.date)]}
                                         </span>
                                         <span className="text-center text-[13px] font-bold tabular-nums [word-break:auto-phrase]">{formatDuration(d.minutes)}</span>
