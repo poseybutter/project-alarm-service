@@ -23,18 +23,24 @@ function md(ymd: string) {
     return `${Number(m)}/${Number(d)}`;
 }
 
-/** 프로젝트 순서별 색 — 요약 막대·목록 점·달력 표시를 맞춘다 */
+/** 프로젝트 순서별 색 — 요약 막대·목록 점을 맞춘다. 이웃한 색끼리 구분되게 색상환을 건너뛰며 배치, 넘치면 처음부터 */
 const PROJECT_COLORS = [
     { bar: "bg-amber-500" },
     { bar: "bg-sky-500" },
     { bar: "bg-violet-500" },
     { bar: "bg-emerald-500" },
     { bar: "bg-rose-500" },
-    { bar: "bg-stone-400" },
+    { bar: "bg-indigo-500" },
+    { bar: "bg-lime-500" },
+    { bar: "bg-fuchsia-500" },
+    { bar: "bg-teal-500" },
+    { bar: "bg-orange-600" },
+    { bar: "bg-cyan-600" },
+    { bar: "bg-pink-400" },
 ];
 
 function projectColor(index: number) {
-    return PROJECT_COLORS[Math.min(index, PROJECT_COLORS.length - 1)];
+    return PROJECT_COLORS[index % PROJECT_COLORS.length];
 }
 
 function rangeLabel(start: string | null, end: string | null) {
@@ -253,7 +259,7 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                                             disabled={!cell}
                                             onClick={() => setSelectedDay(isSelected ? null : key)}
                                             title={over ? `이날 전체 ${formatDuration(dayTotal)} — 하루 ${formatDuration(DAY_LIMIT_MINUTES)}를 넘어요. 공수가 겹치게 입력됐는지 확인해 주세요` : undefined}
-                                            className={`flex flex-col items-center justify-start py-1.5 min-h-[3.5rem] rounded-lg transition-colors ${isSelected ? "bg-amber-50 ring-1 ring-amber-400" : cell ? "hover:bg-stone-50 cursor-pointer" : "cursor-default"} ${off && !cell ? "opacity-40" : ""}`}
+                                            className={`flex flex-col items-center justify-start py-1.5 min-h-[3.5rem] rounded-lg transition-colors ${isSelected ? "bg-amber-50 ring-1 ring-amber-400" : cell ? "hover:bg-amber-50 cursor-pointer" : "cursor-default"} ${off && !cell ? "opacity-40" : ""}`}
                                         >
                                             <span className={`text-[13px] font-medium ${di === 0 || holiday ? "text-red-400" : di === 6 ? "text-blue-400" : "text-stone-600"}`}>
                                                 {day}
@@ -374,7 +380,7 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                                         type="button"
                                         onClick={() => toggleProject(p.proj)}
                                         aria-expanded={open}
-                                        className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left hover:bg-stone-50"
+                                        className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-amber-50/70"
                                     >
                                         <span className="flex min-w-0 items-center gap-1.5">
                                             <span className={`size-2 shrink-0 rounded-full ${colorOf.get(p.proj)?.bar}`} aria-hidden />
@@ -424,7 +430,7 @@ export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask,
                     <button
                         type="button"
                         onClick={copySummary}
-                        className="mt-3 w-full py-2.5 text-[13px] font-medium text-stone-600 bg-white border border-stone-200 rounded-xl hover:bg-stone-50 transition-colors"
+                        className="mt-3 w-full py-2.5 text-[13px] font-medium text-stone-600 bg-white border border-stone-200 rounded-xl hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700 transition-colors"
                     >
                         <i className="ri-file-copy-line mr-1" aria-hidden />
                         {listEntry ? `${listEntry.proj} 일별 복사` : "프로젝트별 일별 복사"}
@@ -459,7 +465,7 @@ function SegmentRow({
             type="button"
             onClick={() => canEdit && onEdit(seg.task)}
             title={seg.label || undefined}
-            className={`grid w-full grid-cols-[4.75rem_1fr_auto] items-baseline gap-3 rounded-md px-1 py-2 text-left ${canEdit ? "hover:bg-stone-50 cursor-pointer" : "cursor-default"}`}
+            className={`grid w-full grid-cols-[4.75rem_1fr_auto] items-baseline gap-3 rounded-md px-1 py-2 text-left transition-colors ${canEdit ? "hover:bg-amber-100/50 cursor-pointer" : "cursor-default"}`}
         >
             <span className="text-[11px] font-medium tabular-nums text-stone-500">{rangeLabel(seg.start, seg.end)}</span>
             <span className="min-w-0">
