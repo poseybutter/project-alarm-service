@@ -72,11 +72,20 @@ export function normalizeStatus(status: string): string {
 }
 
 // ─── 리포트 주간 사이클 ────────────────────────────────────────────
-/** 주간 리포트 시작 요일 (0=일, 1=월, …, 4=목, 5=금, 6=토) */
-export const REPORT_WEEK_START_DOW = 4 // 목요일
-/** 리포트 편집 허용 요일 (같은 값 기본) */
-export const REPORT_EDITABLE_DOW = REPORT_WEEK_START_DOW
-/** 리포트 편집 마감 시각 (시, KST) */
+/**
+ * 주간 시작 요일 기본값 (0=일, 1=월, …, 4=목, 5=금, 6=토).
+ * 팀마다 teams.week_start_dow (db/V85) — 리포트 주간 범위·편집 허용 요일·프로필 "이번 주"가 이 값을 쓴다.
+ */
+export const DEFAULT_WEEK_START_DOW = 4 // 목요일
+export const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"] as const
+
+/** 0~6 정수만 요일로 인정, 그 밖은 기본값 */
+export function normalizeWeekStartDow(value: unknown): number {
+    return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 6
+        ? value
+        : DEFAULT_WEEK_START_DOW
+}
+/** 리포트 편집 마감 시각 (시, KST) — 주간 시작 요일 이 시각 전까지 편집 (db/V85 app_briefing_edit_window_open) */
 export const REPORT_EDITABLE_HOUR_END = 18
 
 export const WORKLOAD_PRESETS = [

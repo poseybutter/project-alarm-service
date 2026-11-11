@@ -36,7 +36,6 @@ import {
     BAR_COLORS,
     getMemberColors,
     normalizeStatus,
-    REPORT_WEEK_START_DOW,
 } from "@/shared/constants";
 import { toLocalYmd } from "@/shared/utils/toLocalYmd";
 import Select from "react-select";
@@ -54,11 +53,12 @@ import { weekCandidateFilter, workloadInRange } from "@/features/tasks/weeklyWor
 /** 프로필 카드에 펼치지 않고 보여 줄 칭호 수 — 넘으면 일부 + "+N" */
 const TITLE_BADGE_LIMIT = 8;
 
-function getThisWeekRange() {
+/** 이번 주 [from, to) — 팀 주간 시작 요일 기준 (teams.week_start_dow, db/V85) */
+function getThisWeekRange(weekStartDow: number) {
     const now = new Date();
     const day = now.getDay();
     const start = new Date(now);
-    start.setDate(now.getDate() - ((day - REPORT_WEEK_START_DOW + 7) % 7));
+    start.setDate(now.getDate() - ((day - weekStartDow + 7) % 7));
     start.setHours(0, 0, 0, 0);
     const end = new Date(start);
     end.setDate(start.getDate() + 7);
@@ -112,6 +112,7 @@ export default function ProfilePage() {
         playerId,
         avatarUrl,
         modules,
+        weekStartDow,
     } = useAuth();
     const isGuest = member === "GUEST" || role === "guest";
     // 팀 모듈이 꺼지면 해당 화면을 숨긴다 — DB(V78·V80)도 막으므로 보여도 빈 화면뿐
@@ -151,7 +152,7 @@ export default function ProfilePage() {
 
     const loadAll = useCallback(async () => {
         if (!teamId) return;
-        const wr = getThisWeekRange();
+        const wr = getThisWeekRange(weekStartDow);
         const [
             { data: playerData },
             { data: taskData },
@@ -196,7 +197,7 @@ export default function ProfilePage() {
             if (wl > 0) weekly.set(t.member, (weekly.get(t.member) ?? 0) + wl);
         }
         setWeekWorkload(weekly);
-    }, [isGuest, member, members, teamId]);
+    }, [isGuest, member, members, teamId, weekStartDow]);
 
     useEffect(() => {
         // loadAll 의 setState 는 모두 await 이후에 일어난다.

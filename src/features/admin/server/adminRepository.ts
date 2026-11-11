@@ -38,6 +38,7 @@ import type {
   TeamModuleKey,
 } from "@/features/admin/types";
 import { ALL_TEAM_MODULES } from "@/features/admin/types";
+import { DEFAULT_WEEK_START_DOW, normalizeWeekStartDow } from "@/shared/constants";
 import { mapWithConcurrency } from "@/shared/server/concurrency";
 
 type PlayerRow = {
@@ -64,7 +65,26 @@ type TeamRow = {
   name: string;
   description: string | null;
   status: "active" | "archived";
+  weekStartDow: number;
 };
+
+type TeamDbRow = {
+  id: string;
+  name: string;
+  description: string | null;
+  status: "active" | "archived";
+  week_start_dow?: number | null;
+};
+
+function toTeamRow(row: TeamDbRow): TeamRow {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    description: row.description ?? null,
+    status: row.status,
+    weekStartDow: normalizeWeekStartDow(row.week_start_dow),
+  };
+}
 
 export class AdminApiError extends Error {
   constructor(
@@ -85,11 +105,18 @@ async function loadTeams(): Promise<TeamRow[]> {
   const service = createServiceSupabaseClient();
   const { data, error } = await service
     .from("teams")
-    .select("id, name, description, status")
+    .select("id, name, description, status, week_start_dow")
     .order("name");
 
-  if (!error) return (data ?? []) as TeamRow[];
+  if (!error) return ((data ?? []) as TeamDbRow[]).map(toTeamRow);
   if (error.code === "42703") {
+    // V85 전 — 주간 시작 요일 없이 (기본 목요일)
+    const { data: v29Teams, error: v29Error } = await service
+      .from("teams")
+      .select("id, name, description, status")
+      .order("name");
+    if (!v29Error) return ((v29Teams ?? []) as TeamDbRow[]).map(toTeamRow);
+    if (v29Error.code !== "42703") throw v29Error;
     const { data: legacyTeams, error: legacyError } = await service
       .from("teams")
       .select("id, name")
@@ -100,6 +127,7 @@ async function loadTeams(): Promise<TeamRow[]> {
       name: String(team.name),
       description: null,
       status: "active" as const,
+      weekStartDow: DEFAULT_WEEK_START_DOW,
     }));
   }
   throw error;
@@ -1489,6 +1517,7 @@ export async function createAdminTeam(input: {
   name: string;
   description?: string;
   modules?: TeamModuleKey[];
+  weekStartDow?: number;
 }) {
   const bootstrap = await requireAdminSession(null, "teams.manage");
   if (!bootstrap.identity.isOrganizationAdmin) {
@@ -1522,6 +1551,7 @@ export async function createAdminTeam(input: {
     name,
     description: input.description?.trim() || null,
     status: "active",
+    ...(input.weekStartDow !== undefined ? { week_start_dow: input.weekStartDow } : {}),
   };
   const { data, error } = await service
     .from("teams")
@@ -1604,7 +1634,7 @@ async function loadTeamForMutation(teamId: string) {
   }
   if (error) throw error;
   if (!data) throw new AdminApiError("팀을 찾을 수 없습니다.", 404);
-  return data as TeamRow;
+  return data;
 }
 
 export async function updateAdminTeam(input: {
@@ -1613,6 +1643,7 @@ export async function updateAdminTeam(input: {
   description?: string;
   status: "active" | "archived";
   modules?: TeamModuleKey[];
+  weekStartDow?: number;
 }) {
   const bootstrap = await requireOrganizationAdmin();
   const before = await loadTeamForMutation(input.id);
@@ -1641,17 +1672,18 @@ export async function updateAdminTeam(input: {
     status: input.status,
     archived_at: input.status === "archived" ? new Date().toISOString() : null,
     updated_at: new Date().toISOString(),
+    ...(input.weekStartDow !== undefined ? { week_start_dow: input.weekStartDow } : {}),
   };
   const { data, error } = await service
     .from("teams")
     .update(changes)
     .eq("id", input.id)
-    .select("id, name, description, status")
+    .select("id, name, description, status, week_start_dow")
     .maybeSingle();
 
   if (error?.code === "42703") {
     throw new AdminApiError(
-      "V29 관리자 기반 마이그레이션을 다시 실행해 팀 관리 컬럼을 추가해 주세요.",
+      "팀 관리 컬럼이 없습니다. V29·V85 마이그레이션을 확인해 주세요.",
       503,
     );
   }

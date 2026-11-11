@@ -19,6 +19,7 @@ import type {
     TeamContextResponse,
 } from "@/features/team-context/types";
 import { ALL_MODULES } from "@/features/team-context/types";
+import { DEFAULT_WEEK_START_DOW, normalizeWeekStartDow } from "@/shared/constants";
 
 type AuthContextType = {
     user: User | null;
@@ -32,6 +33,8 @@ type AuthContextType = {
     members: string[];
     memberOptions: TeamMemberOption[];
     modules: Set<ModuleKey>;
+    /** 팀 주간 시작 요일 (0=일 … 6=토) */
+    weekStartDow: number;
     switchingTeam: boolean;
     teamSwitchError: string | null;
     switchTeam: (teamId: string) => Promise<void>;
@@ -56,6 +59,7 @@ const AuthContext = createContext<AuthContextType>({
     members: [],
     memberOptions: [],
     modules: new Set(ALL_MODULES),
+    weekStartDow: DEFAULT_WEEK_START_DOW,
     switchingTeam: false,
     teamSwitchError: null,
     switchTeam: async () => {},
@@ -138,6 +142,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [members, setMembers] = useState<string[]>([]);
     const [memberOptions, setMemberOptions] = useState<TeamMemberOption[]>([]);
     const [modules, setModules] = useState<Set<ModuleKey>>(new Set(ALL_MODULES));
+    const [weekStartDow, setWeekStartDow] = useState(DEFAULT_WEEK_START_DOW);
     const [switchingTeam, setSwitchingTeam] = useState(false);
     const [teamSwitchError, setTeamSwitchError] = useState<string | null>(null);
     const [accessDenied, setAccessDenied] = useState(false);
@@ -220,6 +225,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setMembers(context.members);
         setMemberOptions(context.memberOptions);
         setModules(new Set(context.modules));
+        setWeekStartDow(normalizeWeekStartDow(context.weekStartDow));
     }, []);
 
     const clearTeamContext = useCallback(() => {
@@ -412,6 +418,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             members,
             memberOptions,
             modules,
+            weekStartDow,
             switchingTeam,
             teamSwitchError,
             switchTeam,
@@ -432,6 +439,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             modules,
             playerId,
             refreshAvatar,
+            weekStartDow,
             role,
             switchTeam,
             switchingTeam,

@@ -67,6 +67,8 @@ export type AdminTeam = {
   name: string;
   description: string | null;
   status: "active" | "archived";
+  /** 주간 시작 요일 (0=일 … 6=토, db/V85) — 리포트 주간·편집 허용 요일 */
+  weekStartDow: number;
   memberCount: number;
   adminCount: number;
   projectCount: number;
