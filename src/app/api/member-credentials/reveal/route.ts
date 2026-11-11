@@ -46,6 +46,10 @@ export async function POST(req: NextRequest) {
     if (!user?.email || !role) {
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
+    // 뷰어는 운영 현황만 본다 — 세팅 정보·계정 정보는 조회도 막는다
+    if (role === "viewer") {
+        return NextResponse.json({ message: "뷰어는 계정 정보를 볼 수 없습니다" }, { status: 403 });
+    }
 
     // rate limit — 인증 후, 유저별 키. 인스턴스 간 공유되는 DB 카운터로 확정하고
     // DB 장애 시에는 거부(fail-closed)한다.

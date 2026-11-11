@@ -45,6 +45,10 @@ export async function GET(req: NextRequest) {
     if (!user?.email || !role) {
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
+    // 뷰어는 운영 현황만 본다 — 세팅 정보·계정 정보는 조회도 막는다
+    if (role === "viewer") {
+        return NextResponse.json({ message: "뷰어는 세팅 정보를 볼 수 없습니다" }, { status: 403 });
+    }
 
     try {
         const svc = createServiceSupabaseClient();
