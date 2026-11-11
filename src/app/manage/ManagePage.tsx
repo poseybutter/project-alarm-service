@@ -356,7 +356,8 @@ function ProjectDetailTabs({
 
     return (
         <div className="px-4 pb-4 pt-1">
-            {/* 탭 + 이력 */}
+            {/* 탭 + 이력 — 세팅 정보가 꺼진 팀은 탭이 기본 정보 하나뿐이고 이력도 세팅 정보 기능이라 줄째 숨긴다 */}
+            {settingInfoOn && (
             <div className="flex items-center gap-2 mb-3">
                 <div className="flex flex-1 rounded-lg bg-stone-100 p-0.5">
                     <button
@@ -368,7 +369,6 @@ function ProjectDetailTabs({
                     >
                         기본 정보
                     </button>
-                    {settingInfoOn && (
                     <button
                         type="button"
                         onClick={handleSettingTab}
@@ -378,7 +378,6 @@ function ProjectDetailTabs({
                     >
                         세팅 정보<i className="ri-lock-line text-[10px] ml-1" aria-hidden />
                     </button>
-                    )}
                 </div>
                 <button
                     type="button"
@@ -390,6 +389,7 @@ function ProjectDetailTabs({
                     <i className="ri-time-line text-lg" aria-hidden />
                 </button>
             </div>
+            )}
 
             {fieldsError && (
                 <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2">
