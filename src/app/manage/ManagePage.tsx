@@ -248,6 +248,7 @@ function ProjectDetailTabs({
     totpToken,
     onTotpRequired,
     onTotpInvalid,
+    settingInfoOn,
 }: {
     project: import("@/shared/types").Project;
     projMembers: string[];
@@ -262,6 +263,8 @@ function ProjectDetailTabs({
     onTotpRequired: (callback: (token?: string) => void) => void;
     /** 서버가 TOTP 토큰을 거부했을 때 — 상위의 인증 상태를 초기화한다 */
     onTotpInvalid: () => void;
+    /** 세팅 정보 모듈 — 꺼지면 세팅 탭·커스텀 필드 조회를 하지 않는다 (서버도 403) */
+    settingInfoOn: boolean;
 }) {
     const [tab, setTab] = useState<"basic" | "setting">("basic");
     const [defs, setDefs] = useState<FieldDef[]>([]);
@@ -278,7 +281,7 @@ function ProjectDetailTabs({
     const needsAuth = !totpVerified;
 
     // TOTP 인증이 만료되면 열려 있던 세팅 탭을 닫는다 (노출된 secret 도 언마운트로 함께 초기화)
-    if (needsAuth && tab === "setting") {
+    if ((needsAuth || !settingInfoOn) && tab === "setting") {
         setTab("basic");
     }
 
@@ -311,10 +314,12 @@ function ProjectDetailTabs({
             try {
                 // 인증 전 값 조회는 403 이므로 정의만 불러온다 (인증·만료 시 needsAuth 변화로 다시 실행)
                 const cached = defsCacheRef.current?.projectId === p.id ? defsCacheRef.current.defs : null;
-                const [d, v] = await Promise.all([
-                    cached ? Promise.resolve(cached) : pf.loadDefs(p.id),
-                    needsAuth ? Promise.resolve([]) : pf.loadValues(p.id, totpToken || undefined),
-                ]);
+                const [d, v] = settingInfoOn
+                    ? await Promise.all([
+                          cached ? Promise.resolve(cached) : pf.loadDefs(p.id),
+                          needsAuth ? Promise.resolve([]) : pf.loadValues(p.id, totpToken || undefined),
+                      ])
+                    : [[] as FieldDef[], [] as import("./useProjectFields").FieldValue[]];
                 defsCacheRef.current = needsAuth ? { projectId: p.id, defs: d } : null;
                 if (!cancelled) { setDefs(d); setValues(v); setValuesReady(!needsAuth); setFieldsError(null); setLoaded(true); }
             } catch (err) {
@@ -334,7 +339,7 @@ function ProjectDetailTabs({
             }
         })();
         return () => { cancelled = true; };
-    }, [p.id, pf, totpToken, needsAuth, onTotpInvalid, reloadKey]);
+    }, [p.id, pf, totpToken, needsAuth, onTotpInvalid, reloadKey, settingInfoOn]);
 
     const valueMap = new Map(values.map((v) => [v.field_def_id, { value: v.value, has_secret: v.has_secret }]));
 
@@ -363,6 +368,7 @@ function ProjectDetailTabs({
                     >
                         기본 정보
                     </button>
+                    {settingInfoOn && (
                     <button
                         type="button"
                         onClick={handleSettingTab}
@@ -372,6 +378,7 @@ function ProjectDetailTabs({
                     >
                         세팅 정보<i className="ri-lock-line text-[10px] ml-1" aria-hidden />
                     </button>
+                    )}
                 </div>
                 <button
                     type="button"
@@ -473,6 +480,9 @@ export default function ManagePage() {
     const { member, members, memberOptions, role, teamId, modules } = useAuth();
     // 접근성은 팀 모듈 — 꺼진 팀은 탭·데이터·딥링크를 모두 건너뛴다 (db/V78 가드도 막는다)
     const accessibilityOn = modules.has("accessibility");
+    // 세팅 정보·계정 정보도 팀 모듈 (db/V83) — 꺼지면 탭·조회를 건너뛴다 (서버 API 도 403)
+    const settingInfoOn = modules.has("setting_info");
+    const credentialsOn = modules.has("credentials");
     // 뷰어·게스트는 읽기 전용 (DB 도 viewer 쓰기를 차단하지만 UI 에서도 쓰기 컨트롤을 숨긴다)
     const canWrite =
         (role === "admin" || role === "member") && member !== "GUEST";
@@ -489,7 +499,10 @@ export default function ManagePage() {
         },
     );
     // 접근성 모듈이 꺼진 팀에서 ?tab=accessibility 로 들어오면 프로젝트 탭을 보여준다
-    const activeTab = manageTab === "accessibility" && !accessibilityOn ? "project" : manageTab;
+    const activeTab =
+        (manageTab === "accessibility" && !accessibilityOn) || (manageTab === "credentials" && !credentialsOn)
+            ? "project"
+            : manageTab;
     const [projects, setProjects] = useState<Project[]>([]);
     const [accessibility, setAccessibility] = useState<Accessibility[]>([]);
     const [loading, setLoading] = useState(true);
@@ -895,13 +908,13 @@ export default function ManagePage() {
         });
         // 기본 필드 ensure + 로드
         // 인증 전 값 조회는 403 이므로 정의만 불러오고, 값은 인증 직후 loadModalFieldValues 가 채운다
-        let valuesLocked = !totpVerified;
+        let valuesLocked = !totpVerified && settingInfoOn;
         let defs: FieldDef[];
         let vals: Awaited<ReturnType<typeof pf.loadValues>>;
         try {
             [defs, vals] = await Promise.all([
-                pf.ensureDefaultFields(p.id),
-                valuesLocked
+                settingInfoOn ? pf.ensureDefaultFields(p.id) : Promise.resolve([] as FieldDef[]),
+                valuesLocked || !settingInfoOn
                     ? Promise.resolve([])
                     : pf.loadValues(p.id, totpToken || undefined).catch((err) => {
                           // 화면상 인증 시간이 남아도 서버 토큰이 먼저 만료될 수 있다 — 잠금 상태로 연다
@@ -1528,6 +1541,7 @@ export default function ManagePage() {
                             접근성
                         </button>
                         )}
+                        {credentialsOn && (
                         <button
                             type="button"
                             onClick={() => setManageTab("credentials")}
@@ -1536,6 +1550,7 @@ export default function ManagePage() {
                         >
                             계정 정보
                         </button>
+                        )}
                     </div>
 
                     {loading ? (
@@ -1747,6 +1762,7 @@ export default function ManagePage() {
                                                     totpToken={totpToken}
                                                     onTotpRequired={(cb) => { setTotpModal({ callback: cb }); setTotpInput(""); setTotpError(""); }}
                                                     onTotpInvalid={invalidateTotp}
+                                                    settingInfoOn={settingInfoOn}
                                                 />
                                             )}
                                         </div>
@@ -2040,6 +2056,7 @@ export default function ManagePage() {
                                 {/* 모달 탭 */}
                                 <div className="flex rounded-lg bg-stone-100 p-0.5 mb-4">
                                     <button type="button" onClick={() => setModalTab("basic")} className={`flex-1 py-2 text-xs font-medium rounded-md transition-all ${modalTab === "basic" ? "bg-white text-stone-800 shadow-sm" : "text-stone-400 hover:text-stone-600"}`}>기본 정보</button>
+                                    {settingInfoOn && (
                                     <button type="button" onClick={() => {
                                         if (!totpVerified) {
                                             setTotpModal({
@@ -2058,6 +2075,7 @@ export default function ManagePage() {
                                     }} className={`flex-1 py-2 text-xs font-medium rounded-md transition-all ${modalTab === "setting" ? "bg-white text-stone-800 shadow-sm" : "text-stone-400 hover:text-stone-600"}`}>
                                         세팅 정보<i className="ri-lock-line text-[10px] ml-1" aria-hidden />
                                     </button>
+                                    )}
                                 </div>
 
                                 {/* 기본 정보 탭 */}
@@ -2115,7 +2133,7 @@ export default function ManagePage() {
                                                     removeFromForm();
                                                 }, "필드 삭제 실패");
                                             }}
-                                            onAdd={async (label, fieldType) => {
+                                            onAdd={!settingInfoOn ? undefined : async (label, fieldType) => {
                                                 if (!editProj) return;
                                                 setCfSaving(true);
                                                 try {

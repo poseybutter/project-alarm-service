@@ -1,4 +1,12 @@
-export type ModuleKey = "tasks" | "report" | "gamification" | "agent" | "manage" | "accessibility";
+export type ModuleKey =
+    | "tasks"
+    | "report"
+    | "gamification"
+    | "agent"
+    | "manage"
+    | "accessibility"
+    | "setting_info"
+    | "credentials";
 
 export const ALL_MODULES: ModuleKey[] = [
     "tasks",
@@ -7,6 +15,8 @@ export const ALL_MODULES: ModuleKey[] = [
     "agent",
     "manage",
     "accessibility",
+    "setting_info",
+    "credentials",
 ];
 
 export type TeamContextOption = {

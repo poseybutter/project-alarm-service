@@ -5,6 +5,7 @@ import {
 } from "@/infrastructure/supabase/server";
 import { internalErrorResponse } from "@/shared/server/apiResponse";
 import { enforceTotp } from "@/shared/server/totpGate";
+import { loadEnabledTeamModules } from "@/features/team-context/server/teamModules";
 
 type DefBody = {
     teamId?: string;
@@ -47,6 +48,10 @@ export async function GET(req: NextRequest) {
 
     try {
         const svc = createServiceSupabaseClient();
+        // 모듈이 꺼진 팀은 막는다 (db/V83 — service_role 은 RLS 를 거치지 않는다)
+        if (!(await loadEnabledTeamModules(svc, teamId)).has("setting_info")) {
+            return NextResponse.json({ message: "세팅 정보를 쓰지 않는 팀입니다" }, { status: 403 });
+        }
         const { data, error } = await svc
             .from("project_field_definitions")
             .select("*")
@@ -106,6 +111,10 @@ export async function POST(req: NextRequest) {
 
     try {
         const svc = createServiceSupabaseClient();
+        // 모듈이 꺼진 팀은 막는다 (db/V83 — service_role 은 RLS 를 거치지 않는다)
+        if (!(await loadEnabledTeamModules(svc, teamId)).has("setting_info")) {
+            return NextResponse.json({ message: "세팅 정보를 쓰지 않는 팀입니다" }, { status: 403 });
+        }
 
         // 다른 팀 프로젝트에 필드 정의를 만들지 못하도록 소속 확인
         const { data: project, error: projectErr } = await svc
@@ -186,6 +195,10 @@ export async function PATCH(req: NextRequest) {
 
     try {
         const svc = createServiceSupabaseClient();
+        // 모듈이 꺼진 팀은 막는다 (db/V83 — service_role 은 RLS 를 거치지 않는다)
+        if (!(await loadEnabledTeamModules(svc, teamId)).has("setting_info")) {
+            return NextResponse.json({ message: "세팅 정보를 쓰지 않는 팀입니다" }, { status: 403 });
+        }
 
         // 필드 유형 변경(secret → text 등)·순서 변경도 세팅 정보 변경이므로 TOTP 를 요구한다
         const totpDenied = await enforceTotp(svc, req, teamId, profileId);
@@ -278,6 +291,10 @@ export async function DELETE(req: NextRequest) {
 
     try {
         const svc = createServiceSupabaseClient();
+        // 모듈이 꺼진 팀은 막는다 (db/V83 — service_role 은 RLS 를 거치지 않는다)
+        if (!(await loadEnabledTeamModules(svc, teamId)).has("setting_info")) {
+            return NextResponse.json({ message: "세팅 정보를 쓰지 않는 팀입니다" }, { status: 403 });
+        }
 
         // 정의 삭제는 값·이력까지 지우므로(cascade) TOTP 를 요구한다
         const totpDenied = await enforceTotp(svc, req, teamId, profileId);
