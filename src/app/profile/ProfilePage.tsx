@@ -1260,6 +1260,7 @@ export default function ProfilePage() {
                                     ) : historyView === "effort" ? (
                                         <EffortCalendar
                                             tasks={tasks.filter((t) => t.member === member)}
+                                            teamId={teamId}
                                             canEditTask={(t) => canEditHistoryTask(t.member ?? "")}
                                             onEditTask={setHistoryEditTask}
                                             onToast={showToastMsg}

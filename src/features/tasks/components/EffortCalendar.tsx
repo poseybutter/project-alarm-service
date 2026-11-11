@@ -6,6 +6,7 @@ import type { Task } from "@/shared/types";
 import { taskFilterProjectSelectStyles } from "@/shared/styles/reactSelectStyles";
 import { isHoliday, ymdWeekday } from "@/shared/utils/holidays";
 import { formatDuration, monthBreakdown, monthEffort, taskEffortSegments } from "../effortAttribution";
+import { useHolidays } from "../hooks/useHolidays";
 
 /** 하루 근무 시간(분) — 넘으면 공수 중복 입력 의심 */
 const DAY_LIMIT_MINUTES = 480;
@@ -45,9 +46,9 @@ function heatClass(minutes: number) {
 }
 
 /** 일별 칸 요일 색 — 일·공휴일 빨강, 토 파랑 */
-function dayTone(ymd: string) {
+function dayTone(ymd: string, holidays?: ReadonlySet<string>) {
     const wd = ymdWeekday(ymd);
-    if (wd === 0 || isHoliday(ymd)) return "text-red-500";
+    if (wd === 0 || isHoliday(ymd, holidays)) return "text-red-500";
     if (wd === 6) return "text-blue-500";
     return "text-stone-600";
 }
@@ -60,6 +61,7 @@ function rangeLabel(start: string | null, end: string | null) {
 type Props = {
     /** 본인 업무 (전 기간) */
     tasks: Task[];
+    teamId: string | null;
     canEditTask: (task: Task) => boolean;
     onEditTask: (task: Task) => void;
     onToast: (message: string) => void;
@@ -69,7 +71,7 @@ type Props = {
  * 공수 달력 + 프로젝트별 월 공수 목록.
  * 귀속 규칙은 effortAttribution (근무일 균등 배분, 세부 항목 일정 우선).
  */
-export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast }: Props) {
+export default function EffortCalendar({ tasks, teamId, canEditTask, onEditTask, onToast }: Props) {
     const [calProj, setCalProj] = useState("");
     const [listProj, setListProj] = useState("");
     const [month, setMonth] = useState(() => new Date());
@@ -82,6 +84,7 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
     const monthStart = `${year}-${pad2(monthIndex + 1)}-01`;
     const monthEnd = `${year}-${pad2(monthIndex + 1)}-${pad2(lastDate)}`;
     const monthLabel = `${year}년 ${monthIndex + 1}월`;
+    const holidays = useHolidays(teamId, year);
 
     // 달력 선택 — 내 전체 프로젝트
     const calProjectOptions = useMemo(
@@ -92,18 +95,18 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
         [tasks],
     );
     const calTasks = useMemo(() => (calProj ? tasks.filter((t) => t.proj === calProj) : tasks), [tasks, calProj]);
-    const calendarEffort = useMemo(() => monthEffort(calTasks, monthStart, monthEnd), [calTasks, monthStart, monthEnd]);
+    const calendarEffort = useMemo(() => monthEffort(calTasks, monthStart, monthEnd, holidays.dates), [calTasks, monthStart, monthEnd, holidays.dates]);
 
     // 목록 선택 — 그 달에 공수가 있는 프로젝트만. 달을 옮겨 없는 프로젝트가 되면 전체로 본다
-    const monthAll = useMemo(() => monthEffort(tasks, monthStart, monthEnd), [tasks, monthStart, monthEnd]);
+    const monthAll = useMemo(() => monthEffort(tasks, monthStart, monthEnd, holidays.dates), [tasks, monthStart, monthEnd, holidays.dates]);
     const listProjectOptions = monthAll.projects
         .map((p) => p.proj)
         .sort((a, b) => a.localeCompare(b, "ko"))
         .map((p) => ({ value: p, label: p }));
     const activeListProj = listProjectOptions.some((o) => o.value === listProj) ? listProj : "";
     const effort = useMemo(
-        () => (activeListProj ? monthEffort(tasks.filter((t) => (t.proj || "(프로젝트 없음)") === activeListProj), monthStart, monthEnd) : monthAll),
-        [activeListProj, tasks, monthStart, monthEnd, monthAll],
+        () => (activeListProj ? monthEffort(tasks.filter((t) => (t.proj || "(프로젝트 없음)") === activeListProj), monthStart, monthEnd, holidays.dates) : monthAll),
+        [activeListProj, tasks, monthStart, monthEnd, monthAll, holidays.dates],
     );
 
     // 달력 그리드 (일요일 시작)
@@ -129,7 +132,7 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
 
     const daySegments = selectedDay
         ? calTasks.flatMap((t) =>
-              taskEffortSegments(t)
+              taskEffortSegments(t, holidays.dates)
                   .map((seg) => ({ seg, minutes: seg.days.find((d) => d.date === selectedDay)?.minutes ?? 0 }))
                   .filter((x) => x.minutes > 0),
           )
@@ -213,7 +216,7 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
                             {wk.map((day, di) => {
                                 if (day === null) return <span key={di} className="min-h-[3.5rem]" />;
                                 const key = `${year}-${pad2(monthIndex + 1)}-${pad2(day)}`;
-                                const off = di === 0 || di === 6 || isHoliday(key);
+                                const off = di === 0 || di === 6 || isHoliday(key, holidays.dates);
                                 const cell = calendarEffort.days.get(key);
                                 const over = !!cell && cell.minutes > DAY_LIMIT_MINUTES;
                                 const isSelected = selectedDay === key;
@@ -226,7 +229,7 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
                                         title={over ? `하루 ${formatDuration(DAY_LIMIT_MINUTES)}를 넘어요 — 공수가 겹치게 입력됐는지 확인해 주세요` : undefined}
                                         className={`flex flex-col items-center justify-start py-1.5 min-h-[3.5rem] rounded-lg transition-colors ${isSelected ? "bg-amber-50 ring-1 ring-amber-400" : cell ? "hover:bg-stone-50 cursor-pointer" : "cursor-default"} ${off && !cell ? "opacity-40" : ""}`}
                                     >
-                                        <span className={`text-[13px] font-medium ${di === 0 || isHoliday(key) ? "text-red-400" : di === 6 ? "text-blue-400" : "text-stone-600"}`}>
+                                        <span className={`text-[13px] font-medium ${di === 0 || isHoliday(key, holidays.dates) ? "text-red-400" : di === 6 ? "text-blue-400" : "text-stone-600"}`}>
                                             {day}
                                         </span>
                                         {cell && (
@@ -241,6 +244,7 @@ export default function EffortCalendar({ tasks, canEditTask, onEditTask, onToast
                     ))}
                     <p className="mt-1 px-1 text-[11px] text-stone-400">
                         ≈ 여러 날에 걸친 공수를 근무일(주말·공휴일 제외)에 나눈 값 · 빨간색은 하루 {formatDuration(DAY_LIMIT_MINUTES)} 초과
+                        {holidays.source && <> · 공휴일 {holidays.source === "google" ? "Google 캘린더" : "기본 목록"}</>}
                     </p>
                 </div>
 

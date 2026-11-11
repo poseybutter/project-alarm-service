@@ -1301,3 +1301,42 @@ export async function getTeamCalendarAccessToken(
 ) {
     return getValidCalendarAccessToken(supabase, teamId, connection);
 }
+
+/** Google 공개 캘린더 "대한민국의 휴일" (공휴일 + 기념일이 섞여 있다) */
+export const KOREAN_HOLIDAY_CALENDAR_ID = "ko.south_korea#holiday@group.v.calendar.google.com";
+
+export type GoogleHolidayEvent = { date: string; name: string; description: string };
+
+/** 한 해의 "대한민국의 휴일" 종일 일정. 여러 날 일정은 날짜별로 펼친다 */
+export async function fetchKoreanHolidayEvents(accessToken: string, year: number) {
+    const params = new URLSearchParams({
+        singleEvents: "true",
+        orderBy: "startTime",
+        maxResults: "250",
+        timeMin: `${year}-01-01T00:00:00+09:00`,
+        timeMax: `${year + 1}-01-01T00:00:00+09:00`,
+    });
+    const res = await fetchWithTimeout(
+        `${GOOGLE_CALENDAR_BASE_URL}/calendars/${encodeURIComponent(KOREAN_HOLIDAY_CALENDAR_ID)}/events?${params.toString()}`,
+        { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+    if (res.status === 401) throw new GoogleCalendarUnauthorizedError();
+    const json = await res.json();
+    if (!res.ok) {
+        throw new Error(json.error?.message || "Failed to fetch holiday calendar");
+    }
+    const events: GoogleHolidayEvent[] = [];
+    for (const item of (json.items ?? []) as (GoogleCalendarEvent & { description?: string })[]) {
+        const start = item.start?.date;
+        if (!start) continue;
+        // 종일 일정의 end.date 는 다음 날(미포함)
+        const end = item.end?.date ?? start;
+        let d = start;
+        do {
+            events.push({ date: d, name: item.summary ?? "", description: item.description ?? "" });
+            const [y, m, day] = d.split("-").map(Number);
+            d = new Date(Date.UTC(y, m - 1, day + 1)).toISOString().slice(0, 10);
+        } while (d < end);
+    }
+    return events;
+}
