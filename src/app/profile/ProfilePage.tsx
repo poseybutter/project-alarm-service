@@ -500,7 +500,7 @@ export default function ProfilePage() {
                     </div>
                 </div>
 
-                <div className="max-w-2xl mx-auto px-4 pt-4 pb-24">
+                <div className={`max-w-2xl mx-auto px-4 pt-4 pb-24 ${tab === "history" ? "lg:max-w-5xl" : ""}`}>
                     {/* 프로필 카드 */}
                     <div className="bg-white rounded-2xl border border-stone-200 p-5 mb-4 text-center">
                         {/* 아바타 */}

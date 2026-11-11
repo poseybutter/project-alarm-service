@@ -21,6 +21,12 @@ export function useHolidays(teamId: string | null, year: number) {
     });
     const datesKey = results.map((r) => r.data?.dates.join(",") ?? "").join("|");
     const dates = useMemo(() => new Set(datesKey.split(/[|,]/).filter(Boolean)), [datesKey]);
+    // 응답이 없으면(로딩·실패) 코드 목록 이름을 쓴다 — staticHolidayName
+    const namesKey = results.map((r) => JSON.stringify(r.data?.names ?? {})).join("|");
+    const names = useMemo(
+        () => new Map(namesKey.split("|").flatMap((json) => Object.entries(JSON.parse(json) as Record<string, string>))),
+        [namesKey],
+    );
     const current = results[1]?.data;
-    return { dates, source: current?.source ?? null, reason: current?.reason };
+    return { dates, names, source: current?.source ?? null, reason: current?.reason };
 }
