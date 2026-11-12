@@ -6,6 +6,14 @@
       "schedule": "30 23 * * 0-4"
     },
     {
+      "path": "/api/agents/notifications/morning?run=retry-0900",
+      "schedule": "0 0 * * 1-5"
+    },
+    {
+      "path": "/api/agents/notifications/morning?run=retry-1000",
+      "schedule": "0 1 * * 1-5"
+    },
+    {
       "path": "/api/seasons/close",
       "schedule": "59 14 * * *"
     },

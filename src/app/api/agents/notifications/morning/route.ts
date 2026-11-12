@@ -35,6 +35,14 @@ export const maxDuration = 60;
 
 /** 멤버별 브리핑 동시 처리 한도. 멤버당 Google 호출은 개인 캘린더 1회 수준이라 낮게 잡는다. */
 const MEMBER_CONCURRENCY = 3;
+/** 팀 동시 처리 한도 — 팀마다 연결 계정이 달라 Google 한도가 섞이지 않는다. 전체 동시 호출 ≤ 팀 × 멤버 */
+const TEAM_CONCURRENCY = 2;
+/**
+ * 새 멤버 처리를 시작하는 시간 예산(ms). 멤버 하나는 최악 캘린더 15초 + Chat 10초라
+ * maxDuration(60초) 안에 끝나도록 여유를 둔다. 넘기면 time_budget 으로 건너뛰고,
+ * 다음 크론 실행(vercel.json 재시도 일정)이 이어서 보낸다 — 발송 기록(dedupe_key)으로 중복은 막힌다.
+ */
+const TIME_BUDGET_MS = 35_000;
 
 type NotificationSetting = {
     member: string;
@@ -216,6 +224,7 @@ async function processTeam(
     teamId: string,
     forceSend: boolean,
     today: string,
+    outOfTime: () => boolean,
 ): Promise<BriefingOutcome[]> {
     // 알림 에이전트 모듈이 꺼진 팀에는 아침 브리핑을 보내지 않는다
     const modules = await loadEnabledTeamModules(supabase, teamId);
@@ -275,6 +284,9 @@ async function processTeam(
     const processTarget = async (
         setting: NotificationSetting,
     ): Promise<BriefingOutcome> => {
+        if (outOfTime()) {
+            return { kind: "skipped", member: setting.member, reason: "time_budget" };
+        }
         try {
             if (!forceSend && !isDueNow(setting.morning_send_time)) {
                 return {
@@ -491,6 +503,8 @@ async function handleMorningBriefings(req: NextRequest) {
     if (!rate.allowed) return rateLimitResponse(rate.retryAfterSeconds);
 
     const supabase = createServiceSupabaseClient();
+    const startedAt = Date.now();
+    const outOfTime = () => Date.now() - startedAt > TIME_BUDGET_MS;
 
     try {
         const today = todayKstYmd();
@@ -517,13 +531,28 @@ async function handleMorningBriefings(req: NextRequest) {
         const { data: teamRows, error: teamError } = await supabase
             .from("teams")
             .select("id")
-            .eq("status", "active");
+            .eq("status", "active")
+            .order("id", { ascending: true });
         if (teamError) throw teamError;
         const activeTeamIds = (teamRows ?? []).map((r) => String(r.id));
 
-        // 팀별 순차 처리 (팀 간 Google API 한도 격리)
-        for (const teamId of activeTeamIds) {
-            const outcomes = await processTeam(supabase, teamId, forceSend, today);
+        // 팀을 동시에 처리하되, 한 팀의 실패가 다른 팀 발송을 막지 않게 팀 안에서 잡는다
+        const teamOutcomes = await mapWithConcurrency(
+            activeTeamIds,
+            TEAM_CONCURRENCY,
+            async (teamId): Promise<BriefingOutcome[]> => {
+                if (outOfTime()) {
+                    return [{ kind: "skipped", member: `team:${teamId}`, reason: "time_budget" }];
+                }
+                try {
+                    return await processTeam(supabase, teamId, forceSend, today, outOfTime);
+                } catch (err) {
+                    console.error(`[morning-briefing:${teamId}] 팀 처리 실패`, err);
+                    return [{ kind: "skipped", member: `team:${teamId}`, reason: "team_failed" }];
+                }
+            },
+        );
+        for (const outcomes of teamOutcomes) {
             for (const outcome of outcomes) {
                 if (outcome.kind === "sent") {
                     sent.push({ member: outcome.member, title: outcome.title });
