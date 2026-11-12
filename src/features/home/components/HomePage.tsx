@@ -205,7 +205,7 @@ const EMPTY_PROJECTS: Project[] = [];
 export default function HomePage() {
     const {
         member,
-        members,
+        assignableMembers: members,
         playerId,
         teamId,
         teams,

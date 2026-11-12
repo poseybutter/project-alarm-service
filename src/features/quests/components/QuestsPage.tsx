@@ -19,7 +19,8 @@ import {
 
 export default function QuestsPage() {
   // viewer·게스트는 읽기 전용 — 추가/완료/삭제 컨트롤을 숨긴다
-  const { member, members, memberOptions, teamId, playerId, role, canWrite } = useAuth()
+  // 퀘스트 담당자·팀원 탭은 뷰어 제외 구성원
+  const { member, assignableMembers: members, assignableMemberOptions: memberOptions, teamId, playerId, role, canWrite } = useAuth()
   const memberOptionNames = memberOptions.map(o => o.name)
   const [filter, setFilter]     = useState('')
   const [showModal, setShowModal] = useState(false)

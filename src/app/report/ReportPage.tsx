@@ -473,7 +473,7 @@ const EMPTY_ASSIGN_FORM: {
 };
 
 export default function ReportPage() {
-    const { member: currentMember, members, role, teamId, weekStartDow } = useAuth();
+    const { member: currentMember, members, assignableMembers, role, teamId, weekStartDow } = useAuth();
     // 뷰어·게스트는 읽기 전용
     const canWrite =
         (role === "admin" || role === "member") && currentMember !== "GUEST";
@@ -1327,8 +1327,9 @@ export default function ReportPage() {
     function openEditAssignment(a: Assignment) {
         setEditAssignment(a);
         const raw = Array.isArray(a.members) ? [...a.members] : [];
-        const core = raw.filter((x) => members.includes(x));
-        const extra = raw.filter((x) => !members.includes(x));
+        // 선택 칸은 뷰어 제외 구성원 — 그 밖의 이름(뷰어·퇴장자)은 직접 입력 칸으로 보존한다
+        const core = raw.filter((x) => assignableMembers.includes(x));
+        const extra = raw.filter((x) => !assignableMembers.includes(x));
         setAssignForm({
             type: a.type || "프로젝트",
             name: a.name || "",
@@ -2511,7 +2512,7 @@ export default function ReportPage() {
                                         담당자
                                     </label>
                                     <div className="grid grid-cols-5 gap-2">
-                                        {members.map((name) => {
+                                        {assignableMembers.map((name) => {
                                             const on =
                                                 assignForm.members.includes(
                                                     name,

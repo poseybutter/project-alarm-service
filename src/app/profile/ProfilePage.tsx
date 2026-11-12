@@ -108,6 +108,8 @@ export default function ProfilePage() {
         member,
         members,
         memberOptions,
+        assignableMembers,
+        assignableMemberOptions,
         refreshAvatar,
         role,
         teamId,
@@ -228,18 +230,18 @@ export default function ProfilePage() {
 
     const router = useRouter();
 
-    // 이번 달 EXP 랭킹 — 현재 팀의 활성 구성원(team-context memberOptions)만 포함
+    // 이번 달 EXP 랭킹 — 현재 팀의 활성 구성원 중 뷰어 제외(assignableMemberOptions)만 포함
     const rankingPlayers = useMemo(() => {
         const activeIds = new Set(
-            memberOptions
+            assignableMemberOptions
                 .map((m) => m.id)
                 .filter((id): id is number => id != null),
         );
         const nameOnlyMembers = new Set(
-            memberOptions.filter((m) => m.id == null).map((m) => m.name),
+            assignableMemberOptions.filter((m) => m.id == null).map((m) => m.name),
         );
         // memberOptions 가 비어 있으면(구버전 응답 등) 활성 구성원 이름 목록으로 대체
-        const activeNames = new Set(members);
+        const activeNames = new Set(assignableMembers);
         const useNames = activeIds.size === 0 && nameOnlyMembers.size === 0;
         return players
             .filter((p) =>
@@ -248,7 +250,7 @@ export default function ProfilePage() {
                     : activeIds.has(p.id) || nameOnlyMembers.has(p.name),
             )
             .sort((a, b) => b.month_exp - a.month_exp);
-    }, [players, memberOptions, members]);
+    }, [players, assignableMemberOptions, assignableMembers]);
 
     // 팀/멤버 전환 시 렌더 중에 이전 시즌 이력 초기화
     const seasonHistoryKey = `${teamId ?? ""}|${member ?? ""}`;
