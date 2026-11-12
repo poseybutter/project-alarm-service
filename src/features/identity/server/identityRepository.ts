@@ -58,11 +58,14 @@ export async function resolveTeamMember(
   const { data: tmRow, error: tmError } = await client
     .from("team_memberships")
     .select(
-      "id, role, legacy_player_id, profiles!inner(display_name, email)",
+      "id, role, legacy_player_id, profiles!inner(display_name, email, account_status)",
     )
     .eq("team_id", teamId)
     // 의도적 active 필터: 정지된 멤버의 API 접근을 차단 (기존 일부 players 쿼리는 필터 없었으나 정규화)
     .eq("status", "active")
+    // 계정 정지(V70)는 멤버십을 그대로 두고 profiles 만 바꾼다 — 활성 구성원 = 활성 멤버십 + 활성 계정
+    // (docs/adr/팀-사용자-판정-기준.md)
+    .eq("profiles.account_status", "active")
     .eq("profiles.email", email.toLowerCase())
     .maybeSingle();
 
@@ -109,10 +112,12 @@ export async function listActiveTeamMembers(
   const queryMemberships = (withSortOrder: boolean) => {
     let query = client
       .from("team_memberships")
-      .select("id, role, legacy_player_id, profiles!inner(display_name, email)")
+      .select("id, role, legacy_player_id, profiles!inner(display_name, email, account_status)")
       .eq("team_id", teamId)
       // 의도적 active 필터: 정지된 멤버 제외 (기존 일부 players 쿼리는 필터 없었으나 정규화)
-      .eq("status", "active");
+      .eq("status", "active")
+      // 계정 정지(V70)된 사용자 제외 — 아침 브리핑·일정 참석자·제안 수신자 등에서 빠진다
+      .eq("profiles.account_status", "active");
     if (withSortOrder) query = query.order("sort_order", { ascending: true });
     // id를 보조 정렬 키로 둬 같은 sort_order에서도 순서가 결정적이도록 한다
     return query.order("id", { ascending: true });
