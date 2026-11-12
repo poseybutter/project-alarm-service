@@ -11,7 +11,7 @@
     },
     {
       "path": "/api/players/reset-exp?type=monthly",
-      "schedule": "1 15 1 * *"
+      "schedule": "1 15 * * *"
     },
     {
       "path": "/api/players/reset-exp?type=weekly",

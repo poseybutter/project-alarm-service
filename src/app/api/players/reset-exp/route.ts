@@ -1,5 +1,6 @@
 /**
  * GET /api/players/reset-exp?type=monthly  → month_exp 전체 초기화 (매월 1일 00:01 KST)
+ *   크론 표현식(UTC)으로는 KST 1일을 지정할 수 없어 매일 00:01 KST 에 호출하고, 1일이 아니면 건너뛴다 (200)
  * GET /api/players/reset-exp?type=weekly   → week_exp  전체 초기화 (매주 월요일 00:01 KST)
  *
  * 인증: Authorization: Bearer $CRON_SECRET
@@ -52,10 +53,7 @@ export async function GET(req: NextRequest) {
     const kstDow = new Date(kst).getUTCDay(); // 0=일
 
     if (type === "monthly" && kstDay !== 1) {
-        return NextResponse.json(
-            { error: `KST 기준 오늘은 ${kst}(${kstDay}일)로 월 초기화 대상이 아닙니다` },
-            { status: 400 },
-        );
+        return NextResponse.json({ skipped: true, message: `KST 기준 오늘은 ${kst}(${kstDay}일)로 월 초기화 대상이 아닙니다` });
     }
     if (type === "weekly" && kstDow !== 1) {
         return NextResponse.json(
@@ -78,6 +76,8 @@ export async function GET(req: NextRequest) {
     }
 
     let totalCount = 0;
+    // 한 팀이 실패해도 나머지 팀은 초기화한다
+    const failedTeams: string[] = [];
     for (const team of teams ?? []) {
         const { error, data } = await supabase
             .from("players")
@@ -87,12 +87,19 @@ export async function GET(req: NextRequest) {
         const count = data?.length ?? 0;
         if (error) {
             console.error(`[reset-exp] ${type} 실패 (team: ${team.id})`, error);
-            return NextResponse.json({ error: error.message }, { status: 500 });
+            failedTeams.push(team.id);
+            continue;
         }
         totalCount += count;
         console.log(`[reset-exp] ${type} team:${team.id} — ${count}명 초기화`);
     }
 
+    if (failedTeams.length > 0) {
+        return NextResponse.json(
+            { error: `${type} EXP 초기화 일부 실패`, failedTeams, count: totalCount },
+            { status: 500 },
+        );
+    }
     console.log(`[reset-exp] ${type} 완료 — 총 ${totalCount}명 초기화`);
     return NextResponse.json({ message: `${type} EXP 초기화 완료`, count: totalCount });
 }
