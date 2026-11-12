@@ -44,6 +44,8 @@ export type Player = {
     exp: number;
     month_exp: number;
     week_exp?: number;
+    /** 직전 주 week_exp — 주간 초기화 때 보관 (db/V87) */
+    last_week_exp?: number;
     level: number;
     role?: string | null;
     icons: string[];

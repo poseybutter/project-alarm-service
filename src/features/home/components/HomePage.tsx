@@ -418,7 +418,7 @@ export default function HomePage() {
             try {
                 const { data: players, error: pErr } = await supabase
                     .from("players")
-                    .select("name, week_exp")
+                    .select("name, last_week_exp")
                     .eq("team_id", teamId);
                 if (pErr || !players?.length) {
                     sessionStorage.removeItem(lockKey);
@@ -458,7 +458,8 @@ export default function HomePage() {
                 for (const pl of players) {
                     const name = pl.name as string;
                     if (activeMembers.size > 0 && !activeMembers.has(name)) continue;
-                    const weekExp = Number(pl.week_exp ?? 0);
+                    // 주간 초기화(주 시작일 00:01 KST)가 옮겨 둔 지난주 EXP — db/V87
+                    const weekExp = Number(pl.last_week_exp ?? 0);
                     const taskCount = countByMember[name] ?? 0;
                     const score = weekExp + taskCount * 50;
                     if (
