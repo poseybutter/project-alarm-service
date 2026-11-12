@@ -1,7 +1,8 @@
 /**
  * GET /api/players/reset-exp?type=monthly  → month_exp 전체 초기화 (매월 1일 00:01 KST)
  *   크론 표현식(UTC)으로는 KST 1일을 지정할 수 없어 매일 00:01 KST 에 호출하고, 1일이 아니면 건너뛴다 (200)
- * GET /api/players/reset-exp?type=weekly   → week_exp  전체 초기화 (매주 월요일 00:01 KST)
+ * GET /api/players/reset-exp?type=weekly   → 주간 시작 요일이 오늘인 팀의 week_exp 를 last_week_exp 로 옮기고 초기화
+ *   (팀별 teams.week_start_dow — db/V85, db/V87 reset_team_week_exp). 매일 00:01 KST 에 호출한다
  *
  * 인증: Authorization: Bearer $CRON_SECRET
  */
@@ -55,36 +56,38 @@ export async function GET(req: NextRequest) {
     if (type === "monthly" && kstDay !== 1) {
         return NextResponse.json({ skipped: true, message: `KST 기준 오늘은 ${kst}(${kstDay}일)로 월 초기화 대상이 아닙니다` });
     }
-    if (type === "weekly" && kstDow !== 1) {
-        return NextResponse.json(
-            { error: `KST 기준 오늘은 ${kst}(요일:${kstDow})로 주간 초기화 대상이 아닙니다` },
-            { status: 400 },
-        );
-    }
 
     const supabase = createServiceSupabaseClient();
-    const field = type === "monthly" ? "month_exp" : "week_exp";
 
     // 활성 팀별로 리셋하여 팀 간 격리 유지 + 팀별 결과 로깅
-    const { data: teams, error: teamError } = await supabase
+    const { data: activeTeams, error: teamError } = await supabase
         .from("teams")
-        .select("id")
+        .select("id, week_start_dow")
         .eq("status", "active");
     if (teamError) {
         console.error(`[reset-exp] 팀 목록 조회 실패`, teamError);
         return NextResponse.json({ error: teamError.message }, { status: 500 });
     }
+    // 주간은 오늘이 팀 주간 시작 요일인 팀만 — MVP 팝업은 그날 last_week_exp 를 읽는다
+    const teams = (activeTeams ?? []).filter(
+        (team) => type === "monthly" || team.week_start_dow === kstDow,
+    );
 
     let totalCount = 0;
     // 한 팀이 실패해도 나머지 팀은 초기화한다
     const failedTeams: string[] = [];
-    for (const team of teams ?? []) {
-        const { error, data } = await supabase
-            .from("players")
-            .update({ [field]: 0 })
-            .eq("team_id", team.id)
-            .select("id");
-        const count = data?.length ?? 0;
+    for (const team of teams) {
+        const { error, count } =
+            type === "monthly"
+                ? await supabase
+                      .from("players")
+                      .update({ month_exp: 0 })
+                      .eq("team_id", team.id)
+                      .select("id")
+                      .then(({ data, error }) => ({ error, count: data?.length ?? 0 }))
+                : await supabase
+                      .rpc("reset_team_week_exp", { p_team_id: team.id })
+                      .then(({ data, error }) => ({ error, count: Number(data ?? 0) }));
         if (error) {
             console.error(`[reset-exp] ${type} 실패 (team: ${team.id})`, error);
             failedTeams.push(team.id);
