@@ -10,7 +10,7 @@ import { supabase } from "@/infrastructure/supabase/client";
 import type { Project, ContentItem } from "@/shared/types";
 import type { TeamMemberOption } from "@/features/team-context/types";
 import { findProjectId, findTeamMemberId } from "@/shared/utils/utils";
-import { contentItemsPayload } from "@/shared/utils/contentItems";
+import { contentItemsPayload, taskPeriodFromWorkRange } from "@/shared/utils/contentItems";
 import { getMemberColors, TASK_TYPE_OPTIONS, TASK_PRIORITY_OPTIONS } from "@/shared/constants";
 import { toLocalYmd } from "@/shared/utils/toLocalYmd";
 import Avatar from "@/components/Avatar";
@@ -459,7 +459,12 @@ export default function AddTaskModal({
                     </div>
                     <TaskContentInputs
                         items={form.contentItems}
-                        onChange={(contentItems) => setForm({ ...form, contentItems })}
+                        onChange={(contentItems) => {
+                            // 작업 기간이 바뀌면 업무 기간을 그 범위로 채운다 (직접 수정 가능)
+                            const period = taskPeriodFromWorkRange(form.contentItems, contentItems);
+                            if (period) setFormDateRange(period);
+                            setForm({ ...form, contentItems });
+                        }}
                         placeholder="예: 메인 슬라이드 리브리핑"
                     />
                     {/* 기간 선택 모달 */}

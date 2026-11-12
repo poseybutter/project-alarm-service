@@ -385,7 +385,6 @@ export default function TasksPage() {
                         ))}
                         </>
                     )}
-                    <div className="h-24" />
                 </div>
 
                 {showModal && canWrite && (

@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { supabase } from "@/infrastructure/supabase/client";
 import type { Task, Project, ContentItem } from "@/shared/types";
 import { findProjectId, normalizeProject } from "@/shared/utils/utils";
-import { getContentItems, contentItemsPayload } from "@/shared/utils/contentItems";
+import { getContentItems, contentItemsPayload, taskPeriodFromWorkRange } from "@/shared/utils/contentItems";
 import { useAuth } from "@/components/AuthProvider";
 import { DatePickerCaption } from "@/components/DatePickerCaption";
 import { DayPicker, DateRange } from "react-day-picker";
@@ -555,12 +555,15 @@ export default function TaskEditModal({
                     </div>
                     <TaskContentInputs
                         items={editForm.contentItems}
-                        onChange={(contentItems) =>
+                        onChange={(contentItems) => {
+                            // 작업 기간이 바뀌면 업무 기간을 그 범위로 채운다 (직접 수정 가능)
+                            const period = taskPeriodFromWorkRange(editForm.contentItems, contentItems);
+                            if (period) setEditDateRange(period);
                             setEditForm({
                                 ...editForm,
                                 contentItems,
-                            })
-                        }
+                            });
+                        }}
                     />
                     <div className="relative z-20">
                         <label className="text-xs font-medium text-stone-500 block mb-1.5">
