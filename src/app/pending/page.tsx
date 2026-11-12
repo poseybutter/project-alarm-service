@@ -8,6 +8,13 @@ import { useAuth } from "@/components/AuthProvider";
 import { GameButton } from "@/components/auth/GameButton";
 import { Hourglass } from "@/components/auth/Pix";
 import { AuthLogo, Chip } from "@/components/auth/atoms";
+import { forgetJoinTeam, isValidJoinTeamId, readJoinTeam } from "@/shared/utils/joinTeamLink";
+
+type AccessRequestResponse = {
+    status?: "pending" | "not_pending";
+    requestedTeam?: { id: string; name: string } | null;
+    message?: string;
+};
 
 type MeResponse = {
     email?: string;
@@ -20,6 +27,45 @@ export default function PendingPage() {
     const { reloadTeamContext } = useAuth();
     const [sandFrame, setSandFrame] = useState(0);
     const [me, setMe] = useState<MeResponse | null>(null);
+    // 가입 요청 팀 — undefined: 확인 중, null: 팀 미지정
+    const [requestedTeam, setRequestedTeam] = useState<{ id: string; name: string } | null | undefined>(undefined);
+    const [joinError, setJoinError] = useState<string | null>(null);
+
+    // 팀 가입 링크로 들어왔으면 그 팀으로 요청하고, 아니면 현재 요청 팀을 보여 준다 (/api/access-request)
+    useEffect(() => {
+        let cancelled = false;
+        void (async () => {
+            const fromUrl = new URLSearchParams(window.location.search).get("team");
+            const teamId = isValidJoinTeamId(fromUrl) ? fromUrl : readJoinTeam();
+            try {
+                const res = teamId
+                    ? await fetch("/api/access-request", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ teamId }),
+                      })
+                    : await fetch("/api/access-request", { cache: "no-store" });
+                const data = (await res.json().catch(() => ({}))) as AccessRequestResponse;
+                if (cancelled) return;
+                // 처리됐거나(성공) 다시 시도해도 안 되는 링크(없는 팀·대기 아님)는 지운다
+                if (teamId && (res.ok || res.status === 404 || res.status === 409)) forgetJoinTeam();
+                if (res.ok) {
+                    setRequestedTeam(data.requestedTeam ?? null);
+                    return;
+                }
+                if (teamId) setJoinError(data.message ?? "가입 요청 팀을 저장하지 못했어요.");
+                // 실패하면 현재 요청 팀이라도 다시 확인한다
+                const current = await fetch("/api/access-request", { cache: "no-store" });
+                const currentData = (await current.json().catch(() => ({}))) as AccessRequestResponse;
+                if (!cancelled) setRequestedTeam(current.ok ? (currentData.requestedTeam ?? null) : null);
+            } catch {
+                if (!cancelled) setRequestedTeam(null);
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     // 모래시계 애니메이션
     useEffect(() => {
@@ -150,6 +196,21 @@ export default function PendingPage() {
                                 . 창을 닫았다가 나중에 다시 로그인해도
                                 괜찮아요.
                             </p>
+
+                            {requestedTeam !== undefined && (
+                                <div className={`mt-6 rounded-lg border-2 px-4 py-3 text-left text-[13px] leading-relaxed ${requestedTeam ? "border-emerald-300 bg-emerald-50 text-emerald-900" : "border-amber-300 bg-amber-50 text-amber-900"}`}>
+                                    {requestedTeam ? (
+                                        <>
+                                            <b>{requestedTeam.name}</b> 팀에 가입을 요청했어요. 그 팀 관리자가 승인하면 들어갈 수 있어요.
+                                        </>
+                                    ) : (
+                                        <>
+                                            <b>가입할 팀이 아직 정해지지 않았어요.</b> 팀 관리자에게 팀 가입 링크를 받아 열어 주세요.
+                                        </>
+                                    )}
+                                    {joinError && <span className="mt-1 block text-[12px] text-red-700">{joinError}</span>}
+                                </div>
+                            )}
 
                             <div className="mt-8 grid grid-cols-[1fr_24px_1fr_24px_1fr] items-center">
                                 {[
