@@ -1,8 +1,9 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { signInWithGoogle } from "@/infrastructure/supabase/auth";
+import { isValidJoinTeamId, rememberJoinTeam } from "@/shared/utils/joinTeamLink";
 import { GameButton } from "@/components/auth/GameButton";
 import { GameBar } from "@/components/auth/GameBar";
 import { Hero, Gem } from "@/components/auth/Pix";
@@ -32,6 +33,12 @@ function LoginContent() {
         ? (LOGIN_ERROR_MESSAGES[errorCode] ??
           "로그인 중 문제가 발생했어요. 다시 시도해주세요.")
         : null;
+    // 팀 가입 링크(/login?team=<id>) — 로그인 뒤 대기 화면이 이 팀으로 가입을 요청한다
+    const joinTeamId = searchParams.get("team");
+    const hasJoinLink = isValidJoinTeamId(joinTeamId);
+    useEffect(() => {
+        rememberJoinTeam(joinTeamId);
+    }, [joinTeamId]);
 
     return (
         <div
@@ -56,6 +63,11 @@ function LoginContent() {
                         <p className="text-[14px] text-stone-500 mt-2">
                             팀과 함께 업무를 관리하고 EXP를 쌓아보세요.
                         </p>
+                        {hasJoinLink && (
+                            <p className="mt-3 rounded-md border-2 border-amber-300 bg-amber-50 px-3 py-2 text-[13px] font-bold text-amber-900">
+                                팀 가입 링크로 들어왔어요. 처음 로그인하면 이 팀에 가입 요청이 전달돼요.
+                            </p>
+                        )}
                     </div>
 
                     <div className="flex flex-col gap-3">

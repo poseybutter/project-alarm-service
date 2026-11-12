@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, Search, ShieldAlert, X } from "lucide-react";
+import { Check, Link2, Search, ShieldAlert, X } from "lucide-react";
 import { useAdmin } from "@/features/admin/components/AdminShell";
 import {
   AdminButton,
@@ -16,6 +16,7 @@ import {
 } from "@/features/admin/components/AdminUi";
 import { useAdminResource } from "@/features/admin/hooks/useAdminResource";
 import type { AccessRequest, ApiFailure } from "@/features/admin/types";
+import { buildJoinTeamLink } from "@/shared/utils/joinTeamLink";
 
 type RequestsResponse = { requests: AccessRequest[] };
 type Filter = "pending" | "rejected" | "all";
@@ -42,6 +43,24 @@ export function RequestsPage() {
       Boolean(scope.teamId) &&
       scope.permissions.includes("requests.review"),
   );
+  // 팀 가입 링크 — 선택한 팀(또는 검토 가능한 팀이 하나뿐이면 그 팀). 링크로 가입하면 이 팀 요청으로 들어온다
+  const linkScope =
+    teamScopes.find((scope) => scope.teamId === selectedTeamId) ??
+    (teamScopes.length === 1 ? teamScopes[0] : null);
+  const [linkCopy, setLinkCopy] = useState<"idle" | "copied" | "failed">("idle");
+  async function copyJoinLink() {
+    if (!linkScope) return;
+    try {
+      await navigator.clipboard.writeText(
+        buildJoinTeamLink(window.location.origin, linkScope.teamId),
+      );
+      setLinkCopy("copied");
+    } catch {
+      setLinkCopy("failed");
+    }
+    window.setTimeout(() => setLinkCopy("idle"), 2000);
+  }
+
   const rows = useMemo(() => {
     const query = search.trim().toLowerCase();
     return (data?.requests ?? []).filter((request) => {
@@ -106,7 +125,19 @@ export function RequestsPage() {
   return (
     <AdminPage
       title="접근 요청"
-      description="신규 사용자의 소속 팀과 역할을 확인한 뒤 접근을 승인하거나 거절합니다."
+      description="신규 사용자의 소속 팀과 역할을 확인한 뒤 접근을 승인하거나 거절합니다. 팀 가입 링크로 가입한 요청은 그 팀 관리자에게 보입니다."
+      action={
+        linkScope ? (
+          <AdminButton type="button" onClick={() => void copyJoinLink()}>
+            {linkCopy === "copied" ? <Check size={15} aria-hidden /> : <Link2 size={15} aria-hidden />}
+            {linkCopy === "copied"
+              ? "복사했어요"
+              : linkCopy === "failed"
+                ? "복사하지 못했어요 — 브라우저 권한 확인"
+                : `${linkScope.label} 가입 링크 복사`}
+          </AdminButton>
+        ) : undefined
+      }
     >
       {successMessage && <SuccessMessage>{successMessage}</SuccessMessage>}
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
