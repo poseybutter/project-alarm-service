@@ -1,6 +1,6 @@
 import type { Task } from "@/shared/types";
-
-type WorkloadTask = Pick<Task, "start_date" | "end_date" | "workload" | "content_items">;
+import { addDaysYmd } from "@/shared/utils/holidays";
+import { minutesWithin, taskEffortSegments } from "./effortAttribution";
 
 /**
  * 업무의 실제 작업 범위 [start, end] (YYYY-MM-DD) — db/V84 work_start·work_end (업무 기간 + 세부 업무 작업 기간).
@@ -13,36 +13,23 @@ export function taskWorkRange(task: Pick<Task, "start_date" | "end_date" | "work
     return s && e ? { start: s.slice(0, 10), end: e.slice(0, 10) } : null;
 }
 
-/** [s, e] 가 [from, toExclusive) 와 겹치는지 (YYYY-MM-DD). 한쪽 날짜만 있으면 그 날 하루로 본다. */
-function overlaps(
-    start: string | null | undefined,
-    end: string | null | undefined,
-    from: string,
-    toExclusive: string,
-) {
-    const s = start || end;
-    const e = end || start;
-    return !!s && !!e && s < toExclusive && e >= from;
-}
-
 /**
- * 업무 하나가 [from, toExclusive) 기간에 차지하는 공수(분).
- * 프로필 공수 달력과 같은 기준이다 — 개별 일정이 있는 세부 항목은 그 일정으로, 없는 항목은 업무 일정으로 판정한다.
- * 기간에 걸치면 항목 공수 전체를 센다 (기간 비율로 나누지 않음 — 리포트 주간 집계와 같은 규칙).
+ * 업무 하나가 [from, toExclusive) 기간에 귀속되는 공수(분)와 추정 포함 여부.
+ * 공수 달력과 같은 근무일 균등 배분 규칙이다 — docs/adr/공수-날짜-귀속-규칙.md (계획 업무는 0).
+ * extraHolidays = 코드 목록 밖 공휴일 (useHolidays)
  */
-export function workloadInRange(task: WorkloadTask, from: string, toExclusive: string) {
-    const items = task.content_items && task.content_items.length > 0 ? task.content_items : null;
-    if (!items) {
-        return overlaps(task.start_date, task.end_date, from, toExclusive) ? task.workload || 0 : 0;
+export function workloadInRange(task: Task, from: string, toExclusive: string, extraHolidays?: ReadonlySet<string>) {
+    const to = addDaysYmd(toExclusive, -1);
+    let minutes = 0;
+    let estimated = false;
+    for (const seg of taskEffortSegments(task, extraHolidays)) {
+        const share = minutesWithin(seg.days, from, to);
+        if (share === 0) continue;
+        minutes += share;
+        // 기간 밖으로도 배분된 단위만 추정 — 기간 안에서 끝나면 합계는 입력 공수 그대로다
+        estimated ||= seg.estimated && share !== seg.minutes;
     }
-    const taskOverlaps = overlaps(task.start_date, task.end_date, from, toExclusive);
-    return items.reduce((sum, ci) => {
-        const hasOwnDates = !!(ci.start_date || ci.end_date);
-        const counted = hasOwnDates
-            ? overlaps(ci.start_date, ci.end_date, from, toExclusive)
-            : taskOverlaps;
-        return counted ? sum + (ci.workload || 0) : sum;
-    }, 0);
+    return { minutes, estimated };
 }
 
 /**
