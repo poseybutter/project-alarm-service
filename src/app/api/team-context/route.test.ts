@@ -180,6 +180,8 @@ describe("GET /api/team-context", () => {
         expect(body.role).toBe("admin");
         expect(body.member).toBe("구성원");
         expect(body.modules).toEqual(["tasks", "report"]);
+        // 공수 화면이 뷰어를 거르는 데 쓴다
+        expect(body.memberOptions).toEqual([{ id: 4, name: "구성원", role: "admin" }]);
     });
 
     // 회귀: team_modules 를 아직 적용하지 않은 환경에서 모든 기능이

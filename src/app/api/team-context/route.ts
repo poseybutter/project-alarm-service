@@ -132,6 +132,7 @@ async function loadTeamContext(requestedTeamId?: string, strictTeamSelection = f
     const memberOptions: TeamMemberOption[] = teamMembers.map((m) => ({
         id: m.legacyPlayerId,
         name: m.name,
+        role: m.role,
     }));
 
     // avatar: players.avatar_url이 쓰기 대상이므로 직접 조회하여 우선 적용

@@ -29,6 +29,8 @@ export type TeamContextOption = {
 export type TeamMemberOption = {
     id: number | null;
     name: string;
+    /** 팀 역할 — 뷰어는 업무를 쓰지 않으므로 공수 집계 화면에서 뺀다 (없으면 구성원으로 본다) */
+    role?: "admin" | "member" | "viewer";
 };
 
 export type TeamContextResponse = {
