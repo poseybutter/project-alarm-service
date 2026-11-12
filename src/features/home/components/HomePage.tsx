@@ -21,7 +21,7 @@ import {
 import AuthGuard from "@/components/AuthGuard";
 import Header from "@/components/Header";
 import type { Task, Project, ContentItem } from "@/shared/types";
-import { getContentItems, contentItemsPayload } from "@/shared/utils/contentItems";
+import { getContentItems, contentItemsPayload, taskPeriodFromWorkRange } from "@/shared/utils/contentItems";
 import {
     findProjectId,
     getDiff,
@@ -1318,12 +1318,15 @@ export default function HomePage() {
                                     </div>
                                     <TaskContentInputs
                                         items={editForm.contentItems}
-                                        onChange={(contentItems) =>
+                                        onChange={(contentItems) => {
+                                            // 작업 기간이 바뀌면 업무 기간을 그 범위로 채운다 (직접 수정 가능)
+                                            const period = taskPeriodFromWorkRange(editForm.contentItems, contentItems);
+                                            if (period) setEditDateRange(period);
                                             setEditForm({
                                                 ...editForm,
                                                 contentItems,
-                                            })
-                                        }
+                                            });
+                                        }}
                                     />
                                     <div className="relative z-20">
                                         <label className="mb-1.5 block text-xs font-medium text-stone-500">

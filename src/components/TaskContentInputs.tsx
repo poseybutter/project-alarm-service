@@ -176,7 +176,7 @@ function DateTag({ startDate, endDate, onChange }: {
                 <div className="mb-2 max-w-[17rem] px-1">
                     <p className="text-sm font-bold text-stone-800">작업 기간</p>
                     <p className="mt-0.5 text-[11px] leading-relaxed text-stone-500">
-                        이 세부 업무를 실제로 한 기간이에요. 공수는 이 기간의 근무일에 나눠 계산돼요. 비워 두면 업무 기간을 써요.
+                        이 세부 업무를 실제로 한 기간이에요. 공수는 이 기간의 근무일에 나눠 계산되고, 업무 기간도 작업 기간 범위로 채워져요(직접 수정 가능). 비워 두면 업무 기간을 써요.
                     </p>
                 </div>
                 <div className="flex justify-center">
