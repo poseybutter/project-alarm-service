@@ -799,7 +799,7 @@ export default function AgentsPage() {
                             <i className="ri-time-line text-base text-stone-400" />
                             <span className="font-bold text-stone-900">08:30</span>
                             <span className="text-xs text-stone-500">
-                                Vercel Hobby 환경에서는 팀 공통 시간으로 운영합니다.
+                                평일 아침 팀 공통 시간에 보내요.
                             </span>
                         </div>
                     </section>
