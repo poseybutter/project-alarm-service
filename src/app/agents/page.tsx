@@ -102,11 +102,13 @@ function cardHtmlToPlainText(value: string) {
 }
 
 export default function AgentsPage() {
-    const { role, member, members, teamId } = useAuth();
+    const { role, member, assignableMembers, teamId } = useAuth();
     const isAdmin = role === "admin";
+    // 담당자별 캘린더 ID 칸 — 업무 담당자가 될 수 없는 뷰어는 뺀다.
+    // 저장은 보낸 구성원만 처리하므로(빈 값 = 삭제) 뷰어에 이미 저장된 캘린더 ID 는 그대로 남는다.
     const teamEventMembers = useMemo(
-        () => members.filter((name) => name && name !== "GUEST"),
-        [members],
+        () => assignableMembers.filter((name) => name && name !== "GUEST"),
+        [assignableMembers],
     );
 
     const [suggestions, setSuggestions] = useState<AgentSuggestion[]>([]);
