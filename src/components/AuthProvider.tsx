@@ -32,6 +32,12 @@ type AuthContextType = {
     teams: TeamContextOption[];
     members: string[];
     memberOptions: TeamMemberOption[];
+    /**
+     * 업무를 맡는 구성원(뷰어 제외) — 담당자 선택·랭킹·공수처럼 "일하는 사람" 목록에 쓴다.
+     * 뷰어는 읽기 전용이라 0 값으로 끼면 오해를 부른다. 기존 데이터 표시(그룹·필터 결과)는 members 를 쓴다.
+     */
+    assignableMembers: string[];
+    assignableMemberOptions: TeamMemberOption[];
     modules: Set<ModuleKey>;
     /** 팀 주간 시작 요일 (0=일 … 6=토) */
     weekStartDow: number;
@@ -58,6 +64,8 @@ const AuthContext = createContext<AuthContextType>({
     teams: [],
     members: [],
     memberOptions: [],
+    assignableMembers: [],
+    assignableMemberOptions: [],
     modules: new Set(ALL_MODULES),
     weekStartDow: DEFAULT_WEEK_START_DOW,
     switchingTeam: false,
@@ -405,6 +413,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const canWrite = canWriteFor(role, member);
 
+    const assignableMemberOptions = useMemo(
+        () => memberOptions.filter((option) => option.role !== "viewer"),
+        [memberOptions],
+    );
+    const assignableMembers = useMemo(() => {
+        const viewers = new Set(memberOptions.filter((o) => o.role === "viewer").map((o) => o.name));
+        return members.filter((name) => !viewers.has(name));
+    }, [members, memberOptions]);
+
     const contextValue = useMemo<AuthContextType>(
         () => ({
             user,
@@ -417,6 +434,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             teams,
             members,
             memberOptions,
+            assignableMembers,
+            assignableMemberOptions,
             modules,
             weekStartDow,
             switchingTeam,
@@ -436,6 +455,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             member,
             memberOptions,
             members,
+            assignableMembers,
+            assignableMemberOptions,
             modules,
             playerId,
             refreshAvatar,

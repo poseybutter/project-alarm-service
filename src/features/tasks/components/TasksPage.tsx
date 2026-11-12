@@ -56,7 +56,8 @@ export default function TasksPage() {
     const {
         member: currentMember,
         members,
-        memberOptions,
+        assignableMembers: workMembers,
+        assignableMemberOptions,
         role,
         teamId,
         canWrite,
@@ -64,7 +65,8 @@ export default function TasksPage() {
     // viewer·게스트는 읽기 전용 — 추가/수정/삭제/상태 변경 컨트롤을 숨기거나 비활성화한다
     const canEditOrDelete = (taskMember: string) =>
         canWrite && (role === "admin" || taskMember === currentMember);
-    const memberOptionNames = memberOptions.map((o) => o.name);
+    // 업무 담당자 후보 — 뷰어 제외
+    const memberOptionNames = assignableMemberOptions.map((o) => o.name);
     const assignableMembers =
         role === "admin"
             ? memberOptionNames
@@ -289,7 +291,7 @@ export default function TasksPage() {
                 <div className="max-w-2xl mx-auto pb-24">
                     {/* ?꾪꽣 */}
                     <TaskFilters
-                        members={members}
+                        members={workMembers}
                         projectOptions={filterProjectSelectOptions}
                         filterMember={filterMember}
                         filterProject={filterProject}
@@ -394,7 +396,7 @@ export default function TasksPage() {
                         teamId={teamId}
                         defaultMember={assignableMembers.includes(currentMember || "") ? currentMember || "" : assignableMembers[0] || ""}
                         assignableMembers={assignableMembers}
-                        memberOptions={memberOptions}
+                        memberOptions={assignableMemberOptions}
                         projects={projects}
                         onCreated={loadTasks}
                         onToast={showToastMsg}

@@ -477,7 +477,8 @@ function ProjectDetailTabs({
 const TOTP_EXPIRY_MS = 5 * 60 * 1000; // 5분
 
 export default function ManagePage() {
-    const { member, members, memberOptions, role, teamId, modules } = useAuth();
+    const { member, assignableMembers: members, memberOptions, role, teamId, modules } = useAuth();
+    // members = 뷰어 제외 구성원 — 프로젝트·접근성 담당자 선택과 담당자 필터에 쓴다 (memberOptions 는 id 조회용 전체)
     // 접근성은 팀 모듈 — 꺼진 팀은 탭·데이터·딥링크를 모두 건너뛴다 (db/V78 가드도 막는다)
     const accessibilityOn = modules.has("accessibility");
     // 세팅 정보·계정 정보도 팀 모듈 (db/V83) — 꺼지면 탭·조회를 건너뛴다 (서버 API 도 403)

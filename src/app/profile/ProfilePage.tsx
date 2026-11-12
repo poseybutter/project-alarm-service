@@ -108,6 +108,8 @@ export default function ProfilePage() {
         member,
         members,
         memberOptions,
+        assignableMembers,
+        assignableMemberOptions,
         refreshAvatar,
         role,
         teamId,
@@ -208,6 +210,14 @@ export default function ProfilePage() {
         }
         return weekly;
     }, [weekTasks, weekHolidays.dates]);
+    // 뷰어는 업무를 쓰지 않아 0 막대가 "일 안 한 팀원"처럼 보인다 — 빼되, 배정된 공수가 있으면 남긴다
+    const weekWorkloadRows = useMemo(() => {
+        const viewers = new Set(memberOptions.filter((o) => o.role === "viewer").map((o) => o.name));
+        return members
+            .filter((m) => !viewers.has(m) || (weekWorkload.get(m)?.minutes ?? 0) > 0)
+            .map((m) => ({ name: m, isViewer: viewers.has(m) }));
+    }, [members, memberOptions, weekWorkload]);
+    const weekWorkloadMax = Math.max(...weekWorkloadRows.map((r) => weekWorkload.get(r.name)?.minutes ?? 0), 1);
 
     useEffect(() => {
         // loadAll 의 setState 는 모두 await 이후에 일어난다.
@@ -220,18 +230,18 @@ export default function ProfilePage() {
 
     const router = useRouter();
 
-    // 이번 달 EXP 랭킹 — 현재 팀의 활성 구성원(team-context memberOptions)만 포함
+    // 이번 달 EXP 랭킹 — 현재 팀의 활성 구성원 중 뷰어 제외(assignableMemberOptions)만 포함
     const rankingPlayers = useMemo(() => {
         const activeIds = new Set(
-            memberOptions
+            assignableMemberOptions
                 .map((m) => m.id)
                 .filter((id): id is number => id != null),
         );
         const nameOnlyMembers = new Set(
-            memberOptions.filter((m) => m.id == null).map((m) => m.name),
+            assignableMemberOptions.filter((m) => m.id == null).map((m) => m.name),
         );
         // memberOptions 가 비어 있으면(구버전 응답 등) 활성 구성원 이름 목록으로 대체
-        const activeNames = new Set(members);
+        const activeNames = new Set(assignableMembers);
         const useNames = activeIds.size === 0 && nameOnlyMembers.size === 0;
         return players
             .filter((p) =>
@@ -240,7 +250,7 @@ export default function ProfilePage() {
                     : activeIds.has(p.id) || nameOnlyMembers.has(p.name),
             )
             .sort((a, b) => b.month_exp - a.month_exp);
-    }, [players, memberOptions, members]);
+    }, [players, assignableMemberOptions, assignableMembers]);
 
     // 팀/멤버 전환 시 렌더 중에 이전 시즌 이력 초기화
     const seasonHistoryKey = `${teamId ?? ""}|${member ?? ""}`;
@@ -871,13 +881,10 @@ export default function ProfilePage() {
                                     이번 주 팀원별 공수
                                 </p>
                                 <div className="space-y-3">
-                                    {members.map((m) => {
+                                    {weekWorkloadRows.map(({ name: m, isViewer }) => {
                                         const mWL = weekWorkload.get(m)?.minutes ?? 0;
                                         const mEstimated = weekWorkload.get(m)?.estimated ?? false;
-                                        const maxWL = Math.max(
-                                            ...members.map((mem) => weekWorkload.get(mem)?.minutes ?? 0),
-                                            1,
-                                        );
+                                        const maxWL = weekWorkloadMax;
                                         const c = getMemberColors(m);
                                         return (
                                             <div
@@ -889,6 +896,11 @@ export default function ProfilePage() {
                                                     size={24}
                                                     showName
                                                 />
+                                                {isViewer && (
+                                                    <span className="shrink-0 rounded bg-stone-100 px-1.5 py-px text-[10px] font-bold text-stone-500">
+                                                        뷰어
+                                                    </span>
+                                                )}
                                                 <div className="flex-1 relative h-2 bg-stone-100 rounded-full overflow-hidden">
                                                     <div
                                                         className="absolute inset-y-0 left-0 rounded-full"

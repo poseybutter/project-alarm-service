@@ -26,6 +26,8 @@ export async function getTeamRoster(
         .select("legacy_player_id")
         .eq("team_id", teamId)
         .eq("status", "active")
+        // 뷰어는 읽기 전용 — 랭킹·MVP 대상에서 뺀다
+        .neq("role", "viewer")
         .not("legacy_player_id", "is", null);
     if (membershipError) throw membershipError;
 
