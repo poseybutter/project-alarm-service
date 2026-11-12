@@ -48,6 +48,7 @@ import {
     RARITY_STYLE,
 } from "@/features/gamification/titles";
 import EffortCalendar from "@/features/tasks/components/EffortCalendar";
+import { syncTaskToTeamCalendar } from "@/features/tasks/api/teamCalendarSync";
 import { weekCandidateFilter, workloadInRange } from "@/features/tasks/weeklyWorkload";
 import { useHolidays } from "@/features/tasks/hooks/useHolidays";
 
@@ -304,9 +305,18 @@ export default function ProfilePage() {
                 return;
             }
         }
-        const { error } = await supabase.from("tasks").delete().eq("id", id).eq("team_id", teamId);
-        if (error) {
-            showToastMsg("삭제 실패: " + error.message);
+        const { data, error } = await supabase
+            .from("tasks")
+            .delete()
+            .eq("id", id)
+            .eq("team_id", teamId)
+            .select("id");
+        // RLS 로 막히면 오류 없이 0행 — 업무 목록과 같이 캘린더 일정을 복구한다
+        if (error || !data || data.length === 0) {
+            void syncTaskToTeamCalendar(id).catch(() => {
+                showToastMsg("캘린더 일정 복구에도 실패했어요. 재동기화를 시도해주세요.");
+            });
+            showToastMsg(error ? "삭제하지 못했어요. 잠시 후 다시 시도해주세요." : "권한이 없어 삭제할 수 없어요");
             return;
         }
         showToastMsg("삭제되었어요");
@@ -476,14 +486,15 @@ export default function ProfilePage() {
                 ? new Date(dateRange.to)
                 : new Date(dateRange.from);
         } else if (historyFilter === "week") {
+            // 팀 주간 시작 요일 기준 (teams.week_start_dow, db/V85) — 이번 주 팀원별 공수와 같은 주
             start = new Date(today);
-            start.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+            start.setDate(today.getDate() - ((today.getDay() - weekStartDow + 7) % 7));
             end = new Date(today);
         } else if (historyFilter === "lastweek") {
             start = new Date(today);
-            start.setDate(today.getDate() - ((today.getDay() + 6) % 7) - 7);
+            start.setDate(today.getDate() - ((today.getDay() - weekStartDow + 7) % 7) - 7);
             end = new Date(today);
-            end.setDate(today.getDate() - ((today.getDay() + 6) % 7) - 1);
+            end.setDate(today.getDate() - ((today.getDay() - weekStartDow + 7) % 7) - 1);
         } else {
             start = new Date(today.getFullYear(), today.getMonth(), 1);
             end = new Date(today);

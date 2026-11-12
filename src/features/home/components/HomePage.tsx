@@ -213,6 +213,7 @@ export default function HomePage() {
         canWrite,
         modules,
         accessDenied,
+        weekStartDow,
     } = useAuth();
     const router = useRouter();
     const isGuest = member === "GUEST";
@@ -391,19 +392,22 @@ export default function HomePage() {
         if (!member || !teamId || member === "GUEST" || authLoading) return;
         // MVP 는 게이미피케이션 기능 — 모듈이 꺼진 팀에는 띄우지 않는다
         if (!gamificationOn) return;
+        // 구성원 목록이 준비된 뒤 한 번만 계산 (lockKey 가 세션당 1회로 막는다)
+        if (members.length === 0) return;
         let cancelled = false;
 
         const todayYmd = toSeoulYmd();
         const today = new Date(`${todayYmd}T00:00:00Z`);
-        if (today.getUTCDay() !== 1) return;
+        // 팀 주간 시작 요일(teams.week_start_dow, db/V85)에 지난 한 주 MVP 를 띄운다
+        if (today.getUTCDay() !== weekStartDow) return;
 
-        // 이번 주 월요일에 이미 닫았으면 다시 띄우지 않음
-        const thisMonday = todayYmd;
+        // 이번 주 시작일에 이미 닫았으면 다시 띄우지 않음
+        const thisWeekStart = todayYmd;
         const dismissedKey = `mvp_popup_dismissed_week_${teamId}`;
-        if (localStorage.getItem(dismissedKey) === thisMonday)
+        if (localStorage.getItem(dismissedKey) === thisWeekStart)
             return;
 
-        const lockKey = `mvp_lock_${teamId}_${thisMonday}`;
+        const lockKey = `mvp_lock_${teamId}_${thisWeekStart}`;
         if (sessionStorage.getItem(lockKey)) return;
         sessionStorage.setItem(lockKey, "1");
 
@@ -449,8 +453,11 @@ export default function HomePage() {
                     taskCount: number;
                 } | null = null;
 
+                // 활성 구성원만 후보 — 판정 원본은 활성 멤버십 (docs/adr/팀-사용자-판정-기준.md)
+                const activeMembers = new Set(members);
                 for (const pl of players) {
                     const name = pl.name as string;
+                    if (activeMembers.size > 0 && !activeMembers.has(name)) continue;
                     const weekExp = Number(pl.week_exp ?? 0);
                     const taskCount = countByMember[name] ?? 0;
                     const score = weekExp + taskCount * 50;
@@ -482,7 +489,7 @@ export default function HomePage() {
         return () => {
             cancelled = true;
         };
-    }, [member, teamId, authLoading, gamificationOn]);
+    }, [member, members, teamId, authLoading, gamificationOn, weekStartDow]);
 
     if (authLoading) return <PageSpinner />;
     if (!member) return null;
@@ -917,7 +924,7 @@ export default function HomePage() {
                                                     </span>
                                                 ) : null}
                                             </div>
-                                            {gamificationOn && (
+                                            {gamificationOn && canWrite && (
                                             <button
                                                 onClick={(e) =>
                                                     void handleAttend(e)
