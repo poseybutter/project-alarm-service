@@ -49,6 +49,7 @@ import {
 } from "@/features/gamification/titles";
 import EffortCalendar from "@/features/tasks/components/EffortCalendar";
 import { weekCandidateFilter, workloadInRange } from "@/features/tasks/weeklyWorkload";
+import { useHolidays } from "@/features/tasks/hooks/useHolidays";
 
 /** 프로필 카드에 펼치지 않고 보여 줄 칭호 수 — 넘으면 일부 + "+N" */
 const TITLE_BADGE_LIMIT = 8;
@@ -128,7 +129,7 @@ export default function ProfilePage() {
     const [tab, setTab] = useState<"info" | "history" | "titles" | "quests">("info");
     const [players, setPlayers] = useState<Player[]>([]);
     const [tasks, setTasks] = useState<Task[]>([]);
-    const [weekWorkload, setWeekWorkload] = useState<Map<string, number>>(() => new Map());
+    const [weekTasks, setWeekTasks] = useState<{ from: string; to: string; tasks: Task[] }>(() => ({ from: "", to: "", tasks: [] }));
     const [toast, setToast] = useState("");
     const [historyFilter, setHistoryFilter] = useState<
         "week" | "lastweek" | "month" | "custom"
@@ -189,15 +190,23 @@ export default function ProfilePage() {
         setTasks(taskData || []);
         setCompletedQuests((completedQuestData as Quest[]) || []);
 
-        // 팀원별 이번 주 공수 — 세부 항목 개별 일정 반영 (공수 달력과 같은 기준, wr.to 는 미포함)
-        const weekly = new Map<string, number>();
-        for (const t of (teamTaskData || []) as Task[]) {
-            if (t.is_plan) continue;
-            const wl = workloadInRange(t, wr.from, wr.to);
-            if (wl > 0) weekly.set(t.member, (weekly.get(t.member) ?? 0) + wl);
-        }
-        setWeekWorkload(weekly);
+        setWeekTasks({ from: wr.from, to: wr.to, tasks: (teamTaskData || []) as Task[] });
     }, [isGuest, member, members, teamId, weekStartDow]);
+
+    // 팀원별 이번 주 공수 — 공수 달력과 같은 근무일 배분 규칙 (wr.to 는 미포함)
+    const weekHolidays = useHolidays(teamId, Number((weekTasks.from || toLocalYmd(new Date())).slice(0, 4)));
+    const weekWorkload = useMemo(() => {
+        const weekly = new Map<string, { minutes: number; estimated: boolean }>();
+        for (const t of weekTasks.tasks) {
+            const { minutes, estimated } = workloadInRange(t, weekTasks.from, weekTasks.to, weekHolidays.dates);
+            if (minutes === 0) continue;
+            const entry = weekly.get(t.member) ?? { minutes: 0, estimated: false };
+            entry.minutes += minutes;
+            entry.estimated ||= estimated;
+            weekly.set(t.member, entry);
+        }
+        return weekly;
+    }, [weekTasks, weekHolidays.dates]);
 
     useEffect(() => {
         // loadAll 의 setState 는 모두 await 이후에 일어난다.
@@ -852,9 +861,10 @@ export default function ProfilePage() {
                                 </p>
                                 <div className="space-y-3">
                                     {members.map((m) => {
-                                        const mWL = weekWorkload.get(m) ?? 0;
+                                        const mWL = weekWorkload.get(m)?.minutes ?? 0;
+                                        const mEstimated = weekWorkload.get(m)?.estimated ?? false;
                                         const maxWL = Math.max(
-                                            ...members.map((mem) => weekWorkload.get(mem) ?? 0),
+                                            ...members.map((mem) => weekWorkload.get(mem)?.minutes ?? 0),
                                             1,
                                         );
                                         const c = getMemberColors(m);
@@ -878,6 +888,7 @@ export default function ProfilePage() {
                                                     />
                                                 </div>
                                                 <span className="text-xs text-stone-500 min-w-[4.5rem] text-right font-medium shrink-0 whitespace-nowrap">
+                                                    {mEstimated && "≈"}
                                                     {formatWorkload(mWL)}
                                                 </span>
                                             </div>
