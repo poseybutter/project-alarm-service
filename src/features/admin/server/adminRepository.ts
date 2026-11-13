@@ -35,11 +35,13 @@ import type {
   AdminTeam,
   AdminPermission,
   MemberStatus,
+  OrgGrade,
   TeamModuleKey,
 } from "@/features/admin/types";
 import { ALL_TEAM_MODULES } from "@/features/admin/types";
 import { DEFAULT_REPORT_END_DOW, DEFAULT_REPORT_START_DOW, normalizeDow } from "@/shared/constants";
 import { mapWithConcurrency } from "@/shared/server/concurrency";
+import { isAppMaster } from "@/features/team-context/server/appMaster";
 
 type PlayerRow = {
   id: number;
@@ -190,9 +192,10 @@ export async function requireAdminSession(
 
   // loadActor·loadOrganizationAdmin은 인증 판단에 필요하므로 병렬 실행.
   // loadTeams는 서비스롤을 사용하므로 권한 확인 후에만 실행한다.
-  const [memberships, isOrganizationAdmin] = await Promise.all([
+  const [memberships, isOrganizationAdmin, appMaster] = await Promise.all([
     loadActor(user.email),
     loadOrganizationAdmin(user.email),
+    isAppMaster(user.email),
   ]);
 
   const activeMemberships = memberships.filter(
@@ -275,6 +278,8 @@ export async function requireAdminSession(
       user.email.split("@")[0],
     avatarUrl: first?.avatar_url ?? null,
     isOrganizationAdmin,
+    // app_masters 는 organization_admins FK 라 앱 마스터는 항상 조직 관리자 (db/V89)
+    isAppMaster: isOrganizationAdmin && appMaster,
   };
 
   return { identity, scopes, currentScope };
@@ -439,7 +444,40 @@ function toAdminMember(
         ? row.account_status
         : "active",
     accountSuspended: row.account_suspended ?? false,
+    orgGrade: null,
   };
+}
+
+/**
+ * 조직 단위 등급 이메일 (보기 전용 표시용) — organization_admins(V29)·app_masters(V89).
+ * 테이블이 없는 환경은 빈 집합. 그 밖의 오류는 표시만 빠지도록 빈 집합으로 둔다 (권한 판정에는 쓰지 않음).
+ */
+async function loadOrgGradeEmails(service: ReturnType<typeof createServiceSupabaseClient>) {
+  const load = async (table: "organization_admins" | "app_masters") => {
+    const { data, error } = await service.from(table).select("email");
+    if (error) {
+      if (error.code !== "42P01" && error.code !== "PGRST205") {
+        console.error(`[admin] ${table} 조회 실패`, { code: error.code });
+      }
+      return new Set<string>();
+    }
+    return new Set((data ?? []).map((row) => String(row.email).toLowerCase()));
+  };
+  const [organizationAdmins, appMasters] = await Promise.all([
+    load("organization_admins"),
+    load("app_masters"),
+  ]);
+  return { organizationAdmins, appMasters };
+}
+
+function orgGradeOf(
+  email: string,
+  grades: Awaited<ReturnType<typeof loadOrgGradeEmails>>,
+): OrgGrade | null {
+  const normalized = email.toLowerCase();
+  if (grades.appMasters.has(normalized)) return "app_master";
+  if (grades.organizationAdmins.has(normalized)) return "organization_admin";
+  return null;
 }
 
 /** 조직 관리자가 직접 정지한 계정 이메일. V70 미적용(컬럼 없음)이면 빈 집합. */
@@ -594,7 +632,11 @@ async function queryAdminMembers(
 
 export async function listAdminMembers(teamId: string | null) {
   const bootstrap = await requireAdminSession(teamId, "members.read");
-  return queryAdminMembers(bootstrap.currentScope.teamId);
+  const members = await queryAdminMembers(bootstrap.currentScope.teamId);
+  // 조직 단위 등급은 조직 관리자 이상에게만 보여 준다 (팀 관리자에게는 null)
+  if (!bootstrap.identity.isOrganizationAdmin) return members;
+  const grades = await loadOrgGradeEmails(createServiceSupabaseClient());
+  return members.map((member) => ({ ...member, orgGrade: orgGradeOf(member.email, grades) }));
 }
 
 /**

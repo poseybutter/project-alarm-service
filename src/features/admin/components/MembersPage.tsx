@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { useAdmin } from "@/features/admin/components/AdminShell";
+import { OrgGradeBadge } from "@/features/admin/components/OrgGradeBadge";
 import {
   AdminButton,
   AdminDrawer,
@@ -40,6 +41,8 @@ type MemberPerson = {
   name: string;
   accountStatus: AdminMember["accountStatus"];
   accountSuspended: boolean;
+  /** 조직 단위 등급 (보기 전용) — 조직 관리자 이상 조회에서만 채워진다 */
+  orgGrade: AdminMember["orgGrade"];
   memberships: AdminMember[];
 };
 
@@ -114,6 +117,7 @@ export function MembersPage() {
           name: m.name,
           accountStatus: m.accountStatus,
           accountSuspended: m.accountSuspended,
+          orgGrade: m.orgGrade,
           memberships: [m],
         });
     }
@@ -1057,6 +1061,7 @@ function PersonCell({ person, isSelf }: { person: MemberPerson; isSelf: boolean 
         <strong className="block text-[13px] text-stone-900">
           {person.name}
           {isSelf && <span className="ml-1 text-[10px] text-amber-700">나</span>}
+          <OrgGradeBadge grade={person.orgGrade} />
           {person.accountSuspended && (
             <span className="ml-1.5 rounded bg-red-50 px-1 py-0.5 align-middle text-[10px] font-bold text-red-700">
               계정 정지
@@ -1259,7 +1264,8 @@ function AccountStatusRow({
               {saving ? <SavingLabel label="복구 중" /> : "계정 복구"}
             </AdminButton>
           ) : (
-            !isSelf && (
+            // 앱 마스터는 정지할 수 없다 (DB admin_set_account_status 도 거부, db/V89)
+            !isSelf && person.orgGrade !== "app_master" && (
               <AdminButton
                 variant="ghost"
                 className="min-h-8 px-2 text-red-700"

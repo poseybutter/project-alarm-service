@@ -22,6 +22,7 @@ import type {
   AdminScope,
 } from "@/features/admin/types";
 import { AdminModal } from "@/features/admin/components/AdminUi";
+import { OrgGradeBadge } from "@/features/admin/components/OrgGradeBadge";
 
 type AdminContextValue = AdminBootstrap & {
   selectedTeamId: string | null;
@@ -357,6 +358,15 @@ function AccountFooter({ bootstrap }: { bootstrap: AdminBootstrap }) {
         <span className="min-w-0">
           <strong className="block truncate text-xs">
             {bootstrap.identity.name}
+            <OrgGradeBadge
+              grade={
+                bootstrap.identity.isAppMaster
+                  ? "app_master"
+                  : bootstrap.identity.isOrganizationAdmin
+                    ? "organization_admin"
+                    : null
+              }
+            />
           </strong>
           <span className="block truncate text-[10px] text-stone-500">
             {bootstrap.identity.email}
