@@ -34,6 +34,7 @@ import type { Player, Task, Quest, Season, SeasonRecord, SeasonAward } from "@/s
 import { formatWorkload } from "@/shared/utils/utils";
 import {
     BAR_COLORS,
+    CALENDAR_WEEK_START_DOW,
     getMemberColors,
     normalizeStatus,
 } from "@/shared/constants";
@@ -55,12 +56,12 @@ import { useHolidays } from "@/features/tasks/hooks/useHolidays";
 /** 프로필 카드에 펼치지 않고 보여 줄 칭호 수 — 넘으면 일부 + "+N" */
 const TITLE_BADGE_LIMIT = 8;
 
-/** 이번 주 [from, to) — 팀 주간 시작 요일 기준 (teams.week_start_dow, db/V85) */
-function getThisWeekRange(weekStartDow: number) {
+/** 이번 주 [from, to) — 일요일 시작 (CALENDAR_WEEK_START_DOW) */
+function getThisWeekRange() {
     const now = new Date();
     const day = now.getDay();
     const start = new Date(now);
-    start.setDate(now.getDate() - ((day - weekStartDow + 7) % 7));
+    start.setDate(now.getDate() - ((day - CALENDAR_WEEK_START_DOW + 7) % 7));
     start.setHours(0, 0, 0, 0);
     const end = new Date(start);
     end.setDate(start.getDate() + 7);
@@ -116,7 +117,6 @@ export default function ProfilePage() {
         playerId,
         avatarUrl,
         modules,
-        weekStartDow,
     } = useAuth();
     const isGuest = member === "GUEST" || role === "guest";
     // 팀 모듈이 꺼지면 해당 화면을 숨긴다 — DB(V78·V80)도 막으므로 보여도 빈 화면뿐
@@ -156,7 +156,7 @@ export default function ProfilePage() {
 
     const loadAll = useCallback(async () => {
         if (!teamId) return;
-        const wr = getThisWeekRange(weekStartDow);
+        const wr = getThisWeekRange();
         const [
             { data: playerData },
             { data: taskData },
@@ -194,7 +194,7 @@ export default function ProfilePage() {
         setCompletedQuests((completedQuestData as Quest[]) || []);
 
         setWeekTasks({ from: wr.from, to: wr.to, tasks: (teamTaskData || []) as Task[] });
-    }, [isGuest, member, members, teamId, weekStartDow]);
+    }, [isGuest, member, members, teamId]);
 
     // 팀원별 이번 주 공수 — 공수 달력과 같은 근무일 배분 규칙 (wr.to 는 미포함)
     const weekHolidays = useHolidays(teamId, Number((weekTasks.from || toLocalYmd(new Date())).slice(0, 4)));
@@ -496,15 +496,15 @@ export default function ProfilePage() {
                 ? new Date(dateRange.to)
                 : new Date(dateRange.from);
         } else if (historyFilter === "week") {
-            // 팀 주간 시작 요일 기준 (teams.week_start_dow, db/V85) — 이번 주 팀원별 공수와 같은 주
+            // 일요일 시작 주 (CALENDAR_WEEK_START_DOW) — 프로필 이번 주 공수와 같은 주
             start = new Date(today);
-            start.setDate(today.getDate() - ((today.getDay() - weekStartDow + 7) % 7));
+            start.setDate(today.getDate() - ((today.getDay() - CALENDAR_WEEK_START_DOW + 7) % 7));
             end = new Date(today);
         } else if (historyFilter === "lastweek") {
             start = new Date(today);
-            start.setDate(today.getDate() - ((today.getDay() - weekStartDow + 7) % 7) - 7);
+            start.setDate(today.getDate() - ((today.getDay() - CALENDAR_WEEK_START_DOW + 7) % 7) - 7);
             end = new Date(today);
-            end.setDate(today.getDate() - ((today.getDay() - weekStartDow + 7) % 7) - 1);
+            end.setDate(today.getDate() - ((today.getDay() - CALENDAR_WEEK_START_DOW + 7) % 7) - 1);
         } else {
             start = new Date(today.getFullYear(), today.getMonth(), 1);
             end = new Date(today);

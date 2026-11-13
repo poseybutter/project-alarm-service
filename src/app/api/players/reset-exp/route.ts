@@ -1,8 +1,8 @@
 /**
  * GET /api/players/reset-exp?type=monthly  → month_exp 전체 초기화 (매월 1일 00:01 KST)
  *   크론 표현식(UTC)으로는 KST 1일을 지정할 수 없어 매일 00:01 KST 에 호출하고, 1일이 아니면 건너뛴다 (200)
- * GET /api/players/reset-exp?type=weekly   → 주간 시작 요일이 오늘인 팀의 week_exp 를 last_week_exp 로 옮기고 초기화
- *   (팀별 teams.week_start_dow — db/V85, db/V87 reset_team_week_exp). 매일 00:01 KST 에 호출한다
+ * GET /api/players/reset-exp?type=weekly   → 일요일에 모든 팀의 week_exp 를 last_week_exp 로 옮기고 초기화
+ *   (CALENDAR_WEEK_START_DOW, db/V87 reset_team_week_exp). 매일 00:01 KST 에 호출하고, 일요일이 아니면 건너뛴다 (200)
  *
  * 인증: Authorization: Bearer $CRON_SECRET
  */
@@ -15,6 +15,7 @@ import {
 } from "@/shared/server/rateLimit";
 import { isCronAuthorized } from "@/shared/server/cronAuth";
 import { createServiceSupabaseClient } from "@/infrastructure/supabase/server";
+import { CALENDAR_WEEK_START_DOW } from "@/shared/constants";
 
 
 /** KST 기준 현재 날짜 (YYYY-MM-DD) */
@@ -56,22 +57,22 @@ export async function GET(req: NextRequest) {
     if (type === "monthly" && kstDay !== 1) {
         return NextResponse.json({ skipped: true, message: `KST 기준 오늘은 ${kst}(${kstDay}일)로 월 초기화 대상이 아닙니다` });
     }
+    if (type === "weekly" && kstDow !== CALENDAR_WEEK_START_DOW) {
+        return NextResponse.json({ skipped: true, message: `KST 기준 오늘은 ${kst}로 주 초기화(일요일) 대상이 아닙니다` });
+    }
 
     const supabase = createServiceSupabaseClient();
 
     // 활성 팀별로 리셋하여 팀 간 격리 유지 + 팀별 결과 로깅
     const { data: activeTeams, error: teamError } = await supabase
         .from("teams")
-        .select("id, week_start_dow")
+        .select("id")
         .eq("status", "active");
     if (teamError) {
         console.error(`[reset-exp] 팀 목록 조회 실패`, teamError);
         return NextResponse.json({ error: teamError.message }, { status: 500 });
     }
-    // 주간은 오늘이 팀 주간 시작 요일인 팀만 — MVP 팝업은 그날 last_week_exp 를 읽는다
-    const teams = (activeTeams ?? []).filter(
-        (team) => type === "monthly" || team.week_start_dow === kstDow,
-    );
+    const teams = activeTeams ?? [];
 
     let totalCount = 0;
     // 한 팀이 실패해도 나머지 팀은 초기화한다

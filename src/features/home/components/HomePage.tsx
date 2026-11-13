@@ -29,6 +29,7 @@ import {
 } from "@/shared/utils/utils";
 import {
     BAR_COLORS,
+    CALENDAR_WEEK_START_DOW,
     TYPE_COLORS,
     STATUS_COLORS,
     TASK_STATUS_OPTIONS,
@@ -81,6 +82,13 @@ function addDaysToYmd(ymd: string, days: number) {
     const date = new Date(`${ymd}T00:00:00Z`);
     date.setUTCDate(date.getUTCDate() + days);
     return date.toISOString().slice(0, 10);
+}
+
+/** KST 이번 주 시작일 (일요일, CALENDAR_WEEK_START_DOW) — MVP 팝업 닫기 기록 단위 */
+function seoulWeekStartYmd() {
+    const todayYmd = toSeoulYmd();
+    const dow = new Date(`${todayYmd}T00:00:00Z`).getUTCDay();
+    return addDaysToYmd(todayYmd, -((dow - CALENDAR_WEEK_START_DOW + 7) % 7));
 }
 
 /** 업무 수정 모달 기간 버튼 라벨 */
@@ -213,7 +221,6 @@ export default function HomePage() {
         canWrite,
         modules,
         accessDenied,
-        weekStartDow,
     } = useAuth();
     const router = useRouter();
     const isGuest = member === "GUEST";
@@ -396,13 +403,10 @@ export default function HomePage() {
         if (members.length === 0) return;
         let cancelled = false;
 
-        const todayYmd = toSeoulYmd();
-        const today = new Date(`${todayYmd}T00:00:00Z`);
-        // 팀 주간 시작 요일(teams.week_start_dow, db/V85)에 지난 한 주 MVP 를 띄운다
-        if (today.getUTCDay() !== weekStartDow) return;
+        // 이번 주(일요일 시작) 첫 접속에 지난 한 주 MVP 를 띄운다
+        const thisWeekStart = seoulWeekStartYmd();
 
-        // 이번 주 시작일에 이미 닫았으면 다시 띄우지 않음
-        const thisWeekStart = todayYmd;
+        // 이번 주에 이미 닫았으면 다시 띄우지 않음
         const dismissedKey = `mvp_popup_dismissed_week_${teamId}`;
         if (localStorage.getItem(dismissedKey) === thisWeekStart)
             return;
@@ -411,8 +415,8 @@ export default function HomePage() {
         if (sessionStorage.getItem(lockKey)) return;
         sessionStorage.setItem(lockKey, "1");
 
-        const startYmd = addDaysToYmd(todayYmd, -7);
-        const endYmd = addDaysToYmd(todayYmd, -1);
+        const startYmd = addDaysToYmd(thisWeekStart, -7);
+        const endYmd = addDaysToYmd(thisWeekStart, -1);
 
         void (async () => {
             try {
@@ -458,7 +462,7 @@ export default function HomePage() {
                 for (const pl of players) {
                     const name = pl.name as string;
                     if (activeMembers.size > 0 && !activeMembers.has(name)) continue;
-                    // 주간 초기화(주 시작일 00:01 KST)가 옮겨 둔 지난주 EXP — db/V87
+                    // 주간 초기화(일요일 00:01 KST)가 옮겨 둔 지난주 EXP — db/V87
                     const weekExp = Number(pl.last_week_exp ?? 0);
                     const taskCount = countByMember[name] ?? 0;
                     const score = weekExp + taskCount * 50;
@@ -490,7 +494,7 @@ export default function HomePage() {
         return () => {
             cancelled = true;
         };
-    }, [member, members, teamId, authLoading, gamificationOn, weekStartDow]);
+    }, [member, members, teamId, authLoading, gamificationOn]);
 
     if (authLoading) return <PageSpinner />;
     if (!member) return null;
@@ -1473,7 +1477,7 @@ export default function HomePage() {
                                 try {
                                     localStorage.setItem(
                                         `mvp_popup_dismissed_week_${teamId}`,
-                                        toSeoulYmd(),
+                                        seoulWeekStartYmd(),
                                     );
                                 } catch {
                                     /* ignore */

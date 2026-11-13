@@ -17,7 +17,8 @@ import NotificationButton from "@/components/NotificationButton";
 import { useAuth } from "@/components/AuthProvider";
 import { PageSpinner } from "@/components/Spinner";
 import type { Task } from "@/shared/types";
-import { normalizeStatus, REPORT_EDITABLE_HOUR_END } from "@/shared/constants";
+import { normalizeStatus } from "@/shared/constants";
+import { getReportPeriod } from "@/shared/reportPeriod";
 import { toLocalYmd } from "@/shared/utils/toLocalYmd";
 import dynamic from "next/dynamic";
 
@@ -25,10 +26,6 @@ import dynamic from "next/dynamic";
 // 로딩 상태는 에디터 자체의 초기화 placeholder 와 같은 모양으로 맞춘다.
 const editorLoading = () => (
     <div className="notice-editor min-h-[120px] rounded-lg border border-stone-200 bg-stone-50 motion-safe:animate-pulse" />
-);
-const TiptapSectionEditor = dynamic(
-    () => import("@/components/TiptapSectionEditor"),
-    { ssr: false, loading: editorLoading },
 );
 const TiptapNoticeEditor = dynamic(
     () => import("@/components/TiptapNoticeEditor"),
@@ -125,21 +122,6 @@ function htmlToMarkdown(html: string): string {
         .trim();
 }
 
-/** 브리핑 편집 허용 윈도우 (KST) — 팀 주간 시작 요일 마감 시각 전 (db/V85 와 같은 규칙) */
-function isEditableWindow(weekStartDow: number): boolean {
-    const parts = new Intl.DateTimeFormat("en-US", {
-        timeZone: "Asia/Seoul",
-        weekday: "short",
-        hour: "numeric",
-        hour12: false,
-    }).formatToParts(new Date());
-    const dayMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-    const dow = dayMap[parts.find((p) => p.type === "weekday")?.value ?? ""] ?? -1;
-    const hour = Number(parts.find((p) => p.type === "hour")?.value ?? -1);
-    if (dow === weekStartDow && hour >= 0 && hour < REPORT_EDITABLE_HOUR_END) return true;
-    return false;
-}
-
 /** Asia/Seoul 기준 현재 날짜 파츠 반환 */
 function seoulNow() {
     const parts = new Intl.DateTimeFormat("en-US", {
@@ -157,28 +139,16 @@ function seoulNow() {
     };
 }
 
-function getWeekWin(offset: number, weekStartDow: number) {
-    const { year, month, day, dow } = seoulNow();
-    // 주 시작 요일은 팀 설정 (teams.week_start_dow, db/V85)
-    const daysFromWeekStart = (dow - weekStartDow + 7) % 7;
-    const thu = new Date(year, month, day - daysFromWeekStart + offset * 7);
-    thu.setHours(0, 0, 0, 0);
-    const nextThu = new Date(
-        thu.getFullYear(),
-        thu.getMonth(),
-        thu.getDate() + 7,
-        23,
-        59,
-        59,
-        999,
-    );
+function getWeekWin(offset: number, startDow: number, endDow: number) {
+    // 기간은 팀 설정 (teams.report_start_dow·report_end_dow, db/V88) — 규칙은 src/shared/reportPeriod.ts
+    const { start, end } = getReportPeriod(seoulNow(), offset, startDow, endDow);
 
     const fmt = (d: Date) =>
         `${d.getMonth() + 1}/${d.getDate()}(${["일", "월", "화", "수", "목", "금", "토"][d.getDay()]})`;
     return {
-        from: toLocalYmd(thu),
-        to: toLocalYmd(nextThu),
-        label: `${fmt(thu)} ~ ${fmt(nextThu)}`,
+        from: toLocalYmd(start),
+        to: toLocalYmd(end),
+        label: `${fmt(start)} ~ ${fmt(end)}`,
     };
 }
 
@@ -473,10 +443,7 @@ const EMPTY_ASSIGN_FORM: {
 };
 
 export default function ReportPage() {
-    const { member: currentMember, members, assignableMembers, role, teamId, weekStartDow } = useAuth();
-    // 뷰어·게스트는 읽기 전용
-    const canWrite =
-        (role === "admin" || role === "member") && currentMember !== "GUEST";
+    const { member: currentMember, members, assignableMembers, role, teamId, reportStartDow, reportEndDow } = useAuth();
     const [mode, setMode] = useState<"weekly" | "monthly">("weekly");
     // 콘텐츠 탭: 현황 보드(브리핑+배정) / 공지(확인·OKR·전달사항)
     const [reportTab, setReportTab] = useState<"board" | "notice">("board");
@@ -487,14 +454,12 @@ export default function ReportPage() {
     const [mOff, setMOff] = useState(0);
     const [tasks, setTasks] = useState<Task[]>([]);
     const [loading, setLoading] = useState(true);
-    const [editMode, setEditMode] = useState(false);
     const [briefing, setBriefing] = useState<BriefingRow | null>(null);
     const [briefingError, setBriefingError] = useState<string | null>(null);
-    // 주차 이동 시 렌더 중에 편집 모드 해제 (ref 동기화는 effect 에서)
-    const [prevWOffForEdit, setPrevWOffForEdit] = useState(wOff);
-    if (prevWOffForEdit !== wOff) {
-        setPrevWOffForEdit(wOff);
-        setEditMode(false);
+    // 주차 이동 시 렌더 중에 브리핑 초기화 (ref 동기화는 effect 에서)
+    const [prevWOff, setPrevWOff] = useState(wOff);
+    if (prevWOff !== wOff) {
+        setPrevWOff(wOff);
         // 이전 주차 브리핑이 새 주차로 저장되지 않도록 로드 완료 전까지 비워 둔다
         setBriefing(null);
         setBriefingError(null);
@@ -513,10 +478,6 @@ export default function ReportPage() {
         scrollLeft: 0,
     });
 
-    const [, setEditing] = useState(false);
-    const [briefingEditorKey, setBriefingEditorKey] = useState(0);
-    const [saving] = useState(false);
-    const savingBriefingRef = useRef(false);
     const [editNotice, setEditNotice] = useState("");
     /** 저장 클릭 시점에 state 배치보다 앞선 값이 쓰이지 않도록 최신 HTML 유지 */
     const editNoticeDraftRef = useRef("");
@@ -567,12 +528,6 @@ export default function ReportPage() {
     const [briefGroupBy, setBriefGroupBy] = useState<"type" | "member">("type");
     // 담당자별 보기: 선택된 담당자 탭
     const [briefMemberTab, setBriefMemberTab] = useState<string>("");
-    // 업무별 브리핑 카드: 저장된 내용(task_id→HTML), 편집 드래프트, 저장중/복사 표시
-    const [savedBriefTasks, setSavedBriefTasks] = useState<
-        Record<number, string>
-    >({});
-    const briefTaskDraftRef = useRef<Record<number, string>>({});
-    const [savingTaskId, setSavingTaskId] = useState<number | null>(null);
 
     const [assignments, setAssignments] = useState<Assignment[]>([]);
     const [assignmentsError, setAssignmentsError] = useState<string | null>(null);
@@ -591,19 +546,18 @@ export default function ReportPage() {
 
     // 최신 저장 상태를 비동기 콜백에서 참조하기 위한 ref 동기화 (렌더 중 대입 금지 → effect)
     useEffect(() => {
-        savingBriefingRef.current = saving;
         savingNoticeRef.current = savingNotice;
         savingChecklistRef.current = savingChecklist;
         savingOkrRef.current = savingOkr;
-    }, [saving, savingNotice, savingChecklist, savingOkr]);
+    }, [savingNotice, savingChecklist, savingOkr]);
 
-    const wk = getWeekWin(wOff, weekStartDow);
+    const wk = getWeekWin(wOff, reportStartDow, reportEndDow);
     const mn = getMonthWin(mOff);
 
     const loadBriefing = useCallback(async () => {
         if (!teamId) return;
         const offsetAtStart = wOffRef.current;
-        const weekStart = getWeekWin(offsetAtStart, weekStartDow).from;
+        const weekStart = getWeekWin(offsetAtStart, reportStartDow, reportEndDow).from;
         const { data, error } = await supabase
             .from("briefings")
             .select(
@@ -674,7 +628,7 @@ export default function ReportPage() {
             edited_by: data?.edited_by ?? null,
             updated_at: data?.updated_at ?? null,
         });
-    }, [teamId, weekStartDow]);
+    }, [teamId, reportStartDow, reportEndDow]);
 
     const loadAssignments = useCallback(async () => {
         if (!teamId) return;
@@ -861,10 +815,8 @@ export default function ReportPage() {
     const [prevEditorResetKey, setPrevEditorResetKey] = useState(editorResetKey);
     if (prevEditorResetKey !== editorResetKey) {
         setPrevEditorResetKey(editorResetKey);
-        setEditing(false);
         setEditingNotice(false);
         setNoticeEditorNonce((n) => n + 1);
-        setBriefingEditorKey((k) => k + 1);
         setEditingChecklist(false);
         setChecklistEditorNonce((n) => n + 1);
         setEditingOkr(false);
@@ -875,47 +827,6 @@ export default function ReportPage() {
         if (mode !== "weekly") return;
         void loadBriefing();
     }, [mode, wOff, loadBriefing]);
-
-    // 업무별 브리핑 카드 저장 내용 로드 (GET /api/briefing-tasks?week=week_start)
-    const loadBriefingTasks = useCallback(async () => {
-        const week = getWeekWin(wOffRef.current, weekStartDow).from;
-        try {
-            const res = await fetch(
-                `/api/briefing-tasks?week=${encodeURIComponent(week)}&teamId=${encodeURIComponent(teamId ?? "")}`,
-            );
-            if (!res.ok) return;
-            const json = (await res.json()) as {
-                tasks?: { task_id: number; edited_content: string | null }[];
-            };
-            if (wOffRef.current !== wOff) return; // 주차가 바뀌었으면 폐기
-            const map: Record<number, string> = {};
-            for (const r of json.tasks ?? []) {
-                if (r.edited_content != null)
-                    map[r.task_id] = r.edited_content;
-            }
-            setSavedBriefTasks(map);
-        } catch (e) {
-            console.error("[loadBriefingTasks]", e);
-        }
-    }, [wOff, teamId, weekStartDow]);
-
-    // 주차/모드/팀 변경 시 렌더 중에 저장본 초기화 (ref 초안은 effect 에서 정리)
-    const briefTasksResetKey = `${mode}|${wOff}|${teamId ?? ""}`;
-    const [prevBriefTasksResetKey, setPrevBriefTasksResetKey] =
-        useState(briefTasksResetKey);
-    if (prevBriefTasksResetKey !== briefTasksResetKey) {
-        setPrevBriefTasksResetKey(briefTasksResetKey);
-        if (mode === "weekly") setSavedBriefTasks({});
-    }
-
-    useEffect(() => {
-        if (mode !== "weekly") return;
-        briefTaskDraftRef.current = {};
-        // loadBriefingTasks 의 setState 는 모두 await 이후에 일어난다.
-        void (async () => {
-            await loadBriefingTasks();
-        })();
-    }, [mode, wOff, loadBriefingTasks]);
 
     useEffect(() => {
         if (!teamId) return;
@@ -930,7 +841,7 @@ export default function ReportPage() {
                     filter: `team_id=eq.${teamId}`,
                 },
                 () => {
-                    if (savingBriefingRef.current || savingNoticeRef.current || savingChecklistRef.current || savingOkrRef.current) {
+                    if (savingNoticeRef.current || savingChecklistRef.current || savingOkrRef.current) {
                         return;
                     }
                     void loadBriefing();
@@ -945,7 +856,7 @@ export default function ReportPage() {
                     filter: `team_id=eq.${teamId}`,
                 },
                 () => {
-                    if (savingBriefingRef.current || savingNoticeRef.current || savingChecklistRef.current || savingOkrRef.current) {
+                    if (savingNoticeRef.current || savingChecklistRef.current || savingOkrRef.current) {
                         return;
                     }
                     void loadBriefing();
@@ -956,7 +867,7 @@ export default function ReportPage() {
                 "postgres_changes",
                 { event: "DELETE", schema: "public", table: "briefings" },
                 () => {
-                    if (savingBriefingRef.current || savingNoticeRef.current || savingChecklistRef.current || savingOkrRef.current) {
+                    if (savingNoticeRef.current || savingChecklistRef.current || savingOkrRef.current) {
                         return;
                     }
                     void loadBriefing();
@@ -997,41 +908,6 @@ export default function ReportPage() {
         const extra = [...taskMembers].filter((m) => !members.includes(m));
         return [...ordered, ...extra, ...(hasUnassigned ? ["미지정"] : [])];
     }, [curTasks, members]);
-
-    const canOpenEdit = canWrite && isEditableWindow(weekStartDow);
-    const editAllowed = canOpenEdit && editMode;
-
-    /** 업무별 브리핑 카드 저장 (POST /api/briefing-tasks upsert) */
-    async function saveBriefingTask(taskId: number, html: string) {
-        setSavingTaskId(taskId);
-        try {
-            const week = wk.from;
-            const content = noticeHtmlHasText(html) ? html.trim() : null;
-            const res = await fetch("/api/briefing-tasks", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    week,
-                    teamId,
-                    task_id: taskId,
-                    edited_content: content,
-                }),
-            });
-            if (!res.ok) {
-                const j = (await res.json().catch(() => ({}))) as {
-                    message?: string;
-                };
-                alert("저장에 실패했어요: " + (j.message ?? res.status));
-                return;
-            }
-            setSavedBriefTasks((prev) => ({
-                ...prev,
-                [taskId]: content ?? "",
-            }));
-        } finally {
-            setSavingTaskId(null);
-        }
-    }
 
     /**
      * 브리핑의 단일 필드만 저장한다.
@@ -1609,16 +1485,6 @@ export default function ReportPage() {
                                             </select>
                                             <i className="ri-arrow-down-s-line pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-sm text-stone-400" aria-hidden />
                                         </label>
-                                        {canOpenEdit && (
-                                            <button
-                                                type="button"
-                                                onClick={() => setEditMode((v) => !v)}
-                                                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${editMode ? "bg-stone-800 text-white" : "border border-stone-300 text-stone-500 hover:border-stone-400 hover:text-stone-700"}`}
-                                            >
-                                                <i className={`text-sm ${editMode ? "ri-lock-unlock-line" : "ri-edit-line"}`} aria-hidden />
-                                                {editMode ? "편집 중" : "편집"}
-                                            </button>
-                                        )}
                                     </div>
                                 </div>
                                 {/* 그룹 기준(카테고리별/담당자별) 탭 → 선택된 그룹의 업무를 상태별로 나열 */}
@@ -1670,7 +1536,6 @@ export default function ReportPage() {
                                                 브리핑할 업무가 없습니다.
                                             </p>
                                         );
-                                    const canEdit = editAllowed;
                                     const activeGroup =
                                         groups.find(
                                             (g) => g.key === activeKey,
@@ -1773,17 +1638,6 @@ export default function ReportPage() {
                                                         <button
                                                             type="button"
                                                             onClick={() => {
-                                                                const html = (
-                                                                    t: Task,
-                                                                ) =>
-                                                                    briefTaskDraftRef
-                                                                        .current[
-                                                                        t.id
-                                                                    ] ??
-                                                                    savedBriefTasks[
-                                                                        t.id
-                                                                    ] ??
-                                                                    contentToCardHtml(t);
                                                                 const text =
                                                                     buildBriefProjects(
                                                                         grp.tasks,
@@ -1792,7 +1646,7 @@ export default function ReportPage() {
                                                                             (p) =>
                                                                                 projectCopyText(
                                                                                     p,
-                                                                                    html,
+                                                                                    contentToCardHtml,
                                                                                 ),
                                                                         )
                                                                         .join(
@@ -1815,15 +1669,8 @@ export default function ReportPage() {
                                                     </div>
                                                     {/* 카드 안: 상태별 그룹 — 같은 프로젝트는 하나로 병합, 활성 상태에 배치 */}
                                                     {(() => {
-                                                        const taskHtml = (
-                                                            t: Task,
-                                                        ) =>
-                                                            briefTaskDraftRef
-                                                                .current[t.id] ??
-                                                            savedBriefTasks[
-                                                                t.id
-                                                            ] ??
-                                                            contentToCardHtml(t);
+                                                        // 카드는 항상 업무의 현재 내용 (수정은 업무 화면에서)
+                                                        const taskHtml = contentToCardHtml;
 
                                                         const renderProj = (p: BriefProject) => (
                                                             <div key={p.proj} className="p-4 space-y-3">
@@ -1852,42 +1699,17 @@ export default function ReportPage() {
                                                                         <i className={`text-base ${copiedProj === p.proj ? "ri-check-line" : "ri-file-copy-line"}`} aria-hidden />
                                                                     </button>
                                                                 </div>
-                                                                {p.tasks.map((t) => {
-                                                                    const savedHtml = savedBriefTasks[t.id];
-                                                                    const cardInitial = noticeHtmlHasText(savedHtml) ? savedHtml : contentToCardHtml(t);
-                                                                    return (
-                                                                        <div key={t.id} className="space-y-2">
-                                                                            {isDoneTagged(p, t) && (
-                                                                                <span className="inline-block rounded bg-stone-100 px-1.5 py-0.5 text-[11px] font-medium text-stone-500">완료</span>
-                                                                            )}
-                                                                            {canEdit ? (
-                                                                                <TiptapSectionEditor
-                                                                                    key={`btask-${t.id}-${wOff}-${briefingEditorKey}`}
-                                                                                    content={cardInitial}
-                                                                                    onChange={(html) => { briefTaskDraftRef.current[t.id] = html; }}
-                                                                                    editable
-                                                                                    showToolbar
-                                                                                    placeholder="업무 내용을 입력하세요..."
-                                                                                />
-                                                                            ) : (
-                                                                                <div
-                                                                                    className={`notice-editor rounded-lg border border-stone-200 bg-stone-50 px-2 py-2 text-sm ${PROSE_CLASSES}`}
-                                                                                    dangerouslySetInnerHTML={{ __html: sanitizeHtml(cardInitial) }}
-                                                                                />
-                                                                            )}
-                                                                            {canEdit && (
-                                                                                <button
-                                                                                    type="button"
-                                                                                    disabled={savingTaskId === t.id}
-                                                                                    onClick={(e) => { e.preventDefault(); e.stopPropagation(); void saveBriefingTask(t.id, briefTaskDraftRef.current[t.id] ?? cardInitial); }}
-                                                                                    className="w-full rounded-xl bg-amber-500 py-2.5 text-sm font-bold text-white hover:bg-amber-600 disabled:opacity-50"
-                                                                                >
-                                                                                    {savingTaskId === t.id ? "저장 중…" : "저장"}
-                                                                                </button>
-                                                                            )}
-                                                                        </div>
-                                                                    );
-                                                                })}
+                                                                {p.tasks.map((t) => (
+                                                                    <div key={t.id} className="space-y-2">
+                                                                        {isDoneTagged(p, t) && (
+                                                                            <span className="inline-block rounded bg-stone-100 px-1.5 py-0.5 text-[11px] font-medium text-stone-500">완료</span>
+                                                                        )}
+                                                                        <div
+                                                                            className={`notice-editor rounded-lg border border-stone-200 bg-stone-50 px-2 py-2 text-sm ${PROSE_CLASSES}`}
+                                                                            dangerouslySetInnerHTML={{ __html: sanitizeHtml(contentToCardHtml(t)) }}
+                                                                        />
+                                                                    </div>
+                                                                ))}
                                                             </div>
                                                         );
 

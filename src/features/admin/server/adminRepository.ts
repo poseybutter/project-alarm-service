@@ -38,7 +38,7 @@ import type {
   TeamModuleKey,
 } from "@/features/admin/types";
 import { ALL_TEAM_MODULES } from "@/features/admin/types";
-import { DEFAULT_WEEK_START_DOW, normalizeWeekStartDow } from "@/shared/constants";
+import { DEFAULT_REPORT_END_DOW, DEFAULT_REPORT_START_DOW, normalizeDow } from "@/shared/constants";
 import { mapWithConcurrency } from "@/shared/server/concurrency";
 
 type PlayerRow = {
@@ -65,7 +65,8 @@ type TeamRow = {
   name: string;
   description: string | null;
   status: "active" | "archived";
-  weekStartDow: number;
+  reportStartDow: number;
+  reportEndDow: number;
 };
 
 type TeamDbRow = {
@@ -73,7 +74,8 @@ type TeamDbRow = {
   name: string;
   description: string | null;
   status: "active" | "archived";
-  week_start_dow?: number | null;
+  report_start_dow?: number | null;
+  report_end_dow?: number | null;
 };
 
 function toTeamRow(row: TeamDbRow): TeamRow {
@@ -82,7 +84,8 @@ function toTeamRow(row: TeamDbRow): TeamRow {
     name: String(row.name),
     description: row.description ?? null,
     status: row.status,
-    weekStartDow: normalizeWeekStartDow(row.week_start_dow),
+    reportStartDow: normalizeDow(row.report_start_dow, DEFAULT_REPORT_START_DOW),
+    reportEndDow: normalizeDow(row.report_end_dow, DEFAULT_REPORT_END_DOW),
   };
 }
 
@@ -105,12 +108,12 @@ async function loadTeams(): Promise<TeamRow[]> {
   const service = createServiceSupabaseClient();
   const { data, error } = await service
     .from("teams")
-    .select("id, name, description, status, week_start_dow")
+    .select("id, name, description, status, report_start_dow, report_end_dow")
     .order("name");
 
   if (!error) return ((data ?? []) as TeamDbRow[]).map(toTeamRow);
   if (error.code === "42703") {
-    // V85 전 — 주간 시작 요일 없이 (기본 목요일)
+    // V88 전 — 리포트 요일 없이 (기본 목~목)
     const { data: v29Teams, error: v29Error } = await service
       .from("teams")
       .select("id, name, description, status")
@@ -127,7 +130,8 @@ async function loadTeams(): Promise<TeamRow[]> {
       name: String(team.name),
       description: null,
       status: "active" as const,
-      weekStartDow: DEFAULT_WEEK_START_DOW,
+      reportStartDow: DEFAULT_REPORT_START_DOW,
+      reportEndDow: DEFAULT_REPORT_END_DOW,
     }));
   }
   throw error;
@@ -1517,7 +1521,8 @@ export async function createAdminTeam(input: {
   name: string;
   description?: string;
   modules?: TeamModuleKey[];
-  weekStartDow?: number;
+  reportStartDow?: number;
+  reportEndDow?: number;
 }) {
   const bootstrap = await requireAdminSession(null, "teams.manage");
   if (!bootstrap.identity.isOrganizationAdmin) {
@@ -1551,7 +1556,8 @@ export async function createAdminTeam(input: {
     name,
     description: input.description?.trim() || null,
     status: "active",
-    ...(input.weekStartDow !== undefined ? { week_start_dow: input.weekStartDow } : {}),
+    ...(input.reportStartDow !== undefined ? { report_start_dow: input.reportStartDow } : {}),
+    ...(input.reportEndDow !== undefined ? { report_end_dow: input.reportEndDow } : {}),
   };
   const { data, error } = await service
     .from("teams")
@@ -1643,7 +1649,8 @@ export async function updateAdminTeam(input: {
   description?: string;
   status: "active" | "archived";
   modules?: TeamModuleKey[];
-  weekStartDow?: number;
+  reportStartDow?: number;
+  reportEndDow?: number;
 }) {
   const bootstrap = await requireOrganizationAdmin();
   const before = await loadTeamForMutation(input.id);
@@ -1672,18 +1679,19 @@ export async function updateAdminTeam(input: {
     status: input.status,
     archived_at: input.status === "archived" ? new Date().toISOString() : null,
     updated_at: new Date().toISOString(),
-    ...(input.weekStartDow !== undefined ? { week_start_dow: input.weekStartDow } : {}),
+    ...(input.reportStartDow !== undefined ? { report_start_dow: input.reportStartDow } : {}),
+    ...(input.reportEndDow !== undefined ? { report_end_dow: input.reportEndDow } : {}),
   };
   const { data, error } = await service
     .from("teams")
     .update(changes)
     .eq("id", input.id)
-    .select("id, name, description, status, week_start_dow")
+    .select("id, name, description, status, report_start_dow, report_end_dow")
     .maybeSingle();
 
   if (error?.code === "42703") {
     throw new AdminApiError(
-      "팀 관리 컬럼이 없습니다. V29·V85 마이그레이션을 확인해 주세요.",
+      "팀 관리 컬럼이 없습니다. V29·V88 마이그레이션을 확인해 주세요.",
       503,
     );
   }
