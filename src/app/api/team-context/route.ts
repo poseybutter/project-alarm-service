@@ -15,7 +15,7 @@ import type {
 } from "@/features/team-context/types";
 import { ALL_MODULES } from "@/features/team-context/types";
 import { resolveEnabledModules } from "@/features/team-context/modules";
-import { normalizeWeekStartDow } from "@/shared/constants";
+import { DEFAULT_REPORT_END_DOW, DEFAULT_REPORT_START_DOW, normalizeDow } from "@/shared/constants";
 
 const CURRENT_TEAM_COOKIE = "current_team_id";
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
@@ -56,7 +56,7 @@ async function loadTeamContext(requestedTeamId?: string, strictTeamSelection = f
 
     const { data: teamRows, error: teamsError } = await supabase
         .from("teams")
-        // week_start_dow(V85) 가 없는 환경에서도 실패하지 않도록 전체 컬럼
+        // report_start_dow·report_end_dow(V88) 가 없는 환경에서도 실패하지 않도록 전체 컬럼
         .select("*")
         .in(
             "id",
@@ -148,6 +148,7 @@ async function loadTeamContext(requestedTeamId?: string, strictTeamSelection = f
         if (playerRow?.avatar_url) avatarUrl = String(playerRow.avatar_url);
     }
 
+    const selectedTeamRow = (teamRows ?? []).find((team) => String(team.id) === selectedTeam.id);
     const body: TeamContextResponse = {
         teamId: selectedTeam.id,
         teams,
@@ -158,9 +159,8 @@ async function loadTeamContext(requestedTeamId?: string, strictTeamSelection = f
         avatarUrl,
         role: membership?.role ?? "viewer",
         modules,
-        weekStartDow: normalizeWeekStartDow(
-            (teamRows ?? []).find((team) => String(team.id) === selectedTeam.id)?.week_start_dow,
-        ),
+        reportStartDow: normalizeDow(selectedTeamRow?.report_start_dow, DEFAULT_REPORT_START_DOW),
+        reportEndDow: normalizeDow(selectedTeamRow?.report_end_dow, DEFAULT_REPORT_END_DOW),
     };
     return { body } as const;
 }

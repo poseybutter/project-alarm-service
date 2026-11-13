@@ -19,7 +19,7 @@ import type {
     TeamContextResponse,
 } from "@/features/team-context/types";
 import { ALL_MODULES } from "@/features/team-context/types";
-import { DEFAULT_WEEK_START_DOW, normalizeWeekStartDow } from "@/shared/constants";
+import { DEFAULT_REPORT_END_DOW, DEFAULT_REPORT_START_DOW, normalizeDow } from "@/shared/constants";
 
 type AuthContextType = {
     user: User | null;
@@ -39,8 +39,9 @@ type AuthContextType = {
     assignableMembers: string[];
     assignableMemberOptions: TeamMemberOption[];
     modules: Set<ModuleKey>;
-    /** 팀 주간 시작 요일 (0=일 … 6=토) */
-    weekStartDow: number;
+    /** 팀 주간 리포트 기간 시작·끝 요일 (0=일 … 6=토, db/V88) */
+    reportStartDow: number;
+    reportEndDow: number;
     switchingTeam: boolean;
     teamSwitchError: string | null;
     switchTeam: (teamId: string) => Promise<void>;
@@ -67,7 +68,8 @@ const AuthContext = createContext<AuthContextType>({
     assignableMembers: [],
     assignableMemberOptions: [],
     modules: new Set(ALL_MODULES),
-    weekStartDow: DEFAULT_WEEK_START_DOW,
+    reportStartDow: DEFAULT_REPORT_START_DOW,
+    reportEndDow: DEFAULT_REPORT_END_DOW,
     switchingTeam: false,
     teamSwitchError: null,
     switchTeam: async () => {},
@@ -150,7 +152,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [members, setMembers] = useState<string[]>([]);
     const [memberOptions, setMemberOptions] = useState<TeamMemberOption[]>([]);
     const [modules, setModules] = useState<Set<ModuleKey>>(new Set(ALL_MODULES));
-    const [weekStartDow, setWeekStartDow] = useState(DEFAULT_WEEK_START_DOW);
+    const [reportStartDow, setReportStartDow] = useState(DEFAULT_REPORT_START_DOW);
+    const [reportEndDow, setReportEndDow] = useState(DEFAULT_REPORT_END_DOW);
     const [switchingTeam, setSwitchingTeam] = useState(false);
     const [teamSwitchError, setTeamSwitchError] = useState<string | null>(null);
     const [accessDenied, setAccessDenied] = useState(false);
@@ -233,7 +236,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setMembers(context.members);
         setMemberOptions(context.memberOptions);
         setModules(new Set(context.modules));
-        setWeekStartDow(normalizeWeekStartDow(context.weekStartDow));
+        setReportStartDow(normalizeDow(context.reportStartDow, DEFAULT_REPORT_START_DOW));
+        setReportEndDow(normalizeDow(context.reportEndDow, DEFAULT_REPORT_END_DOW));
     }, []);
 
     const clearTeamContext = useCallback(() => {
@@ -437,7 +441,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             assignableMembers,
             assignableMemberOptions,
             modules,
-            weekStartDow,
+            reportStartDow,
+            reportEndDow,
             switchingTeam,
             teamSwitchError,
             switchTeam,
@@ -460,7 +465,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             modules,
             playerId,
             refreshAvatar,
-            weekStartDow,
+            reportEndDow,
+            reportStartDow,
             role,
             switchTeam,
             switchingTeam,
