@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import ModuleGuard from "@/components/ModuleGuard";
 import { getServerCurrentTeamRole } from "@/infrastructure/supabase/server";
+import { loadTeamModulesForUser } from "@/features/team-context/server/teamModules";
 
 export const dynamic = "force-dynamic";
 
@@ -13,22 +14,12 @@ export const metadata: Metadata = { title: "오늘의 퀘스트" };
 // Server-side gamification check: redirect before rendering if the module is
 // disabled for the user's current team. RLS policies (V47+) additionally block
 // direct Supabase reads/writes from the client for inactive teams.
+// 판정은 화면 ModuleGuard·API 와 같다 — 앱 마스터(db/V89)는 꺼진 모듈도 통과
 export default async function QuestWindowLayout({ children }: { children: ReactNode }) {
-    const { supabase, teamId } = await getServerCurrentTeamRole();
+    const { supabase, user, teamId } = await getServerCurrentTeamRole();
 
-    if (teamId) {
-        const { data } = await supabase
-            .from("team_modules")
-            .select("enabled")
-            .eq("team_id", teamId)
-            .eq("module", "gamification")
-            .maybeSingle();
-
-        // A row that explicitly sets enabled=false means the module is off.
-        // No row (null) falls back to "all modules active" per team-context convention.
-        if (data !== null && !data.enabled) {
-            redirect("/home");
-        }
+    if (teamId && !(await loadTeamModulesForUser(supabase, teamId, user?.email)).has("gamification")) {
+        redirect("/home");
     }
 
     return <ModuleGuard module="gamification">{children}</ModuleGuard>;

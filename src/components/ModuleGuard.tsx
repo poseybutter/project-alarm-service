@@ -1,6 +1,7 @@
 "use client";
 
-import Link from "next/link";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { useAuth } from "./AuthProvider";
 import type { ModuleKey } from "@/features/team-context/types";
 
@@ -9,32 +10,21 @@ interface ModuleGuardProps {
     children: React.ReactNode;
 }
 
+/**
+ * 꺼진 모듈 화면은 영역 자체가 없는 것처럼 다룬다 — 안내 없이 홈으로 보낸다 (뒤로 가기로 돌아오지 않게 replace).
+ * 메뉴·탭은 이미 숨기므로 여기 오는 건 주소 직접 입력·예전 링크·해당 화면에서 팀 전환뿐이다.
+ * 앱 마스터(db/V89)는 modules 에 모든 모듈이 들어 있어 통과한다.
+ */
 export default function ModuleGuard({ module, children }: ModuleGuardProps) {
     const { loading, modules } = useAuth();
+    const router = useRouter();
+    const blocked = !loading && !modules.has(module);
 
-    if (loading) return null;
+    useEffect(() => {
+        if (blocked) router.replace("/home");
+    }, [blocked, router]);
 
-    if (!modules.has(module)) {
-        return (
-            <div className="flex min-h-[60dvh] flex-col items-center justify-center gap-3 px-6 text-center">
-                <span className="text-3xl">🔒</span>
-                <p className="text-sm font-extrabold text-stone-800">
-                    비활성화된 기능입니다
-                </p>
-                <p className="text-xs leading-5 text-stone-500">
-                    이 팀에서는 사용하지 않는 기능입니다.
-                    <br />
-                    쓰려면 조직 관리자에게 켜 달라고 요청해 주세요 (모듈은 조직 관리자만 켤 수 있어요).
-                </p>
-                <Link
-                    href="/home"
-                    className="mt-2 rounded-md border border-stone-200 bg-white px-4 py-2 text-xs font-bold text-stone-700 transition-colors hover:bg-stone-50"
-                >
-                    홈으로
-                </Link>
-            </div>
-        );
-    }
+    if (loading || blocked) return null;
 
     return <>{children}</>;
 }
