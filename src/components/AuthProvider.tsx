@@ -14,6 +14,7 @@ import { supabase } from "@/infrastructure/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
     ModuleKey,
+    OrgGrade,
     TeamMemberOption,
     TeamContextOption,
     TeamContextResponse,
@@ -41,6 +42,8 @@ type AuthContextType = {
     modules: Set<ModuleKey>;
     /** 앱 마스터 (db/V89) — 팀에서 꺼진 모듈도 열린다 */
     isAppMaster: boolean;
+    /** 조직 단위 등급 (앱 마스터 > 조직 관리자 > null) — 표시·관리자 콘솔 링크용 */
+    orgGrade: OrgGrade | null;
     /** 팀에서는 꺼졌지만 앱 마스터라서 열린 모듈 — "마스터 전용" 표시용 */
     masterOnlyModules: Set<ModuleKey>;
     /** 팀 주간 리포트 기간 시작·끝 요일 (0=일 … 6=토, db/V88) */
@@ -73,6 +76,7 @@ const AuthContext = createContext<AuthContextType>({
     assignableMemberOptions: [],
     modules: new Set(ALL_MODULES),
     isAppMaster: false,
+    orgGrade: null,
     masterOnlyModules: new Set(),
     reportStartDow: DEFAULT_REPORT_START_DOW,
     reportEndDow: DEFAULT_REPORT_END_DOW,
@@ -159,6 +163,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [memberOptions, setMemberOptions] = useState<TeamMemberOption[]>([]);
     const [modules, setModules] = useState<Set<ModuleKey>>(new Set(ALL_MODULES));
     const [isAppMaster, setIsAppMaster] = useState(false);
+    const [orgGrade, setOrgGrade] = useState<OrgGrade | null>(null);
     const [masterOnlyModules, setMasterOnlyModules] = useState<Set<ModuleKey>>(new Set());
     const [reportStartDow, setReportStartDow] = useState(DEFAULT_REPORT_START_DOW);
     const [reportEndDow, setReportEndDow] = useState(DEFAULT_REPORT_END_DOW);
@@ -245,6 +250,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setMemberOptions(context.memberOptions);
         setModules(new Set(context.modules));
         setIsAppMaster(context.isAppMaster === true);
+        setOrgGrade(context.orgGrade ?? null);
         setMasterOnlyModules(new Set(context.masterOnlyModules ?? []));
         setReportStartDow(normalizeDow(context.reportStartDow, DEFAULT_REPORT_START_DOW));
         setReportEndDow(normalizeDow(context.reportEndDow, DEFAULT_REPORT_END_DOW));
@@ -261,6 +267,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setMemberOptions([]);
         setModules(new Set(ALL_MODULES));
         setIsAppMaster(false);
+        setOrgGrade(null);
         setMasterOnlyModules(new Set());
     }, []);
 
@@ -339,6 +346,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setMemberOptions([]);
         setModules(new Set(ALL_MODULES));
         setIsAppMaster(false);
+        setOrgGrade(null);
         setMasterOnlyModules(new Set());
 
         const timer = window.setTimeout(() => {
@@ -355,6 +363,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 setMemberOptions([]);
                 setModules(new Set(ALL_MODULES));
                 setIsAppMaster(false);
+                setOrgGrade(null);
                 setMasterOnlyModules(new Set());
             }
         }, 0);
@@ -458,6 +467,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             assignableMemberOptions,
             modules,
             isAppMaster,
+            orgGrade,
             masterOnlyModules,
             reportStartDow,
             reportEndDow,
@@ -482,6 +492,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             assignableMemberOptions,
             modules,
             isAppMaster,
+            orgGrade,
             masterOnlyModules,
             playerId,
             refreshAvatar,

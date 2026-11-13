@@ -697,7 +697,7 @@ export function TeamsPage() {
               </p>
               <dl className="mt-3 grid grid-cols-3 border-t border-stone-100 pt-3 text-center">
                 <Stat label="활성 인원" value={team.memberCount} />
-                <Stat label="관리자" value={team.adminCount} />
+                <Stat label="팀 관리자" value={team.adminCount} />
                 <Stat label="프로젝트" value={team.projectCount} />
               </dl>
               {team.status === "active" && team.adminCount === 0 && (
@@ -788,7 +788,7 @@ export function TeamsPage() {
               </div>
               <dl className="mt-3 grid grid-cols-3 border-t border-stone-200 pt-3 text-center">
                 <Stat label="활성 인원" value={selected.memberCount} />
-                <Stat label="관리자" value={selected.adminCount} />
+                <Stat label="팀 관리자" value={selected.adminCount} />
                 <Stat label="프로젝트" value={selected.projectCount} />
               </dl>
             </div>

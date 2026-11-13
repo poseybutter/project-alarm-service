@@ -24,7 +24,7 @@ export default function ModuleGuard({ module, children }: ModuleGuardProps) {
                 <p className="text-xs leading-5 text-stone-500">
                     이 팀에서는 사용하지 않는 기능입니다.
                     <br />
-                    필요하다면 팀 관리자에게 활성화를 요청해 주세요.
+                    쓰려면 조직 관리자에게 켜 달라고 요청해 주세요 (모듈은 조직 관리자만 켤 수 있어요).
                 </p>
                 <Link
                     href="/home"

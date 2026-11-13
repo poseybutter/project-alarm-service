@@ -21,13 +21,11 @@ export type AdminScope = {
   permissions: AdminPermission[];
 };
 
-/** 조직 단위 등급 (db/V29 organization_admins, db/V89 app_masters) — 화면은 보기 전용, 지정·해제는 SQL 로만 */
-export type OrgGrade = "app_master" | "organization_admin";
+import type { OrgGrade } from "@/features/team-context/types";
 
-export const ORG_GRADE_LABELS: Record<OrgGrade, string> = {
-  app_master: "앱 마스터",
-  organization_admin: "조직 관리자",
-};
+// 조직 단위 등급은 앱 화면(team-context)과 함께 쓴다
+export type { OrgGrade } from "@/features/team-context/types";
+export { ORG_GRADE_LABELS } from "@/features/team-context/types";
 
 export type AdminIdentity = {
   email: string;

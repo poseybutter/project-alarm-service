@@ -182,6 +182,7 @@ describe("GET /api/team-context", () => {
         expect(body.member).toBe("구성원");
         expect(body.modules).toEqual(["tasks", "report"]);
         expect(body.isAppMaster).toBe(false);
+        expect(body.orgGrade).toBeNull();
         expect(body.masterOnlyModules).toEqual([]);
         // 공수 화면이 뷰어를 거르는 데 쓴다
         expect(body.memberOptions).toEqual([{ id: 4, name: "구성원", role: "admin" }]);
@@ -189,15 +190,27 @@ describe("GET /api/team-context", () => {
 
     // 앱 마스터(db/V89)는 팀에서 꺼진 모듈도 열리고, 꺼진 모듈은 마스터 전용으로 따로 알려 준다
     it("앱 마스터면 모든 모듈을 열고 꺼진 모듈을 마스터 전용으로 반환한다", async () => {
+        tableData.value.organization_admins = { data: { email: EMAIL } };
         tableData.value.app_masters = { data: { email: EMAIL } };
 
         const body = await (await GET(getRequest())).json();
 
         expect(body.isAppMaster).toBe(true);
+        expect(body.orgGrade).toBe("app_master");
         expect(body.modules).toEqual(ALL_MODULES);
         expect(body.masterOnlyModules).toEqual(
             ALL_MODULES.filter((m) => m !== "tasks" && m !== "report"),
         );
+    });
+
+    it("조직 관리자는 등급만 표시하고 꺼진 모듈은 열지 않는다", async () => {
+        tableData.value.organization_admins = { data: { email: EMAIL } };
+
+        const body = await (await GET(getRequest())).json();
+
+        expect(body.orgGrade).toBe("organization_admin");
+        expect(body.isAppMaster).toBe(false);
+        expect(body.modules).toEqual(["tasks", "report"]);
     });
 
     it("app_masters 조회가 실패하면 앱 마스터로 보지 않는다", async () => {
