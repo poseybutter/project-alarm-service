@@ -13,6 +13,7 @@ import TeamSwitcher from "@/components/TeamSwitcher";
 import NotificationButton from "@/components/NotificationButton";
 import { DatePickerCaption } from "@/components/DatePickerCaption";
 import Avatar from "@/components/Avatar";
+import MasterOnlyBadge from "@/components/MasterOnlyBadge";
 
 import { PageSpinner } from "@/components/Spinner";
 import type { Accessibility, Project } from "@/shared/types";
@@ -376,7 +377,7 @@ function ProjectDetailTabs({
                             tab === "setting" ? "bg-white text-stone-800 shadow-sm" : "text-stone-400 hover:text-stone-600"
                         }`}
                     >
-                        세팅 정보<i className="ri-lock-line text-[10px] ml-1" aria-hidden />
+                        세팅 정보<i className="ri-lock-line text-[10px] ml-1" aria-hidden /><MasterOnlyBadge module="setting_info" />
                     </button>
                 </div>
                 <button
@@ -1540,7 +1541,7 @@ export default function ManagePage() {
                             className={`flex-1 py-2 text-xs font-medium rounded-md transition-all
                 ${activeTab === "accessibility" ? "bg-amber-500 text-white shadow-sm" : "text-stone-400 hover:text-stone-600"}`}
                         >
-                            접근성
+                            접근성<MasterOnlyBadge module="accessibility" />
                         </button>
                         )}
                         {credentialsOn && (
@@ -1550,7 +1551,7 @@ export default function ManagePage() {
                             className={`flex-1 py-2 text-xs font-medium rounded-md transition-all
                 ${activeTab === "credentials" ? "bg-amber-500 text-white shadow-sm" : "text-stone-400 hover:text-stone-600"}`}
                         >
-                            계정 정보
+                            계정 정보<MasterOnlyBadge module="credentials" />
                         </button>
                         )}
                     </div>
@@ -2075,7 +2076,7 @@ export default function ManagePage() {
                                             setModalTab("setting");
                                         }
                                     }} className={`flex-1 py-2 text-xs font-medium rounded-md transition-all ${modalTab === "setting" ? "bg-white text-stone-800 shadow-sm" : "text-stone-400 hover:text-stone-600"}`}>
-                                        세팅 정보<i className="ri-lock-line text-[10px] ml-1" aria-hidden />
+                                        세팅 정보<i className="ri-lock-line text-[10px] ml-1" aria-hidden /><MasterOnlyBadge module="setting_info" />
                                     </button>
                                     )}
                                 </div>

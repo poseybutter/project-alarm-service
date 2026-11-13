@@ -26,7 +26,7 @@ import type {
     CalendarEventInput,
     QuestBriefingInput,
 } from "@/features/agents/server/notificationAgent";
-import { loadEnabledTeamModules } from "@/features/team-context/server/teamModules";
+import { loadTeamModulesForUser } from "@/features/team-context/server/teamModules";
 
 function excludeRecentlyDelivered<T extends { dedupe_key: string | null }>(
     suggestions: T[],
@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
     const service = createServiceSupabaseClient();
     // 알림 에이전트 모듈이 꺼진 팀은 막고, 꺼진 모듈(접근성·퀘스트)의 항목은 브리핑에서 뺀다
     // (service_role 조회는 db/V78 RLS 모듈 가드를 거치지 않는다)
-    const modules = await loadEnabledTeamModules(service, teamId);
+    const modules = await loadTeamModulesForUser(service, teamId, user.email);
     if (!modules.has("agent")) {
         return NextResponse.json({ message: "알림 에이전트를 쓰지 않는 팀입니다" }, { status: 403 });
     }

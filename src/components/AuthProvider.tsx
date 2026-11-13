@@ -39,6 +39,10 @@ type AuthContextType = {
     assignableMembers: string[];
     assignableMemberOptions: TeamMemberOption[];
     modules: Set<ModuleKey>;
+    /** 앱 마스터 (db/V89) — 팀에서 꺼진 모듈도 열린다 */
+    isAppMaster: boolean;
+    /** 팀에서는 꺼졌지만 앱 마스터라서 열린 모듈 — "마스터 전용" 표시용 */
+    masterOnlyModules: Set<ModuleKey>;
     /** 팀 주간 리포트 기간 시작·끝 요일 (0=일 … 6=토, db/V88) */
     reportStartDow: number;
     reportEndDow: number;
@@ -68,6 +72,8 @@ const AuthContext = createContext<AuthContextType>({
     assignableMembers: [],
     assignableMemberOptions: [],
     modules: new Set(ALL_MODULES),
+    isAppMaster: false,
+    masterOnlyModules: new Set(),
     reportStartDow: DEFAULT_REPORT_START_DOW,
     reportEndDow: DEFAULT_REPORT_END_DOW,
     switchingTeam: false,
@@ -152,6 +158,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [members, setMembers] = useState<string[]>([]);
     const [memberOptions, setMemberOptions] = useState<TeamMemberOption[]>([]);
     const [modules, setModules] = useState<Set<ModuleKey>>(new Set(ALL_MODULES));
+    const [isAppMaster, setIsAppMaster] = useState(false);
+    const [masterOnlyModules, setMasterOnlyModules] = useState<Set<ModuleKey>>(new Set());
     const [reportStartDow, setReportStartDow] = useState(DEFAULT_REPORT_START_DOW);
     const [reportEndDow, setReportEndDow] = useState(DEFAULT_REPORT_END_DOW);
     const [switchingTeam, setSwitchingTeam] = useState(false);
@@ -236,6 +244,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setMembers(context.members);
         setMemberOptions(context.memberOptions);
         setModules(new Set(context.modules));
+        setIsAppMaster(context.isAppMaster === true);
+        setMasterOnlyModules(new Set(context.masterOnlyModules ?? []));
         setReportStartDow(normalizeDow(context.reportStartDow, DEFAULT_REPORT_START_DOW));
         setReportEndDow(normalizeDow(context.reportEndDow, DEFAULT_REPORT_END_DOW));
     }, []);
@@ -250,6 +260,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setMembers([]);
         setMemberOptions([]);
         setModules(new Set(ALL_MODULES));
+        setIsAppMaster(false);
+        setMasterOnlyModules(new Set());
     }, []);
 
     /**
@@ -326,6 +338,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setMembers([]);
         setMemberOptions([]);
         setModules(new Set(ALL_MODULES));
+        setIsAppMaster(false);
+        setMasterOnlyModules(new Set());
 
         const timer = window.setTimeout(() => {
             if (user) void loadTeamContext();
@@ -340,6 +354,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 setMembers([]);
                 setMemberOptions([]);
                 setModules(new Set(ALL_MODULES));
+                setIsAppMaster(false);
+                setMasterOnlyModules(new Set());
             }
         }, 0);
         return () => window.clearTimeout(timer);
@@ -441,6 +457,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             assignableMembers,
             assignableMemberOptions,
             modules,
+            isAppMaster,
+            masterOnlyModules,
             reportStartDow,
             reportEndDow,
             switchingTeam,
@@ -463,6 +481,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             assignableMembers,
             assignableMemberOptions,
             modules,
+            isAppMaster,
+            masterOnlyModules,
             playerId,
             refreshAvatar,
             reportEndDow,

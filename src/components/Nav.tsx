@@ -9,6 +9,7 @@ import type { ModuleKey } from "@/features/team-context/types";
 import TeamSwitcher from "./TeamSwitcher";
 import NotificationButton from "./NotificationButton";
 import UserMenu from "./UserMenu";
+import MasterOnlyBadge from "./MasterOnlyBadge";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
 const navStyle = { "--nav-height": "67px" } as CSSProperties;
@@ -88,6 +89,7 @@ export default function Nav() {
                             </span>
                             <span className="text-[11px] font-medium leading-tight text-center">
                                 {item.label}
+                                {item.module && <MasterOnlyBadge module={item.module} />}
                             </span>
                         </Link>
                     ))}
@@ -127,7 +129,7 @@ export default function Nav() {
                                 : "text-stone-500 hover:bg-stone-50 hover:text-stone-700"}`}
                         >
                             <span className="text-lg leading-none shrink-0">{item.icon}</span>
-                            {!collapsed && <span>{item.label}</span>}
+                            {!collapsed && <span>{item.label}{item.module && <MasterOnlyBadge module={item.module} />}</span>}
                             {collapsed && (
                                 <span className="pointer-events-none absolute left-full ml-2 hidden rounded-md bg-stone-800 px-2.5 py-1.5 text-xs font-medium text-white shadow-lg group-hover:block whitespace-nowrap">
                                     {item.label}

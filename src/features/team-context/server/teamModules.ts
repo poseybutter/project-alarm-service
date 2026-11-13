@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { resolveEnabledModules } from "@/features/team-context/modules";
 import { ALL_MODULES, type ModuleKey } from "@/features/team-context/types";
+import { isAppMaster } from "@/features/team-context/server/appMaster";
 
 /**
  * 팀의 켜진 모듈을 조회한다 (api/team-context·에이전트 공용).
@@ -24,4 +25,17 @@ export async function loadEnabledTeamModules(
         return new Set();
     }
     return new Set(resolveEnabledModules(data ?? []));
+}
+
+/**
+ * 요청한 사용자에게 열리는 모듈 — 앱 마스터(db/V89)는 팀에서 꺼진 모듈도 모두 열린다.
+ * 사용자 요청 API 에서 쓴다. 크론·팀 캘린더 동기화처럼 팀 전체에 영향을 주는 경로는 loadEnabledTeamModules 를 쓴다.
+ */
+export async function loadTeamModulesForUser(
+    client: SupabaseClient,
+    teamId: string,
+    email: string | null | undefined,
+): Promise<Set<ModuleKey>> {
+    if (await isAppMaster(email)) return new Set(ALL_MODULES);
+    return loadEnabledTeamModules(client, teamId);
 }

@@ -6,7 +6,7 @@ import {
 import { internalErrorResponse } from "@/shared/server/apiResponse";
 import { encryptField } from "@/shared/server/fieldEncryption";
 import { enforceTotp } from "@/shared/server/totpGate";
-import { loadEnabledTeamModules } from "@/features/team-context/server/teamModules";
+import { loadTeamModulesForUser } from "@/features/team-context/server/teamModules";
 
 type FieldEntry = {
     field_def_id: number;
@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
     try {
         const svc = createServiceSupabaseClient();
         // 모듈이 꺼진 팀은 막는다 (db/V83 — service_role 은 RLS 를 거치지 않는다)
-        if (!(await loadEnabledTeamModules(svc, teamId)).has("setting_info")) {
+        if (!(await loadTeamModulesForUser(svc, teamId, user.email)).has("setting_info")) {
             return NextResponse.json({ message: "세팅 정보를 쓰지 않는 팀입니다" }, { status: 403 });
         }
 
@@ -122,7 +122,7 @@ export async function PUT(req: NextRequest) {
     try {
         const svc = createServiceSupabaseClient();
         // 모듈이 꺼진 팀은 막는다 (db/V83 — service_role 은 RLS 를 거치지 않는다)
-        if (!(await loadEnabledTeamModules(svc, teamId)).has("setting_info")) {
+        if (!(await loadTeamModulesForUser(svc, teamId, user.email)).has("setting_info")) {
             return NextResponse.json({ message: "세팅 정보를 쓰지 않는 팀입니다" }, { status: 403 });
         }
 
