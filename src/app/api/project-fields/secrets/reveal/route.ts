@@ -11,7 +11,7 @@ import {
     consumeSharedRateLimit,
     rateLimitResponse,
 } from "@/shared/server/rateLimit";
-import { loadEnabledTeamModules } from "@/features/team-context/server/teamModules";
+import { loadTeamModulesForUser } from "@/features/team-context/server/teamModules";
 
 /** 배치 복호화 1회 최대 필드 수 — 대량 유출·DoS 방지 */
 const MAX_BATCH_FIELDS = 50;
@@ -78,7 +78,7 @@ export async function POST(req: NextRequest) {
 
     const svc = createServiceSupabaseClient();
     // 모듈이 꺼진 팀은 막는다 (db/V83 — service_role 은 RLS 를 거치지 않는다)
-    if (!(await loadEnabledTeamModules(svc, teamId)).has("setting_info")) {
+    if (!(await loadTeamModulesForUser(svc, teamId, user.email)).has("setting_info")) {
         return NextResponse.json({ message: "세팅 정보를 쓰지 않는 팀입니다" }, { status: 403 });
     }
     const ids = isBatch ? [...new Set(fieldDefIds)] : [fieldDefId!];

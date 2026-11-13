@@ -27,6 +27,7 @@ Browser
 
 | 구분        | 저장 위치               | 범위                  |
 | ----------- | ----------------------- | --------------------- |
+| 앱 마스터   | `app_masters` (조직 관리자 행 필수, V89) | 조직 관리자 전부 + 소속 팀에서 꺼진 모듈 열람, 계정 정지 불가 |
 | 조직 관리자 | `organization_admins`                  | 모든 팀, 팀 CRUD      |
 | 팀 관리자   | `team_memberships.role = admin`         | 해당 `team_id`        |
 | 구성원      | `team_memberships.role = member/viewer` | 관리자 영역 접근 불가 |

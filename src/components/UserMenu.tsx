@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { useAuth } from './AuthProvider'
+import MasterOnlyBadge from './MasterOnlyBadge'
 import { signOut } from '@/infrastructure/supabase/auth'
 
 export default function UserMenu({ dropUp }: { dropUp?: boolean }) {
@@ -86,7 +87,7 @@ export default function UserMenu({ dropUp }: { dropUp?: boolean }) {
               onClick={() => { router.push('/agents'); setOpen(false) }}
               className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-stone-700 hover:bg-stone-50 transition-colors"
             >
-              <span>🤖</span> 알림 에이전트
+              <span>🤖</span> 알림 에이전트<MasterOnlyBadge module="agent" />
             </button>
           )}
           {role === 'admin' && (

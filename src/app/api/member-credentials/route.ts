@@ -6,7 +6,7 @@ import {
 import { internalErrorResponse } from "@/shared/server/apiResponse";
 import { encryptField } from "@/shared/server/fieldEncryption";
 import { hasAdminPermission } from "@/features/admin/server/adminRepository";
-import { loadEnabledTeamModules } from "@/features/team-context/server/teamModules";
+import { loadTeamModulesForUser } from "@/features/team-context/server/teamModules";
 
 /** 자격증명 관리 권한 — 역할 문자열이 아니라 권한(members.manage)으로 판정 */
 const CREDENTIAL_MANAGE_PERMISSION = "members.manage" as const;
@@ -56,7 +56,7 @@ export async function GET(req: NextRequest) {
     try {
         const svc = createServiceSupabaseClient();
         // 모듈이 꺼진 팀은 막는다 (db/V83 — service_role 은 RLS 를 거치지 않는다)
-        if (!(await loadEnabledTeamModules(svc, teamId)).has("credentials")) {
+        if (!(await loadTeamModulesForUser(svc, teamId, user.email)).has("credentials")) {
             return NextResponse.json({ message: "계정 정보를 쓰지 않는 팀입니다" }, { status: 403 });
         }
 
@@ -158,7 +158,7 @@ export async function POST(req: NextRequest) {
     try {
         const svc = createServiceSupabaseClient();
         // 모듈이 꺼진 팀은 막는다 (db/V83 — service_role 은 RLS 를 거치지 않는다)
-        if (!(await loadEnabledTeamModules(svc, teamId)).has("credentials")) {
+        if (!(await loadTeamModulesForUser(svc, teamId, user.email)).has("credentials")) {
             return NextResponse.json({ message: "계정 정보를 쓰지 않는 팀입니다" }, { status: 403 });
         }
 
@@ -246,7 +246,7 @@ export async function PATCH(req: NextRequest) {
     try {
         const svc = createServiceSupabaseClient();
         // 모듈이 꺼진 팀은 막는다 (db/V83 — service_role 은 RLS 를 거치지 않는다)
-        if (!(await loadEnabledTeamModules(svc, teamId)).has("credentials")) {
+        if (!(await loadTeamModulesForUser(svc, teamId, user.email)).has("credentials")) {
             return NextResponse.json({ message: "계정 정보를 쓰지 않는 팀입니다" }, { status: 403 });
         }
 
@@ -312,7 +312,7 @@ export async function DELETE(req: NextRequest) {
     try {
         const svc = createServiceSupabaseClient();
         // 모듈이 꺼진 팀은 막는다 (db/V83 — service_role 은 RLS 를 거치지 않는다)
-        if (!(await loadEnabledTeamModules(svc, teamId)).has("credentials")) {
+        if (!(await loadTeamModulesForUser(svc, teamId, user.email)).has("credentials")) {
             return NextResponse.json({ message: "계정 정보를 쓰지 않는 팀입니다" }, { status: 403 });
         }
 

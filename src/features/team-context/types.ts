@@ -43,6 +43,10 @@ export type TeamContextResponse = {
     avatarUrl: string | null;
     role: "admin" | "member" | "viewer" | "guest";
     modules: ModuleKey[];
+    /** 앱 마스터 (db/V89) — 팀에서 꺼진 모듈도 열린다 */
+    isAppMaster: boolean;
+    /** 팀에서는 꺼졌지만 앱 마스터라서 열린 모듈 (화면에 "마스터 전용" 표시) */
+    masterOnlyModules: ModuleKey[];
     /** 팀 주간 리포트 기간 시작·끝 요일 (0=일 … 6=토, db/V88) */
     reportStartDow: number;
     reportEndDow: number;

@@ -6,7 +6,7 @@ import {
 import { internalErrorResponse } from "@/shared/server/apiResponse";
 import { resolveTeamMember, listActiveTeamMembers } from "@/features/identity/server/identityRepository";
 import { hasAdminPermission } from "@/features/admin/server/adminRepository";
-import { loadEnabledTeamModules } from "@/features/team-context/server/teamModules";
+import { loadTeamModulesForUser } from "@/features/team-context/server/teamModules";
 
 type SnoozeBody = {
     teamId?: string;
@@ -125,7 +125,7 @@ export async function POST(req: NextRequest) {
     try {
         const serviceSupabase = createServiceSupabaseClient();
         // 접근성 모듈이 꺼진 팀은 막는다 (service_role 은 db/V78 RLS 모듈 가드를 거치지 않는다)
-        const modules = await loadEnabledTeamModules(serviceSupabase, teamId);
+        const modules = await loadTeamModulesForUser(serviceSupabase, teamId, user.email);
         if (!modules.has("accessibility")) {
             return NextResponse.json({ message: "접근성 관리를 쓰지 않는 팀입니다" }, { status: 403 });
         }
@@ -202,7 +202,7 @@ export async function DELETE(req: NextRequest) {
     try {
         const serviceSupabase = createServiceSupabaseClient();
         // 접근성 모듈이 꺼진 팀은 막는다 (service_role 은 db/V78 RLS 모듈 가드를 거치지 않는다)
-        const modules = await loadEnabledTeamModules(serviceSupabase, teamId);
+        const modules = await loadTeamModulesForUser(serviceSupabase, teamId, user.email);
         if (!modules.has("accessibility")) {
             return NextResponse.json({ message: "접근성 관리를 쓰지 않는 팀입니다" }, { status: 403 });
         }
