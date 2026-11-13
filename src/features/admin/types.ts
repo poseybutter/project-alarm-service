@@ -21,11 +21,21 @@ export type AdminScope = {
   permissions: AdminPermission[];
 };
 
+/** 조직 단위 등급 (db/V29 organization_admins, db/V89 app_masters) — 화면은 보기 전용, 지정·해제는 SQL 로만 */
+export type OrgGrade = "app_master" | "organization_admin";
+
+export const ORG_GRADE_LABELS: Record<OrgGrade, string> = {
+  app_master: "앱 마스터",
+  organization_admin: "조직 관리자",
+};
+
 export type AdminIdentity = {
   email: string;
   name: string;
   avatarUrl: string | null;
   isOrganizationAdmin: boolean;
+  /** 앱 마스터 (db/V89) — 항상 조직 관리자이기도 하다 */
+  isAppMaster: boolean;
 };
 
 export type TeamModuleKey =
@@ -98,6 +108,8 @@ export type AdminMember = {
   accountStatus: "active" | "pending" | "suspended" | "rejected";
   /** 조직 관리자가 직접 건 계정 정지인지 (V70). false 인 suspended 는 소속 정지로 계산된 값 */
   accountSuspended: boolean;
+  /** 조직 단위 등급 — 조직 관리자 이상이 조회할 때만 채운다 (그 밖에는 null) */
+  orgGrade: OrgGrade | null;
 };
 
 export type AdminPermissionDefinition = {
