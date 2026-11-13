@@ -18,11 +18,12 @@ import {
 } from "lucide-react";
 import type {
   AdminBootstrap,
+  AdminIdentity,
   AdminPermission,
   AdminScope,
 } from "@/features/admin/types";
+import { ORG_GRADE_LABELS } from "@/features/admin/types";
 import { AdminModal } from "@/features/admin/components/AdminUi";
-import { OrgGradeBadge } from "@/features/admin/components/OrgGradeBadge";
 
 type AdminContextValue = AdminBootstrap & {
   selectedTeamId: string | null;
@@ -135,7 +136,7 @@ export function AdminShell({
           본문으로 건너뛰기
         </a>
         <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-stone-200 bg-white lg:flex lg:flex-col">
-          <Brand scope={selectedScope} />
+          <Brand scope={selectedScope} identity={bootstrap.identity} />
           <div className="border-b border-stone-200 p-3">
             <ScopeSelect
               scopes={bootstrap.scopes}
@@ -198,7 +199,7 @@ export function AdminShell({
                 관리자 메뉴
               </h2>
               <div className="flex items-center border-b border-stone-200 pr-3">
-                <Brand scope={selectedScope} />
+                <Brand scope={selectedScope} identity={bootstrap.identity} />
                 <button
                   type="button"
                   className="admin-icon-button ml-auto"
@@ -229,7 +230,22 @@ export function AdminShell({
   );
 }
 
-function Brand({ scope }: { scope: AdminScope }) {
+/** 콘솔 상단 등급 — 앱 마스터 > 조직 관리자 > 팀 관리자 (콘솔은 팀 관리자 이상만 들어온다) */
+function consoleGrade(identity: AdminIdentity): {
+  label: string;
+  className: string;
+} {
+  if (identity.isAppMaster) {
+    return { label: ORG_GRADE_LABELS.app_master, className: "border-violet-200 bg-violet-50 text-violet-700" };
+  }
+  if (identity.isOrganizationAdmin) {
+    return { label: ORG_GRADE_LABELS.organization_admin, className: "border-amber-200 bg-amber-50 text-amber-800" };
+  }
+  return { label: "팀 관리자", className: "border-yellow-200 bg-yellow-50 text-yellow-800" };
+}
+
+function Brand({ scope, identity }: { scope: AdminScope; identity: AdminIdentity }) {
+  const grade = consoleGrade(identity);
   const scopeName = scope.label.trim() || "조직";
   const mark = Array.from(scopeName.replace(/\s+/g, ""))
     .slice(0, 2)
@@ -244,8 +260,11 @@ function Brand({ scope }: { scope: AdminScope }) {
       <strong className="min-w-0 flex-1 truncate text-sm" title={`${scopeName} 업무 관리`}>
         {scopeName} 업무 관리
       </strong>
-      <span className="shrink-0 rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-800">
-        관리자
+      <span
+        className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-extrabold ${grade.className}`}
+        title="보기 전용 — 지정·해제는 DB 에서만 합니다"
+      >
+        {grade.label}
       </span>
     </div>
   );
@@ -358,15 +377,6 @@ function AccountFooter({ bootstrap }: { bootstrap: AdminBootstrap }) {
         <span className="min-w-0">
           <strong className="block truncate text-xs">
             {bootstrap.identity.name}
-            <OrgGradeBadge
-              grade={
-                bootstrap.identity.isAppMaster
-                  ? "app_master"
-                  : bootstrap.identity.isOrganizationAdmin
-                    ? "organization_admin"
-                    : null
-              }
-            />
           </strong>
           <span className="block truncate text-[10px] text-stone-500">
             {bootstrap.identity.email}

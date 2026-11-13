@@ -6,9 +6,23 @@ import { useRouter } from 'next/navigation'
 import { useAuth } from './AuthProvider'
 import MasterOnlyBadge from './MasterOnlyBadge'
 import { signOut } from '@/infrastructure/supabase/auth'
+import { ORG_GRADE_LABELS } from '@/features/team-context/types'
+
+/** 등급 배지 — 조직 단위 등급(앱 마스터 > 조직 관리자)이 있으면 그것, 없으면 현재 팀 역할 */
+const GRADE_BADGE = {
+  app_master: { label: ORG_GRADE_LABELS.app_master, className: 'bg-violet-100 text-violet-700 border-violet-200' },
+  organization_admin: { label: ORG_GRADE_LABELS.organization_admin, className: 'bg-amber-100 text-amber-800 border-amber-200' },
+  admin: { label: '팀 관리자', className: 'bg-yellow-100 text-yellow-700 border-yellow-200' },
+  member: { label: '팀원', className: 'bg-stone-100 text-stone-600 border-stone-200' },
+  viewer: { label: '뷰어', className: 'bg-stone-50 text-stone-500 border-stone-200' },
+  guest: { label: '게스트', className: 'bg-stone-50 text-stone-500 border-stone-200' },
+} as const
 
 export default function UserMenu({ dropUp }: { dropUp?: boolean }) {
-  const { member, avatarUrl, teamId, teams, role, modules } = useAuth()
+  const { member, avatarUrl, teamId, teams, role, modules, orgGrade } = useAuth()
+  const badge = GRADE_BADGE[orgGrade ?? role]
+  // 팀 관리자 이상 — 조직 관리자는 현재 팀 역할과 상관없이 콘솔에 들어갈 수 있다 (requireAdminSession)
+  const isManager = role === 'admin' || orgGrade !== null
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -51,18 +65,16 @@ export default function UserMenu({ dropUp }: { dropUp?: boolean }) {
                   {member.charAt(0) || '?'}
                 </div>
               )}
-              {role === 'admin' && (
+              {isManager && (
                 <div className="absolute -top-2 left-1/2 -translate-x-1/2 text-xs">👑</div>
               )}
             </div>
-            <div>
-              <div className="flex items-center gap-1.5">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <p className="text-sm font-bold text-stone-800">{member}</p>
-                {role === 'admin' && (
-                  <span className="text-xs px-1.5 py-0.5 bg-yellow-100 text-yellow-700 rounded font-medium border border-yellow-200">
-                    관리자
-                  </span>
-                )}
+                <span className={`whitespace-nowrap text-xs px-1.5 py-0.5 rounded font-medium border ${badge.className}`}>
+                  {badge.label}
+                </span>
               </div>
               <p className="text-xs text-stone-400">
                 {teams.find(team => team.id === teamId)?.name ?? teamId}
@@ -90,7 +102,7 @@ export default function UserMenu({ dropUp }: { dropUp?: boolean }) {
               <span>🤖</span> 알림 에이전트<MasterOnlyBadge module="agent" />
             </button>
           )}
-          {role === 'admin' && (
+          {isManager && (
             <button
               onClick={() => { router.push('/admin'); setOpen(false) }}
               className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-semibold text-stone-700 hover:bg-amber-50 transition-colors"

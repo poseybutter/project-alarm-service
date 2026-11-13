@@ -306,12 +306,12 @@ export function RequestsPage() {
                       }
                     >
                       <option value="member">구성원</option>
-                      <option value="admin">관리자</option>
+                      <option value="admin">팀 관리자</option>
                     </select>
                     {role === "admin" && (
                       <span className="mt-2 flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
                         <ShieldAlert className="mt-0.5 shrink-0" size={16} />
-                        관리자는 구성원, 팀 설정과 운영 연동을 변경할 수
+                        팀 관리자는 구성원, 팀 설정과 운영 연동을 변경할 수
                         있습니다.
                       </span>
                     )}

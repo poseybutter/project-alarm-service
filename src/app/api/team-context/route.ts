@@ -15,7 +15,7 @@ import type {
 } from "@/features/team-context/types";
 import { ALL_MODULES } from "@/features/team-context/types";
 import { resolveEnabledModules } from "@/features/team-context/modules";
-import { isAppMaster } from "@/features/team-context/server/appMaster";
+import { loadOrgGrade } from "@/features/team-context/server/appMaster";
 import { DEFAULT_REPORT_END_DOW, DEFAULT_REPORT_START_DOW, normalizeDow } from "@/shared/constants";
 
 const CURRENT_TEAM_COOKIE = "current_team_id";
@@ -101,13 +101,13 @@ async function loadTeamContext(requestedTeamId?: string, strictTeamSelection = f
     // RLS 제약 회피: 인증된 클라이언트는 자신의 row만 볼 수 있으므로
     // 팀 전체 멤버 목록은 service client로 조회
     const serviceClient = createServiceSupabaseClient();
-    const [teamMembers, modulesResult, appMaster] = await Promise.all([
+    const [teamMembers, modulesResult, orgGrade] = await Promise.all([
         listActiveTeamMembers(serviceClient, selectedTeam.id),
         supabase
             .from("team_modules")
             .select("module, enabled")
             .eq("team_id", selectedTeam.id),
-        isAppMaster(user.email),
+        loadOrgGrade(user.email),
     ]);
 
     const currentMember = teamMembers.find(
@@ -130,6 +130,7 @@ async function loadTeamContext(requestedTeamId?: string, strictTeamSelection = f
             : []
         : resolveEnabledModules(moduleRows);
     // 앱 마스터(db/V89)는 팀에서 꺼진 모듈도 모두 열린다 — 꺼진 모듈은 화면에 "마스터 전용"으로 표시
+    const appMaster = orgGrade === "app_master";
     const modules: ModuleKey[] = appMaster ? ALL_MODULES : teamModules;
     const masterOnlyModules: ModuleKey[] = appMaster
         ? ALL_MODULES.filter((module) => !teamModules.includes(module))
@@ -167,6 +168,7 @@ async function loadTeamContext(requestedTeamId?: string, strictTeamSelection = f
         role: membership?.role ?? "viewer",
         modules,
         isAppMaster: appMaster,
+        orgGrade,
         masterOnlyModules,
         reportStartDow: normalizeDow(selectedTeamRow?.report_start_dow, DEFAULT_REPORT_START_DOW),
         reportEndDow: normalizeDow(selectedTeamRow?.report_end_dow, DEFAULT_REPORT_END_DOW),

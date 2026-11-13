@@ -161,7 +161,7 @@ export function DashboardPage() {
                           활성 인원
                         </th>
                         <th className="px-3 py-2.5 text-right font-bold">
-                          관리자
+                          팀 관리자
                         </th>
                         <th className="px-3 py-2.5 text-right font-bold">
                           프로젝트
