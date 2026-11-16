@@ -1,0 +1,119 @@
+name: Doc Version Check
+
+# docs/ 의 md 를 고친 PR 은 머리말의 버전·수정일을 올려야 통과한다 (CONTRIBUTING.md > 6. 문서)
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+concurrency:
+  group: doc-version-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check-doc-version:
+    name: Doc version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Check doc version bump
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          marker="<!-- doc-version-check -->"
+          today="$(TZ=Asia/Seoul date +%Y.%m.%d)"
+          # base 가 앞서 나가도 이 PR 이 고치지 않은 문서를 걸지 않도록 분기점과 비교
+          fork_point="$(git merge-base "$BASE_SHA" "$HEAD_SHA")"
+
+          find_comment() {
+            gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments" \
+              --jq ".[] | select(.body | startswith(\"$marker\")) | .id" 2>/dev/null | sed -n '1p' || true
+          }
+
+          # 머리말(상단 6줄)에서 값 추출 — 형식이 틀리면 빈 값. 파일이 없어도 set -e 로 죽지 않게 || true
+          read_header() {
+            git show "$1:$2" 2>/dev/null | sed -n '1,6p' | tr -d '\r' | sed -nE "$3" | sed -n '1p' || true
+          }
+          read_version() {
+            read_header "$1" "$2" 's/^> 버전 : (v[0-9]+\.[0-9]+\.[0-9]+)\\?$/\1/p'
+          }
+          read_date() {
+            read_header "$1" "$2" 's/^> 수정일 : ([0-9]{4}\.[0-9]{2}\.[0-9]{2})$/\1/p'
+          }
+
+          problems=()
+          # quotePath=false — 한글 경로가 이스케이프되면 git show 가 못 찾는다
+          # :(glob) — 없으면 ** 가 * 로 처리돼 docs/ 바로 아래 파일이 빠진다
+          while IFS= read -r file; do
+            [ -n "$file" ] || continue
+            version="$(read_version "$HEAD_SHA" "$file")"
+            date="$(read_date "$HEAD_SHA" "$file")"
+            if [ -z "$version" ] || [ -z "$date" ]; then
+              problems+=("\`$file\` — 머리말이 없거나 형식이 틀립니다")
+              continue
+            fi
+
+            # 머리말 도입·신규 문서는 비교 대상이 없다
+            old_version="$(read_version "$fork_point" "$file")"
+            old_date="$(read_date "$fork_point" "$file")"
+            [ -n "$old_version" ] || continue
+
+            newest="$(printf '%s\n' "$old_version" "$version" | sort -V | tail -n 1)"
+            if [ "$version" = "$old_version" ] || [ "$newest" != "$version" ]; then
+              problems+=("\`$file\` — 버전을 올려 주세요 ($old_version → $version)")
+            fi
+            # 같은 날 두 번 고치면 수정일은 그대로일 수 있다
+            if [ "$date" = "$old_date" ] && [ "$date" != "$today" ]; then
+              problems+=("\`$file\` — 수정일을 올려 주세요 ($date)")
+            fi
+          done < <(git -c core.quotePath=false diff --name-only --diff-filter=d \
+            "$fork_point" "$HEAD_SHA" -- ':(glob)docs/**/*.md')
+
+          # 코멘트 작성·삭제 실패가 검사 판정을 바꾸지 않게 || true
+          comment_id="$(find_comment)"
+          if [ ${#problems[@]} -eq 0 ]; then
+            if [ -n "$comment_id" ]; then
+              gh api -X DELETE "repos/$REPO/issues/comments/$comment_id" >/dev/null || true
+            fi
+            echo "문서 버전 검사 통과"
+            exit 0
+          fi
+
+          list="$(printf -- '- %s\n' "${problems[@]}")"
+          body="$(printf '%s\n' \
+            "$marker" \
+            "⚠️ 문서를 수정했는데 머리말이 갱신되지 않았습니다." \
+            "" \
+            "$list" \
+            "" \
+            "형식은 아래와 같습니다. 고쳐서 push 하면 검사가 다시 실행됩니다." \
+            "" \
+            '```markdown' \
+            '> 버전 : v0.1.1\' \
+            "> 수정일 : $today" \
+            '```')"
+          if [ -n "$comment_id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$comment_id" -f body="$body" >/dev/null || true
+          else
+            gh api "repos/$REPO/issues/$PR_NUMBER/comments" -f body="$body" >/dev/null || true
+          fi
+
+          printf '%s\n' "${problems[@]}" >&2
+          echo "::error::문서 머리말 미갱신 ${#problems[@]}건"
+          exit 1
