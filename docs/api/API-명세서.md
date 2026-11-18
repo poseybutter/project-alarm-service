@@ -1,7 +1,7 @@
 # API 명세서
 
-> 버전 : v0.1.1\
-> 수정일 : 2026.11.16
+> 버전 : v0.1.2\
+> 수정일 : 2026.11.18
 
 `src/app/api/**/route.ts` 기준 현재 동작입니다. 라우트를 바꾸면 같은 PR 에서 고칩니다. `api-docs-sync.test.ts` 가 총괄표·상세 절을 실제 핸들러와 대조합니다.
 
@@ -1046,14 +1046,14 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 ### GET /api/admin/members — 구성원 조회
 
 - 인증: 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "members.read")`. `team` 이 없으면 첫 scope(조직 관리자는 조직 전체, 그 외는 첫 관리 팀) 기준.
-- 설명: 현재 scope 의 팀 소속을 `team_memberships`·`profiles` 기준으로 `sort_order`, `id` 순서로 돌려준다. 레벨·경험치는 `players` 에서 보완한다. 호출자가 조직 관리자면 구성원별 `orgGrade`(`app_master` / `organization_admin` / null, 보기 전용 표시)를 채우고, 그 외에는 모두 null 이다. 등급 테이블 조회 오류는 등급 없이(null) 응답한다.
+- 설명: 현재 scope 의 팀 소속을 `team_memberships`·`profiles` 기준으로 `sort_order`, `id` 순서로 돌려준다. 레벨·경험치는 `players` 에서 보완한다. 호출자가 조직 관리자면 구성원별 `orgGrade`(`app_master` / `organization_admin` / null, 보기 전용 표시)를 채우고, 그 외에는 모두 null 이다. 등급 테이블 조회 오류는 등급 없이(null) 응답한다. 호출자가 앱 마스터면 구성원별 `lastSignInAt`(마지막 로그인)·`lastActiveAt`(마지막 세션 토큰 갱신, 세션이 없으면 로그인 시각)을 `admin_member_last_activity`(db/V90, service role)로 채우고, 그 외에는 RPC 를 부르지 않고 null 이다. RPC 가 없거나 실패하면 시각만 null 로 응답한다.
 
 | Query | 필수 | 타입 | 의미 |
 | --- | --- | --- | --- |
 | team | 아니오 | string | 대상 팀 ID. 앞뒤 공백 제거, 빈 값은 미지정으로 처리 |
 
 - 요청 본문: 없음
-- 성공 응답: `200` + `{ members: AdminMember[] }`
+- 성공 응답: `200` + `{ members: AdminMember[] }`. `lastSignInAt`·`lastActiveAt` 은 ISO 시각 문자열 또는 null
 - 오류: (모든 행 `{ message, requestId }`)
 
 | HTTP | 조건 | message |
@@ -1066,7 +1066,7 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 | 403 | 현재 scope 에 `members.read` 없음 | `이 작업을 수행할 권한이 없습니다.` |
 | 500 | 그 외 예외 (DB 오류 등) | `관리자 요청을 처리하지 못했습니다.` |
 
-- 관련 테이블·RPC: profiles, team_memberships, roles, role_permissions, organization_admins, app_masters, teams, players
+- 관련 테이블·RPC: profiles, team_memberships, roles, role_permissions, organization_admins, app_masters, teams, players, admin_member_last_activity
 
 ### POST /api/admin/members — 다른 팀에 구성원 소속 추가
 
