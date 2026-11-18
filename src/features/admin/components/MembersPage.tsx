@@ -12,6 +12,7 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
+import { timeAgo } from "@/shared/utils/utils";
 import { useAdmin } from "@/features/admin/components/AdminShell";
 import { OrgGradeBadge } from "@/features/admin/components/OrgGradeBadge";
 import {
@@ -43,6 +44,9 @@ type MemberPerson = {
   accountSuspended: boolean;
   /** 조직 단위 등급 (보기 전용) — 조직 관리자 이상 조회에서만 채워진다 */
   orgGrade: AdminMember["orgGrade"];
+  /** 마지막 로그인·접속 시각 (db/V90) — 앱 마스터 조회에서만 채워진다 */
+  lastSignInAt: string | null;
+  lastActiveAt: string | null;
   memberships: AdminMember[];
 };
 
@@ -105,6 +109,8 @@ export function MembersPage() {
   const [accountSaving, setAccountSaving] = useState(false);
   const [accountError, setAccountError] = useState<ApiFailure | null>(null);
   const canManageAccount = identity.isOrganizationAdmin && !isTeamScope;
+  // 마지막 접속은 앱 마스터에게만 — 서버도 다른 관리자에게는 값을 내려 주지 않는다
+  const showActivity = identity.isAppMaster;
 
   const people = useMemo(() => {
     const map = new Map<string, MemberPerson>();
@@ -118,6 +124,8 @@ export function MembersPage() {
           accountStatus: m.accountStatus,
           accountSuspended: m.accountSuspended,
           orgGrade: m.orgGrade,
+          lastSignInAt: m.lastSignInAt,
+          lastActiveAt: m.lastActiveAt,
           memberships: [m],
         });
     }
@@ -463,11 +471,13 @@ export function MembersPage() {
                   <th className="px-3 py-2.5 font-bold">역할</th>
                   <th className="px-3 py-2.5 font-bold">소속 상태</th>
                   <th className="px-3 py-2.5 text-right font-bold">레벨</th>
+                  {showActivity && <th className="px-3 py-2.5 font-bold">마지막 접속</th>}
                 </tr>
               ) : (
                 <tr>
                   <th className="px-3 py-2.5 font-bold">구성원</th>
                   <th className="px-3 py-2.5 font-bold">소속 팀 · 역할</th>
+                  {showActivity && <th className="px-3 py-2.5 font-bold">마지막 접속</th>}
                 </tr>
               )}
             </thead>
@@ -503,6 +513,11 @@ export function MembersPage() {
                           <MembershipChip key={membershipKey(m)} membership={m} />
                         ))}
                       </div>
+                    </td>
+                  )}
+                  {showActivity && (
+                    <td className="px-3 py-3">
+                      <LastActiveCell person={person} />
                     </td>
                   )}
                 </tr>
@@ -546,6 +561,7 @@ export function MembersPage() {
               onRestore={() => void saveAccountStatus(false)}
             />
             {accountError && !accountConfirm && <ErrorBox failure={accountError} />}
+            {showActivity && <LastActivityRow person={selected} />}
 
             {isSelf && (
               <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
@@ -1224,6 +1240,55 @@ const ACCOUNT_STATUS_LABELS: Record<AdminMember["accountStatus"], string> = {
 };
 
 /** 사람 단위 계정 상태 — 팀 소속 상태와 따로 보여 준다 */
+function formatDateTime(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function LastActiveCell({ person }: { person: MemberPerson }) {
+  if (!person.lastActiveAt) {
+    return <span className="text-stone-400">기록 없음</span>;
+  }
+  const title = [
+    `마지막 접속 ${formatDateTime(person.lastActiveAt)}`,
+    person.lastSignInAt && `마지막 로그인 ${formatDateTime(person.lastSignInAt)}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return (
+    <span className="whitespace-nowrap text-stone-700" title={title}>
+      {timeAgo(person.lastActiveAt)}
+    </span>
+  );
+}
+
+function LastActivityRow({ person }: { person: MemberPerson }) {
+  const rows = [
+    { label: "마지막 접속", value: person.lastActiveAt },
+    { label: "마지막 로그인", value: person.lastSignInAt },
+  ];
+  return (
+    <div className="rounded-md border border-stone-200 px-3 py-2.5">
+      <span className="text-sm font-extrabold">접속 기록</span>
+      <dl className="mt-1.5 space-y-1 text-xs">
+        {rows.map((row) => (
+          <div key={row.label} className="flex gap-2">
+            <dt className="w-20 shrink-0 text-stone-500">{row.label}</dt>
+            <dd className="font-mono text-stone-700">
+              {row.value ? `${formatDateTime(row.value)} (${timeAgo(row.value)})` : "기록 없음"}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-1.5 text-[11px] leading-4 text-stone-500">
+        접속은 앱을 열어 둔 동안 약 1시간마다 갱신됩니다. 앱 마스터에게만 보입니다.
+      </p>
+    </div>
+  );
+}
+
 function AccountStatusRow({
   person,
   canManage,

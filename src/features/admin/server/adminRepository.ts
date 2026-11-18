@@ -42,6 +42,10 @@ import { ALL_TEAM_MODULES } from "@/features/admin/types";
 import { DEFAULT_REPORT_END_DOW, DEFAULT_REPORT_START_DOW, normalizeDow } from "@/shared/constants";
 import { mapWithConcurrency } from "@/shared/server/concurrency";
 import { isAppMaster } from "@/features/team-context/server/appMaster";
+import {
+  loadMemberLastActivity,
+  type MemberLastActivity,
+} from "@/features/admin/server/memberActivity";
 
 type PlayerRow = {
   id: number;
@@ -445,6 +449,8 @@ function toAdminMember(
         : "active",
     accountSuspended: row.account_suspended ?? false,
     orgGrade: null,
+    lastSignInAt: null,
+    lastActiveAt: null,
   };
 }
 
@@ -635,8 +641,23 @@ export async function listAdminMembers(teamId: string | null) {
   const members = await queryAdminMembers(bootstrap.currentScope.teamId);
   // 조직 단위 등급은 조직 관리자 이상에게만 보여 준다 (팀 관리자에게는 null)
   if (!bootstrap.identity.isOrganizationAdmin) return members;
-  const grades = await loadOrgGradeEmails(createServiceSupabaseClient());
-  return members.map((member) => ({ ...member, orgGrade: orgGradeOf(member.email, grades) }));
+  const service = createServiceSupabaseClient();
+  // 마지막 접속·로그인 시각은 앱 마스터에게만 내려 준다 (db/V90)
+  const [grades, activity] = await Promise.all([
+    loadOrgGradeEmails(service),
+    bootstrap.identity.isAppMaster
+      ? loadMemberLastActivity(service, members.map((member) => member.email))
+      : Promise.resolve(new Map<string, MemberLastActivity>()),
+  ]);
+  return members.map((member) => {
+    const last = activity.get(member.email.toLowerCase());
+    return {
+      ...member,
+      orgGrade: orgGradeOf(member.email, grades),
+      lastSignInAt: last?.lastSignInAt ?? null,
+      lastActiveAt: last?.lastActiveAt ?? null,
+    };
+  });
 }
 
 /**

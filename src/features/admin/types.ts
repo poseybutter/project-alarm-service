@@ -108,6 +108,10 @@ export type AdminMember = {
   accountSuspended: boolean;
   /** 조직 단위 등급 — 조직 관리자 이상이 조회할 때만 채운다 (그 밖에는 null) */
   orgGrade: OrgGrade | null;
+  /** 마지막 로그인 시각 (ISO, db/V90) — 앱 마스터가 조회할 때만 채운다 */
+  lastSignInAt: string | null;
+  /** 마지막 접속(세션 토큰 갱신) 시각 (ISO, db/V90) — 앱 마스터가 조회할 때만 채운다 */
+  lastActiveAt: string | null;
 };
 
 export type AdminPermissionDefinition = {
