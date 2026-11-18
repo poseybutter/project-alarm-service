@@ -3,7 +3,7 @@
 > 버전 : v0.1.2\
 > 수정일 : 2026.11.18
 
-운영 DB `public` 스키마를 2026.11.02 에 조회한 결과에, 이후 운영에 적용한 V75~V89 를 마이그레이션 파일 기준으로 반영했습니다. V75 이후 운영 DB 를 다시 조회하지는 않았습니다. 대상은 컬럼·제약·인덱스·RLS·정책·함수 시그니처이며, 함수 본문과 뷰·트리거 연결은 조회하지 않았습니다.
+운영 DB `public` 스키마를 2026.11.02 에 조회한 결과에, 이후 운영에 적용한 V75~V90 을 마이그레이션 파일 기준으로 반영했습니다. V75 이후 운영 DB 를 다시 조회하지는 않았습니다. 대상은 컬럼·제약·인덱스·RLS·정책·함수 시그니처이며, 함수 본문과 뷰·트리거 연결은 조회하지 않았습니다.
 `db/` 는 V11 부터 있어 초기 테이블의 `CREATE TABLE` 이 없으므로 현재 구조는 이 문서를 먼저 봅니다. `src/shared/server/db-docs-sync.test.ts` 가 `db/` 에서 만든 테이블이 3장 목록에 있는지 검사합니다.
 
 ## 1. 공통 규칙
@@ -1104,7 +1104,7 @@ V87 이 `agent_*` 테이블 10개(`agent_team_webhooks` 제외)의 `team_id` 기
 | 권한 판정 | `app_admin_team_ids`\*, `app_briefing_edit_window_open`, `app_briefing_edit_window_open(text)`\*, `app_current_email`, `app_is_app_master`\*, `app_is_team_admin`\*, `app_is_team_member`\*, `app_is_team_writer`\*, `app_member_team_ids`\*, `app_my_player_id`\*, `app_owns_player_id`\*, `app_owns_quest`\*, `app_team_module_enabled`\*, `app_writer_team_ids`\*, `identity_admin_can_read_profile`\*, `identity_is_organization_admin`\*, `identity_owns_profile`\* |
 | 점수·업무 RPC | `attendance_check`\*, `set_quest_done`\*, `set_task_status`\*, `append_player_icon`\*, `close_season`\*, `reset_week_exp`, `reset_team_week_exp`, `_apply_exp`\*, `_bump_activity`\*, `_calc_level`, `_level_name`, `_weekdays_between` |
 | 생성 컬럼 계산 | `task_ymd`, `task_work_range_bound(date, date, jsonb, boolean)`, `task_work_range_bound(text, text, jsonb, boolean)` |
-| 관리자 RPC | `admin_add_team_membership`\*, `admin_delete_role`\*, `admin_member_last_activity`\* (V90, 운영 적용 전), `admin_remove_team_membership`\*, `admin_reorder_team_members`\*, `admin_save_role`\*, `admin_set_account_status`\*, `admin_update_member_access`\* |
+| 관리자 RPC | `admin_add_team_membership`\*, `admin_delete_role`\*, `admin_member_last_activity`\*, `admin_remove_team_membership`\*, `admin_reorder_team_members`\*, `admin_save_role`\*, `admin_set_account_status`\*, `admin_update_member_access`\* |
 | 공용 RPC | `app_derived_account_status`\*, `consume_rate_limit`\*, `record_totp_failure`\*, `purge_expired_agent_security_data`\*, `default_team_membership_role_id`\*, `refresh_legacy_identity_for_email`\*, `sync_legacy_player_identity`\* |
 | 트리거 | `_sync_member_id`\*, `_sync_member_proj_ids`\*, `_sync_project_id`\*, `assign_player_sort_order`\*, `assign_team_membership_sort_order`\*, `capture_level_up_notification_event`\*, `clear_default_membership_from_legacy_player`\*, `clear_level_up_events_on_level_drop`\*, `guard_direct_status_change_fn`, `guard_player_foreign_profile_fields`\*, `guard_player_sensitive_fields`\*, `normalize_audit_log_team_id`\*, `players_guard_score_columns_fn`, `prevent_referenced_player_team_change`\*, `prevent_referenced_project_team_change`\*, `propagate_player_reference_name`\*, `propagate_project_reference_name`\*, `record_project_fixed_field_history`\*, `seed_initial_team_season`\*, `set_identity_updated_at`, `sync_default_membership_to_legacy_player`\*, `sync_legacy_membership_role_binding`\*, `sync_legacy_player_identity_trigger`\*, `sync_player_reference`\*, `sync_project_reference`\*, `tasks_sync_content_items`, `validate_project_field_definition_scope`\*, `validate_project_field_value_scope`\* |
 | 마이그레이션 감사 | `audit_v31_identity_membership`\*, `audit_v32_roles_permissions`\*, `audit_v33_team_context`\*, `audit_v34_readiness`\*, `audit_v34_work_relations`\*, `audit_v38_server_only_agent_tables`\* |
@@ -1122,7 +1122,7 @@ V76 이후 변경입니다.
 | V85 | `app_briefing_edit_window_open(text)` 추가 — 팀별 편집 허용 판정. V88 이후 정책에서 쓰지 않으며, 무인자 판정과 함께 롤백 대비로 남김 |
 | V87 | `reset_team_week_exp(text)` 추가 — service role 전용. `players_guard_score_columns_fn` 에 `last_week_exp`, `guard_player_foreign_profile_fields` 에 `email` 변경 차단 추가 |
 | V89 | `app_is_app_master()` 추가 — authenticated 실행. `app_team_module_enabled` 가 앱 마스터를 통과시킴. `admin_set_account_status` 가 앱 마스터 계정 정지를 거부(service role 전용 유지) |
-| V90 (운영 적용 전) | `admin_member_last_activity(text[])` 추가 — service role 전용, 읽기 전용. 이메일별 `auth.users.last_sign_in_at` 과 `auth.sessions` 마지막 갱신 시각을 돌려줌 (앱 마스터 멤버 화면) |
+| V90 | `admin_member_last_activity(text[])` 추가 — service role 전용, 읽기 전용. 이메일별 `auth.users.last_sign_in_at` 과 `auth.sessions` 마지막 갱신 시각을 돌려줌 (앱 마스터 멤버 화면) |
 
 ## 7. 저장소와 운영의 차이
 
