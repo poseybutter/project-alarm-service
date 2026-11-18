@@ -1,0 +1,10 @@
+# osv-scanner 예외 목록 (.github/workflows/code-scan.yml)
+# 고칠 수 없는 항목만 둔다. 항목마다 이유와 기한(ignoreUntil)을 적고, 기한이 지나면 다시 실패한다.
+
+[[IgnoredVulns]]
+# picomatch ReDoS (extglob 반복) — 4.0.7 까지 영향, 수정 버전 없음 (2026-11-18 확인)
+# 개발 의존성만 해당: vite·vitest(tinyglobby·fdir), eslint-config-next(fast-glob·micromatch)
+# 패턴은 저장소 설정·코드에서만 오고 사용자 입력을 받지 않는다. 운영 번들에 포함되지 않는다
+id = "GHSA-fc5q-39xc-vjpf"
+ignoreUntil = 2026-12-18T00:00:00Z
+reason = "개발 의존성 전용, 수정 버전 없음. 수정 버전이 나오면 의존성을 올리고 이 항목을 지운다"
