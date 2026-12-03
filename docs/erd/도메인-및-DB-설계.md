@@ -3,7 +3,7 @@
 > 버전 : v0.1.3\
 > 수정일 : 2026.12.03
 
-운영 DB `public` 스키마를 2026.11.02 에 조회한 결과에, 이후 운영에 적용한 V75~V90 을 마이그레이션 파일 기준으로 반영했습니다. V75 이후 운영 DB 를 다시 조회하지는 않았습니다. 대상은 컬럼·제약·인덱스·RLS·정책·함수 시그니처이며, 함수 본문과 뷰·트리거 연결은 조회하지 않았습니다. V91 은 운영 적용 전이며 해당 항목에 표시했습니다.
+운영 DB `public` 스키마를 2026.11.02 에 조회한 결과에, 이후 운영에 적용한 V75~V91 을 마이그레이션 파일 기준으로 반영했습니다. V75 이후 운영 DB 를 다시 조회하지는 않았습니다. 대상은 컬럼·제약·인덱스·RLS·정책·함수 시그니처이며, 함수 본문과 뷰·트리거 연결은 조회하지 않았습니다.
 `db/` 는 V11 부터 있어 초기 테이블의 `CREATE TABLE` 이 없으므로 현재 구조는 이 문서를 먼저 봅니다. `src/shared/server/db-docs-sync.test.ts` 가 `db/` 에서 만든 테이블이 3장 목록에 있는지 검사합니다.
 
 ## 1. 공통 규칙
@@ -119,7 +119,7 @@ erDiagram
 | `assignments` | 업무·보고 | 10 | 담당 배정 |
 | `briefings` | 업무·보고 | 18 | 주간 보고 |
 | `briefing_tasks` | 업무·보고 | 7 | 주간 보고에 넣은 업무별 편집본. V88 부터 앱이 쓰지 않음 |
-| `report_embed_tokens` | 업무·보고 | 7 | 노션 임베드용 팀 리포트 토큰(해시). V91, 운영 적용 전 |
+| `report_embed_tokens` | 업무·보고 | 7 | 노션 임베드용 팀 리포트 토큰(해시). V91 |
 | `project_field_definitions` | 업무·보고 | 11 | 프로젝트 커스텀 필드 정의 |
 | `project_field_values` | 업무·보고 | 8 | 프로젝트 커스텀 필드 값 |
 | `project_field_history` | 업무·보고 | 12 | 프로젝트 필드 변경 이력 |
@@ -626,7 +626,7 @@ erDiagram
 - 인덱스: `briefing_id` · `team_id`
 - 비고: V88 이 업무별 브리핑 편집을 없애 쓰기 정책을 지웠습니다. 기존 행과 읽기 정책은 남아 있고 앱은 읽지 않습니다
 
-#### report_embed_tokens — 노션 임베드용 팀 리포트 토큰 (V91, 운영 적용 전)
+#### report_embed_tokens — 노션 임베드용 팀 리포트 토큰 (V91)
 
 | 컬럼 | 타입 | NULL | 기본값 |
 | --- | --- | --- | --- |
@@ -1094,7 +1094,7 @@ V87 이 `agent_*` 테이블 10개(`agent_team_webhooks` 제외)의 `team_id` 기
 | `attendance` | 활성 팀원 | 정책 없음 (RPC 경유) |
 | `briefings` | 활성 팀원 | 팀 writer 중 팀 관리자 (추가·수정·삭제, V88) |
 | `briefing_tasks` | 활성 팀원 | 정책 없음 (V88 이 삭제. V76 이 `team_id = 'ud2'` 레거시 정책 제거) |
-| `report_embed_tokens` | 팀 관리자 (V91, 운영 적용 전) | 정책 없음 (service role API 경유) |
+| `report_embed_tokens` | 팀 관리자 (V91) | 정책 없음 (service role API 경유) |
 | `players` | 본인 또는 활성 팀원 | 추가: 본인 pending. 수정: 본인·팀 관리자. 삭제: 팀 관리자 |
 | `profiles` | 본인 또는 조회 권한 있는 관리자 | 정책 없음 |
 | `team_memberships` | 본인·조직 관리자·팀 관리자 | 정책 없음 |
