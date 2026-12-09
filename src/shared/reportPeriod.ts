@@ -29,3 +29,20 @@ export function getReportPeriod(
     const start = new Date(today.year, today.month, endDay - reportPeriodSpanDays(startDow, endDow));
     return { start, end };
 }
+
+/** Asia/Seoul 기준 오늘 날짜 파츠 (getReportPeriod 의 today) — 서버(UTC)·브라우저 어디서나 같은 날짜 */
+export function seoulToday(now: Date = new Date()) {
+    const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "Asia/Seoul",
+        year: "numeric", month: "numeric", day: "numeric",
+        weekday: "short",
+    }).formatToParts(now);
+    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+    const dayMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+    return {
+        year: Number(get("year")),
+        month: Number(get("month")) - 1,
+        day: Number(get("day")),
+        dow: dayMap[get("weekday")] ?? 0,
+    };
+}

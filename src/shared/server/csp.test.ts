@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCsp, createNonce, CSP_HEADER } from "./csp";
+import { buildCsp, createNonce, CSP_HEADER, EMBED_FRAME_ANCESTORS } from "./csp";
 
 function directives(csp: string) {
     return Object.fromEntries(
@@ -44,6 +44,14 @@ describe("buildCsp", () => {
         const d = directives(buildCsp({ nonce: "N", isDev: false, supabaseUrl: `${SUPABASE_URL}/rest/v1` }));
         expect(d["connect-src"]).toBe("'self' https://abc.supabase.co wss://abc.supabase.co");
         expect(d["img-src"]).toBe("'self' data: blob: https://abc.supabase.co");
+    });
+
+    it("iframe 임베드는 기본 차단하고, 임베드 경로만 노션 출처를 허용한다", () => {
+        const base = directives(buildCsp({ nonce: "N", isDev: false, supabaseUrl: SUPABASE_URL }));
+        expect(base["frame-ancestors"]).toBe("'none'");
+        const embed = directives(buildCsp({ nonce: "N", isDev: false, supabaseUrl: SUPABASE_URL, embed: true }));
+        expect(embed["frame-ancestors"]).toBe("https://app.notion.com");
+        expect(EMBED_FRAME_ANCESTORS).not.toContain("*");
     });
 
     it("Web Worker 는 자기 출처와 blob 만 허용한다 (canvas-confetti)", () => {

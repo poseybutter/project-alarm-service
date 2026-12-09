@@ -1,7 +1,7 @@
 # API 명세서
 
-> 버전 : v0.1.2\
-> 수정일 : 2026.11.18
+> 버전 : v0.1.3\
+> 수정일 : 2026.12.09
 
 `src/app/api/**/route.ts` 기준 현재 동작입니다. 라우트를 바꾸면 같은 PR 에서 고칩니다. `api-docs-sync.test.ts` 가 총괄표·상세 절을 실제 핸들러와 대조합니다.
 
@@ -126,6 +126,9 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 | POST | `/api/admin/members` | 다른 팀에 구성원 소속 추가 | 쿠키 세션 + 관리자 세션 `requireAdminSession(teamId, "members.manag… | 관리자 |
 | PATCH | `/api/admin/members` | 구성원 순서·계정 상태·소속 변경 | 쿠키 세션 + 모드별 관리자 세션. | 관리자 |
 | DELETE | `/api/admin/members` | 팀 소속 제거 | 쿠키 세션 + 관리자 세션 `requireAdminSession(teamId, "members.manag… | 관리자 |
+| GET | `/api/admin/report-embed-token` | 리포트 노션 임베드 토큰 상태 조회 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")… | 관리자 |
+| POST | `/api/admin/report-embed-token` | 리포트 노션 임베드 토큰 발급·재발급 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")… | 관리자 |
+| DELETE | `/api/admin/report-embed-token` | 리포트 노션 임베드 토큰 폐기 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")… | 관리자 |
 | GET | `/api/admin/requests` | 접근 요청 조회 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "requests.review… | 관리자 |
 | PATCH | `/api/admin/requests` | 접근 요청 승인·거절 | 쿠키 세션 + 관리자 세션 `requireAdminSession(승인이면 teamId, 거절이면 null… | 관리자 |
 | GET | `/api/admin/roles` | 역할·권한 카탈로그 조회 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "roles.read")`. … | 관리자 |
@@ -1205,6 +1208,85 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 | 503 | RPC 미존재 (`42883`, `PGRST202`) | `멤버십 제거 기능을 사용하려면 V61 마이그레이션이 필요합니다.` |
 
 - 관련 테이블·RPC: profiles, team_memberships, roles, role_permissions, organization_admins, teams, admin_remove_team_membership
+
+### GET /api/admin/report-embed-token — 리포트 노션 임베드 토큰 상태 조회
+
+- 인증: 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")`. `team` 필수.
+- 설명: 팀의 활성 임베드 토큰(`revoked_at is null`) 발급 시각과 마지막 조회 시각을 돌려준다. 원문·해시는 내주지 않는다. 기준은 [ADR](../adr/리포트-노션-임베드.md).
+
+| Query | 필수 | 타입 | 의미 |
+| --- | --- | --- | --- |
+| team | 예 | string | 대상 팀 ID. 앞뒤 공백 제거 |
+
+- 요청 본문: 없음
+- 성공 응답: `200` + `{ token: { createdAt: string, lastUsedAt: string | null } | null }`
+- 오류: (모든 행 `{ message, requestId }`)
+
+| HTTP | 조건 | message |
+| --- | --- | --- |
+| 400 | `team` 없음 | `팀을 선택해 주세요.` |
+| 401 | 세션이 없거나 사용자 이메일 없음 | `로그인이 필요합니다.` |
+| 403 | 활성 소속 없음 (조직 관리자도 동일) | `활성화된 소속이 없습니다.` |
+| 403 | 조직 관리자가 아니고 `admin.read` 보유 소속 없음 | `관리자 권한이 없습니다.` |
+| 403 | 요청 팀이 허용 범위 밖이거나 보관된 팀 | `선택한 팀을 관리할 권한이 없습니다.` |
+| 403 | 현재 scope 에 `integrations.manage` 없음 | `이 작업을 수행할 권한이 없습니다.` |
+| 500 | 그 외 예외 (DB 오류 등) | `관리자 요청을 처리하지 못했습니다.` |
+
+- 관련 테이블·RPC: profiles, team_memberships, roles, role_permissions, organization_admins, teams, report_embed_tokens
+
+### POST /api/admin/report-embed-token — 리포트 노션 임베드 토큰 발급·재발급
+
+- 인증: 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")`. `team` 필수.
+- 설명: 기존 활성 토큰을 폐기하고 새 토큰(32바이트 난수 base64url 43자)을 만든다. DB 에는 SHA-256 해시만 저장하고, 원문은 이 응답에서만 내준다. 임베드 주소는 `/embed/report/{token}`. 동시 발급으로 팀당 활성 1개 인덱스에 걸리면(`23505`) 한 번 더 폐기 후 넣는다. 감사 로그 `report_embed_token.issued`·`report_embed_token.reissued` 를 남긴다.
+- 레이트리밋: 사용자 이메일 기준 1분 10회 (`consumeSharedRateLimit`)
+
+| Query | 필수 | 타입 | 의미 |
+| --- | --- | --- | --- |
+| team | 예 | string | 대상 팀 ID. 앞뒤 공백 제거 |
+
+- 요청 본문: 없음
+- 성공 응답: `201` + `{ token: string, createdAt: string }`, `Cache-Control: no-store`
+- 오류: (429 외 모든 행 `{ message, requestId }`)
+
+| HTTP | 조건 | message |
+| --- | --- | --- |
+| 400 | `team` 없음 | `팀을 선택해 주세요.` |
+| 401 | 세션이 없거나 사용자 이메일 없음 | `로그인이 필요합니다.` |
+| 403 | 활성 소속 없음 (조직 관리자도 동일) | `활성화된 소속이 없습니다.` |
+| 403 | 조직 관리자가 아니고 `admin.read` 보유 소속 없음 | `관리자 권한이 없습니다.` |
+| 403 | 요청 팀이 허용 범위 밖이거나 보관된 팀 | `선택한 팀을 관리할 권한이 없습니다.` |
+| 403 | 현재 scope 에 `integrations.manage` 없음 | `이 작업을 수행할 권한이 없습니다.` |
+| 429 | 레이트리밋 초과 (`Retry-After` 헤더) | `요청이 너무 많습니다. 잠시 후 다시 시도해주세요.` |
+| 500 | 그 외 예외 (DB 오류 등) | `관리자 요청을 처리하지 못했습니다.` |
+
+- 관련 테이블·RPC: profiles, team_memberships, roles, role_permissions, organization_admins, teams, report_embed_tokens, admin_audit_logs, consume_rate_limit
+
+### DELETE /api/admin/report-embed-token — 리포트 노션 임베드 토큰 폐기
+
+- 인증: 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")`. `team` 필수.
+- 설명: 팀의 활성 토큰에 `revoked_at` 을 기록한다. 노션에 넣은 임베드는 바로 404 가 된다. 폐기한 행이 있을 때만 감사 로그 `report_embed_token.revoked` 를 남긴다.
+- 레이트리밋: 사용자 이메일 기준 1분 10회 (POST 와 같은 카운터)
+
+| Query | 필수 | 타입 | 의미 |
+| --- | --- | --- | --- |
+| team | 예 | string | 대상 팀 ID. 앞뒤 공백 제거 |
+
+- 요청 본문: 없음
+- 성공 응답: `200` + `{ revoked: boolean }` (활성 토큰이 없었으면 `false`)
+- 오류: (429 외 모든 행 `{ message, requestId }`)
+
+| HTTP | 조건 | message |
+| --- | --- | --- |
+| 400 | `team` 없음 | `팀을 선택해 주세요.` |
+| 401 | 세션이 없거나 사용자 이메일 없음 | `로그인이 필요합니다.` |
+| 403 | 활성 소속 없음 (조직 관리자도 동일) | `활성화된 소속이 없습니다.` |
+| 403 | 조직 관리자가 아니고 `admin.read` 보유 소속 없음 | `관리자 권한이 없습니다.` |
+| 403 | 요청 팀이 허용 범위 밖이거나 보관된 팀 | `선택한 팀을 관리할 권한이 없습니다.` |
+| 403 | 현재 scope 에 `integrations.manage` 없음 | `이 작업을 수행할 권한이 없습니다.` |
+| 429 | 레이트리밋 초과 (`Retry-After` 헤더) | `요청이 너무 많습니다. 잠시 후 다시 시도해주세요.` |
+| 500 | 그 외 예외 (DB 오류 등) | `관리자 요청을 처리하지 못했습니다.` |
+
+- 관련 테이블·RPC: profiles, team_memberships, roles, role_permissions, organization_admins, teams, report_embed_tokens, admin_audit_logs, consume_rate_limit
 
 ### GET /api/admin/requests — 접근 요청 조회
 

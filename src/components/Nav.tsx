@@ -40,7 +40,7 @@ export default function Nav() {
 
     // 퀘스트 작은 창(/quest-window)은 패널만 보여주는 별도 창이라 메뉴를 숨긴다
     const sidebarVisible =
-        !loading && !!member && pathname !== "/login" && !pathname.startsWith("/admin") && pathname !== "/quest-window";
+        !loading && !!member && pathname !== "/login" && !pathname.startsWith("/admin") && !pathname.startsWith("/embed/") && pathname !== "/quest-window";
 
     useEffect(() => {
         localStorage.setItem(STORAGE_KEY, String(collapsed));
