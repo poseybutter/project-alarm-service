@@ -33,7 +33,8 @@ export const metadata: Metadata = {
 
 type BriefTaskProject = BriefProject<BriefTask>;
 
-export default async function EmbedReportPage(props: PageProps<"/embed/report/[token]">) {
+// 전역 PageProps 는 next build·typegen 이 만든 타입이라 CI typecheck(빌드 전)에서 쓸 수 없다
+export default async function EmbedReportPage(props: { params: Promise<{ token: string }> }) {
     const h = await headers();
     const dest = h.get("sec-fetch-dest");
     if (dest && dest !== "iframe") notFound();
