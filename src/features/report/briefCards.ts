@@ -201,3 +201,41 @@ export type BriefProject<T extends Pick<Task, "id" | "proj" | "status" | "is_sta
 export function isDoneTagged(p: { bucket: number }, t: Pick<Task, "status">): boolean {
     return normalizeStatus(t.status) === "완료" && p.bucket !== DONE_RANK;
 }
+
+/** 임베드 화면 묶음 기준 — 카테고리별(리포트 화면과 같음) · 담당자별 */
+export type BriefSectionView = "type" | "member";
+
+export type BriefSection<T> = {
+    key: string;
+    label: string;
+    labelClass: string;
+    tasks: T[];
+};
+
+/**
+ * 업무를 칸(섹션)으로 나눈다. 빈 칸은 뺀다.
+ * - type: TYPE_SORT_ORDER 순서, 목록 밖은 "기타"로 맨 뒤
+ * - member: 담당자 이름순. 여러 명이 맡은 프로젝트는 각 담당자 칸에 자기 업무만 들어간다
+ */
+export function buildBriefSections<T extends Pick<Task, "type" | "member">>(
+    tasks: T[],
+    view: BriefSectionView,
+): BriefSection<T>[] {
+    if (view === "member") {
+        const members = [...new Set(tasks.map((t) => t.member))].sort((a, b) => a.localeCompare(b, "ko"));
+        return members.map((m) => ({
+            key: `member:${m}`,
+            label: `@${m}`,
+            labelClass: "text-stone-700",
+            tasks: tasks.filter((t) => t.member === m),
+        }));
+    }
+    return [...TYPE_SORT_ORDER, "기타"]
+        .map((type) => ({
+            key: `type:${type}`,
+            label: type,
+            labelClass: TYPE_TEXT_COLOR[type] ?? "text-stone-600",
+            tasks: tasks.filter((t) => briefTypeOf(t) === type),
+        }))
+        .filter((s) => s.tasks.length > 0);
+}

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
     briefTypeOf,
     buildBriefProjects,
+    buildBriefSections,
     cardStatusTagColor,
     contentToCardHtml,
     isDoneTagged,
@@ -113,5 +114,25 @@ describe("briefTypeOf", () => {
     it("정렬 목록 밖의 구분은 기타", () => {
         expect(briefTypeOf({ type: "유지보수" })).toBe("유지보수");
         expect(briefTypeOf({ type: "개편" })).toBe("기타");
+    });
+});
+
+describe("buildBriefSections", () => {
+    const tasks = [
+        task({ id: 1, type: "유지보수", member: "하늘" }),
+        task({ id: 2, type: "개편", member: "가람" }),
+        task({ id: 3, type: "프로젝트", member: "하늘" }),
+    ];
+
+    it("카테고리별은 정렬 순서대로, 목록 밖은 기타로 맨 뒤, 빈 칸은 뺀다", () => {
+        const sections = buildBriefSections(tasks, "type");
+        expect(sections.map((s) => s.label)).toEqual(["프로젝트", "유지보수", "기타"]);
+        expect(sections[2].tasks.map((t) => t.id)).toEqual([2]);
+    });
+
+    it("담당자별은 이름순, 각 칸에 그 담당자 업무만", () => {
+        const sections = buildBriefSections(tasks, "member");
+        expect(sections.map((s) => s.label)).toEqual(["@가람", "@하늘"]);
+        expect(sections[1].tasks.map((t) => t.id)).toEqual([1, 3]);
     });
 });
