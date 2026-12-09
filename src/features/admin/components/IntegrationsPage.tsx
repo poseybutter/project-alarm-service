@@ -13,6 +13,7 @@ import {
   LoadingRows,
 } from "@/features/admin/components/AdminUi";
 import { useAdminResource } from "@/features/admin/hooks/useAdminResource";
+import { ReportEmbedPanel } from "@/features/admin/components/ReportEmbedPanel";
 
 type IntegrationResponse = {
   teamCalendars: Array<{
@@ -39,7 +40,7 @@ export function IntegrationsPage() {
   return (
     <AdminPage
       title="연동 관리"
-      description="Google Calendar, Google Chat 웹훅, 모닝 브리핑의 운영 연결 상태를 점검합니다."
+      description="Google Calendar, Google Chat 웹훅, 모닝 브리핑의 운영 연결 상태를 점검하고, 주간 리포트 노션 임베드 주소를 관리합니다."
     >
       {loading && <LoadingRows count={4} />}
       {error && (
@@ -82,6 +83,9 @@ export function IntegrationsPage() {
           />
         </div>
       )}
+      <div className="mt-3">
+        <ReportEmbedPanel />
+      </div>
     </AdminPage>
   );
 }

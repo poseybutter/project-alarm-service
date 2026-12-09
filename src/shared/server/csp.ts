@@ -10,6 +10,15 @@ export const CSP_HEADER = "Content-Security-Policy";
 
 export const CSP_REPORT_PATH = "/api/csp-report";
 
+/**
+ * 노션 임베드 경로 (docs/adr/리포트-노션-임베드.md) — 이 경로만 iframe 으로 띄울 수 있다.
+ * next.config.ts 의 X-Frame-Options 제외 경로와 같아야 한다.
+ */
+export const EMBED_PATH_PREFIX = "/embed/";
+
+/** 노션이 embed 블록 iframe 을 띄우는 출처 — 데스크톱 앱·웹 모두 이 출처로 확인 (2026-12-09 시험) */
+export const EMBED_FRAME_ANCESTORS = "https://app.notion.com";
+
 /** 요청마다 새로 만드는 nonce — 128bit 난수를 base64 로 인코딩한다 */
 export function createNonce() {
     const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -38,8 +47,10 @@ export function buildCsp(options: {
     nonce: string;
     isDev: boolean;
     supabaseUrl: string | undefined;
+    /** 임베드 경로면 true — frame-ancestors 를 노션 출처로 연다 (기본 'none') */
+    embed?: boolean;
 }) {
-    const { nonce, isDev } = options;
+    const { nonce, isDev, embed = false } = options;
     const supabase = supabaseOrigin(options.supabaseUrl);
     const supabaseWs = supabase ? supabase.replace(/^http/, "ws") : null;
 
@@ -55,7 +66,7 @@ export function buildCsp(options: {
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",
-        "frame-ancestors 'none'",
+        `frame-ancestors ${embed ? EMBED_FRAME_ANCESTORS : "'none'"}`,
         `report-uri ${CSP_REPORT_PATH}`,
     ];
     // http://localhost 개발 서버에서는 https 로 올리면 리소스가 깨진다
