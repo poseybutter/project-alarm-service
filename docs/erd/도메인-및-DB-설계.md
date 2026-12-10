@@ -1,9 +1,9 @@
 # 도메인 및 DB 설계
 
-> 버전 : v0.1.6\
+> 버전 : v0.1.7\
 > 수정일 : 2026.12.10
 
-운영 DB `public` 스키마를 2026.11.02 에 조회한 결과에, 이후 운영에 적용한 V75~V91·V93 을 마이그레이션 파일 기준으로 반영했습니다. V75 이후 운영 DB 를 다시 조회하지는 않았습니다. 대상은 컬럼·제약·인덱스·RLS·정책·함수 시그니처이며, 함수 본문과 뷰·트리거 연결은 조회하지 않았습니다. V92 는 운영 적용 전이며 해당 항목에 표시했습니다.
+운영 DB `public` 스키마를 2026.11.02 에 조회한 결과에, 이후 운영에 적용한 V75~V94 를 마이그레이션 파일 기준으로 반영했습니다. V75 이후 운영 DB 를 다시 조회하지는 않았습니다. 대상은 컬럼·제약·인덱스·RLS·정책·함수 시그니처이며, 함수 본문과 뷰·트리거 연결은 조회하지 않았습니다.
 `db/` 는 V11 부터 있어 초기 테이블의 `CREATE TABLE` 이 없으므로 현재 구조는 이 문서를 먼저 봅니다. `src/shared/server/db-docs-sync.test.ts` 가 `db/` 에서 만든 테이블이 3장 목록에 있는지 검사합니다.
 
 ## 1. 공통 규칙
@@ -125,8 +125,8 @@ erDiagram
 | `assignments` | 업무·보고 | 10 | 담당 배정 |
 | `briefings` | 업무·보고 | 18 | 주간 보고 |
 | `briefing_tasks` | 업무·보고 | 7 | 주간 보고에 넣은 업무별 편집본. V88 부터 앱이 쓰지 않음 |
-| `report_embed_tokens` | 업무·보고 | 7 | 노션 임베드용 팀 리포트 토큰(해시). V91 |
-| `report_embed_styles` | 업무·보고 | 5 | 노션 임베드 꾸밈(팀 × 리포트 기간). V92, 운영 적용 전 |
+| `report_embed_tokens` | 업무·보고 | 9 | 노션 임베드용 팀 리포트 토큰(해시). 주별 링크(기간). V91·V94 |
+| `report_embed_styles` | 업무·보고 | 5 | 노션 임베드 꾸밈(팀 × 리포트 기간, 그 주 저장분이 없으면 앞선 주를 이어받음). V92 |
 | `project_inspections` | 업무·보고 | 7 | 프로젝트 점검 항목(일회성). V93 |
 | `project_inspection_targets` | 업무·보고 | 9 | 점검 항목별 대상 프로젝트와 상태·점검일. V93 |
 | `project_inspection_logs` | 업무·보고 | 11 | 점검 상태·점검일·메모 변경 이력(트리거 기록). V93 |
@@ -636,7 +636,7 @@ erDiagram
 - 인덱스: `briefing_id` · `team_id`
 - 비고: V88 이 업무별 브리핑 편집을 없애 쓰기 정책을 지웠습니다. 기존 행과 읽기 정책은 남아 있고 앱은 읽지 않습니다
 
-#### report_embed_tokens — 노션 임베드용 팀 리포트 토큰 (V91)
+#### report_embed_tokens — 노션 임베드용 팀 리포트 토큰 (V91, 주별 링크 V94)
 
 | 컬럼 | 타입 | NULL | 기본값 |
 | --- | --- | --- | --- |
@@ -647,13 +647,15 @@ erDiagram
 | created_at | timestamptz | N | `now()` |
 | revoked_at | timestamptz | Y |  |
 | last_used_at | timestamptz | Y |  |
+| period_start | date | Y |  |
+| period_end | date | Y |  |
 
 - FK: `team_id` → `teams.id` (CASCADE) · `created_by` → `profiles.id` (SET NULL)
-- UNIQUE: `token_hash` · `team_id` WHERE `revoked_at IS NULL` (팀당 활성 토큰 1개)
-- CHECK: `token_hash` 는 SHA-256 hex 64자
-- 비고: 원문 토큰은 저장하지 않습니다. 발급·폐기·`last_used_at` 기록은 서버가 service role 로 합니다. 리포트 모듈 가드는 없고 임베드 페이지가 모듈을 확인합니다
+- UNIQUE: `token_hash` · `team_id` WHERE `revoked_at IS NULL AND period_start IS NULL` (자동 링크 팀당 1개) · `(team_id, period_start)` WHERE `revoked_at IS NULL AND period_start IS NOT NULL` (주별 링크 팀 × 주당 1개) — V94 가 V91 의 팀당 1개 인덱스를 바꿈
+- CHECK: `token_hash` 는 SHA-256 hex 64자 · 기간은 둘 다 비거나 둘 다 있고 `period_start ≤ period_end`, 14일 이내
+- 비고: 원문 토큰은 저장하지 않습니다. 발급·폐기·`last_used_at` 기록은 서버가 service role 로 합니다. 리포트 모듈 가드는 없고 임베드 페이지가 모듈을 확인합니다. 기간이 있는 링크는 그 주에 고정되어 열 때마다 그 주의 최신 업무를 보여 주고, 기간이 없는 행은 V94 이전에 만든 "이번 기간(자동)" 링크입니다. 새 발급은 주별로만 합니다
 
-#### report_embed_styles — 노션 임베드 꾸밈 (V92, 운영 적용 전)
+#### report_embed_styles — 노션 임베드 꾸밈 (V92)
 
 | 컬럼 | 타입 | NULL | 기본값 |
 | --- | --- | --- | --- |
@@ -1177,7 +1179,7 @@ V87 이 `agent_*` 테이블 10개(`agent_team_webhooks` 제외)의 `team_id` 기
 | `briefings` | 활성 팀원 | 팀 writer 중 팀 관리자 (추가·수정·삭제, V88) |
 | `briefing_tasks` | 활성 팀원 | 정책 없음 (V88 이 삭제. V76 이 `team_id = 'ud2'` 레거시 정책 제거) |
 | `report_embed_tokens` | 팀 관리자 (V91) | 정책 없음 (service role API 경유) |
-| `report_embed_styles` | 팀 관리자 (V92, 운영 적용 전) | 정책 없음 (service role API 경유) |
+| `report_embed_styles` | 팀 관리자 (V92) | 정책 없음 (service role API 경유) |
 | `project_inspections` | 활성 팀원 (V93) | 팀 writer (추가·수정). 삭제 권한 없음 (종료로 대체) |
 | `project_inspection_targets` | 활성 팀원 (V93) | 팀 writer (추가·수정·삭제) |
 | `project_inspection_logs` | 활성 팀원 (V93) | 정책 없음 (트리거 기록) |

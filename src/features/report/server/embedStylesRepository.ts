@@ -35,10 +35,42 @@ export async function loadEmbedStyles(teamId: string, periodStart: string): Prom
     return { styles: readStyles(data?.styles), updatedAt: data?.updated_at ?? null };
 }
 
+/** 그 주보다 앞선 주 중 가장 최근에 저장한 꾸밈 — 이어받기 원본. 없으면 null */
+export async function loadInheritableEmbedStyles(
+    teamId: string,
+    periodStart: string,
+): Promise<{ from: string; styles: EmbedStyles } | null> {
+    const service = createServiceSupabaseClient();
+    const { data, error } = await service
+        .from("report_embed_styles")
+        .select("period_start, styles")
+        .eq("team_id", teamId)
+        .lt("period_start", periodStart)
+        .order("period_start", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+    if (error) throw error;
+    return data ? { from: String(data.period_start), styles: readStyles(data.styles) } : null;
+}
+
+/**
+ * 그 주에 보일 꾸밈 — 그 주에 저장한 꾸밈이 있으면 그것, 없으면 앞선 주 중 가장 최근 저장분을 이어받는다.
+ * (git 브랜치처럼 그 주를 저장하는 순간 그 주 스냅숏이 되고, 다른 주에는 영향이 없다)
+ */
+export async function resolveEmbedStyles(teamId: string, periodStart: string) {
+    const [own, inherited] = await Promise.all([loadEmbedStyles(teamId, periodStart), loadInheritableEmbedStyles(teamId, periodStart)]);
+    return {
+        styles: own.updatedAt ? own.styles : (inherited?.styles ?? {}),
+        /** 그 주에 저장한 행의 시각 — 없으면 이어받는 중 */
+        updatedAt: own.updatedAt,
+        inherited,
+    };
+}
+
 /** 임베드 표시용 — 꾸밈을 못 읽어도 페이지는 꾸밈 없이 보여 준다 */
 export async function loadEmbedStylesForDisplay(teamId: string, periodStart: string): Promise<EmbedStyles> {
     try {
-        return (await loadEmbedStyles(teamId, periodStart)).styles;
+        return (await resolveEmbedStyles(teamId, periodStart)).styles;
     } catch (error) {
         console.error("[report-embed] 꾸밈 조회 실패", { code: (error as { code?: string })?.code });
         return {};

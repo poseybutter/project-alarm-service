@@ -34,7 +34,7 @@ const data: EmbedStudioData = {
 vi.mock("@/features/report/api/embedStudioApi", () => ({
     fetchEmbedStudio: vi.fn(async () => data),
     putEmbedStyles: vi.fn(),
-    fetchEmbedTokenStatus: vi.fn(async () => null),
+    fetchEmbedTokens: vi.fn(async () => ({ tokens: [], period: { from: "2026-12-03", to: "2026-12-10" } })),
     issueEmbedToken: vi.fn(),
     revokeEmbedToken: vi.fn(),
 }));
@@ -44,7 +44,7 @@ function renderStudio() {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
         <QueryClientProvider client={client}>
-            <EmbedStudio teamId="t1" onClose={onClose} />
+            <EmbedStudio teamId="t1" offset={0} onClose={onClose} />
         </QueryClientProvider>,
     );
     return onClose;
