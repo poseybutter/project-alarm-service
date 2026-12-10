@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { buildCsp, createNonce, CSP_HEADER } from "@/shared/server/csp";
+import { buildCsp, createNonce, CSP_HEADER, EMBED_PATH_PREFIX } from "@/shared/server/csp";
 
 /**
  * 페이지 요청마다 nonce 를 만들고 CSP 헤더를 붙인다.
@@ -12,6 +12,7 @@ export function proxy(request: NextRequest) {
         nonce,
         isDev: process.env.NODE_ENV === "development",
         supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+        embed: request.nextUrl.pathname.startsWith(EMBED_PATH_PREFIX),
     });
 
     const requestHeaders = new Headers(request.headers);

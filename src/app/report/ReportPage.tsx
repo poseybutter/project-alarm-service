@@ -17,8 +17,7 @@ import NotificationButton from "@/components/NotificationButton";
 import { useAuth } from "@/components/AuthProvider";
 import { PageSpinner } from "@/components/Spinner";
 import type { Task } from "@/shared/types";
-import { normalizeStatus } from "@/shared/constants";
-import { getReportPeriod } from "@/shared/reportPeriod";
+import { getReportPeriod, seoulToday } from "@/shared/reportPeriod";
 import { toLocalYmd } from "@/shared/utils/toLocalYmd";
 import dynamic from "next/dynamic";
 
@@ -34,6 +33,16 @@ const TiptapNoticeEditor = dynamic(
 import Select from "react-select";
 import { modalFormSelectStyles } from "@/shared/styles/reactSelectStyles";
 import { sanitizeHtml } from "@/shared/utils/sanitizeHtml";
+import {
+    STATUS_BRIEF_GROUPS,
+    TYPE_SORT_ORDER,
+    TYPE_TEXT_COLOR,
+    buildBriefProjects,
+    contentToCardHtml,
+    isDoneTagged,
+    isWeeklyReportTask,
+    type BriefProject,
+} from "@/features/report/briefCards";
 import { taskWorkRange } from "@/features/tasks/weeklyWorkload";
 
 /** 전달사항 HTML이 사용자에게 보일 내용이 있는지 (빈 에디터·공백 태그 제외) */
@@ -46,11 +55,6 @@ function noticeHtmlHasText(html: string | null | undefined): boolean {
         text = text.replace(/<[^>]*>/g, "");
     } while (text !== prev);
     return text.trim().length > 0;
-}
-
-/** 이스케이프된 브리핑 조각에서 `**굵게**` → `<strong>` (자동문만 사용) */
-function briefingEscapedToHtmlWithBold(escapedWithBr: string): string {
-    return escapedWithBr.replace(/\*\*([\s\S]+?)\*\*/g, "<strong>$1</strong>");
 }
 
 const PROSE_CLASSES =
@@ -122,26 +126,9 @@ function htmlToMarkdown(html: string): string {
         .trim();
 }
 
-/** Asia/Seoul 기준 현재 날짜 파츠 반환 */
-function seoulNow() {
-    const parts = new Intl.DateTimeFormat("en-US", {
-        timeZone: "Asia/Seoul",
-        year: "numeric", month: "numeric", day: "numeric",
-        weekday: "short", hour: "numeric", hour12: false,
-    }).formatToParts(new Date());
-    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
-    const dayMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-    return {
-        year: Number(get("year")),
-        month: Number(get("month")) - 1,
-        day: Number(get("day")),
-        dow: dayMap[get("weekday")] ?? 0,
-    };
-}
-
 function getWeekWin(offset: number, startDow: number, endDow: number) {
     // 기간은 팀 설정 (teams.report_start_dow·report_end_dow, db/V88) — 규칙은 src/shared/reportPeriod.ts
-    const { start, end } = getReportPeriod(seoulNow(), offset, startDow, endDow);
+    const { start, end } = getReportPeriod(seoulToday(), offset, startDow, endDow);
 
     const fmt = (d: Date) =>
         `${d.getMonth() + 1}/${d.getDate()}(${["일", "월", "화", "수", "목", "금", "토"][d.getDay()]})`;
@@ -153,7 +140,7 @@ function getWeekWin(offset: number, startDow: number, endDow: number) {
 }
 
 function getMonthWin(offset: number) {
-    const { year, month: mon } = seoulNow();
+    const { year, month: mon } = seoulToday();
     const month = mon + offset;
     const first = new Date(year, month, 1);
     const last = new Date(year, month + 1, 0);
@@ -183,44 +170,6 @@ type BriefingRow = {
     updated_at: string | null;
 };
 
-/** 상태별 주간 브리핑 아코디언 정의 (status → briefings 컬럼) */
-type StatusBriefCol =
-    | "in_progress"
-    | "waiting"
-    | "not_started"
-    | "delayed"
-    | "done";
-const STATUS_BRIEF_GROUPS: {
-    key: string;
-    emoji: string;
-    col: StatusBriefCol;
-}[] = [
-    { key: "진행중", emoji: "🔵", col: "in_progress" },
-    { key: "시작 전", emoji: "⚪", col: "not_started" },
-    { key: "대기", emoji: "🟡", col: "waiting" },
-    { key: "지연/보류", emoji: "🔴", col: "delayed" },
-    { key: "완료", emoji: "✅", col: "done" },
-];
-
-/** 구분(업무 유형)별 카드 정렬 순서 (목록에 없는 타입은 "기타"로 묶어 맨 뒤) */
-const TYPE_SORT_ORDER = [
-    "프로젝트",
-    "유지보수",
-    "접근성",
-    "고도화",
-    "업무지원",
-];
-
-/** 카드 헤더 [타입] 인라인 텍스트 색상 (타입별) */
-// 업무(tasks) 페이지 TYPE_COLORS와 동일 팔레트로 통일 (text 색만 사용)
-const TYPE_TEXT_COLOR: Record<string, string> = {
-    프로젝트: "text-violet-700",
-    유지보수: "text-red-700",
-    고도화: "text-green-700",
-    접근성: "text-sky-700",
-    업무지원: "text-blue-700",
-};
-
 /** 담당 배정 "구분" 배지 색상 (bg+text). 구분: 프로젝트/개편/고도화/유지보수/기타 */
 const ASSIGN_TYPE_BADGE: Record<string, string> = {
     프로젝트: "bg-violet-100 text-violet-700",
@@ -235,114 +184,6 @@ const ASSIGN_TYPE_ORDER = ["프로젝트", "개편", "고도화", "유지보수"
 function assignTypeRank(type: string): number {
     const i = ASSIGN_TYPE_ORDER.indexOf(type);
     return i === -1 ? ASSIGN_TYPE_ORDER.length : i; // 목록에 없으면 맨 뒤
-}
-
-function escapeHtml(s: string): string {
-    return s
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
-}
-
-/**
- * tasks.content(plain text) → 카드 Tiptap 에디터 초기 HTML.
- * 첫 줄: "⇒ 내용", 이후 줄: 들여쓰기(⇒ 없이 non-breaking space 2칸).
- * (ProseMirror가 선행 일반 공백은 접으므로   사용)
- */
-// 리포트에는 일정(업무 기간·세부 업무 일정)을 쓰지 않는다 — 세부 업무 내용만
-function contentToCardHtml(t: Task): string {
-    // 빈 항목을 먼저 걸러낸 배열을 기준으로 텍스트와 상태 태그를 함께 만든다 (인덱스 어긋남 방지)
-    const items =
-        t.content_items && t.content_items.length > 0
-            ? t.content_items.filter((ci) => ci.text.trim())
-            : null;
-    const taskLines = items
-        ? items.map((ci) => ci.text.trim())
-        : (t.content || "").split("\n").map((line) => line.trim()).filter(Boolean);
-    const formattedLines = taskLines.map((line, index) => {
-        const ci = items?.[index];
-        const statusTag = ci?.status && ci.status !== "진행중"
-            ? ` <span style="color:${ci.status === "완료" ? "#16a34a" : ci.status === "지연/보류" ? "#dc2626" : "#78716c"};font-size:11px"> — ${escapeHtml(ci.status)}</span>`
-            : "";
-        return `⇒ ${briefingEscapedToHtmlWithBold(escapeHtml(line))}${statusTag}`;
-    });
-
-    if (formattedLines.length > 0) {
-        return `<p>${formattedLines.join("<br>")}</p>`;
-    }
-    const lines = (t.content || "").split("\n");
-    const out: string[] = [];
-    let firstDone = false;
-    for (const raw of lines) {
-        const s = raw.trim();
-        if (!firstDone) {
-            if (!s) continue;
-            out.push(
-                `⇒ ${briefingEscapedToHtmlWithBold(escapeHtml(s))}`,
-            );
-            firstDone = true;
-        } else {
-            out.push(s ? `  ${briefingEscapedToHtmlWithBold(escapeHtml(s))}` : "");
-        }
-    }
-    // 이슈/비고 (구 형식: ⚠️ {이슈}) — ⇒ 보다 한 단계 안쪽으로 들여쓰기
-    if (t.issue && String(t.issue).trim()) {
-        out.push(
-            `  ⚠️ ${briefingEscapedToHtmlWithBold(escapeHtml(String(t.issue).trim()))}`,
-        );
-    }
-    if (!out.length) return "<p></p>";
-    return `<p>${out.join("<br>")}</p>`;
-}
-
-/** 상태 우선순위 (낮을수록 활성). STATUS_BRIEF_GROUPS 순서 = 진행중 > 시작 전 > 대기 > 지연/보류 > 완료 */
-function statusRank(t: Task): number {
-    const i = STATUS_BRIEF_GROUPS.findIndex(
-        (s) => s.key === normalizeStatus(t.status),
-    );
-    return i === -1 ? STATUS_BRIEF_GROUPS.length : i;
-}
-const DONE_RANK = STATUS_BRIEF_GROUPS.findIndex((s) => s.key === "완료");
-
-/**
- * 같은 프로젝트 업무를 하나로 묶는다.
- * bucket = 그 프로젝트 업무들 중 가장 활성인 상태(진행중 우선). 모두 완료면 완료.
- * 업무는 활성 → 완료 순으로 정렬. 같은 상태(bucket) 안에서는 ⭐ 핵심 프로젝트를 맨 위로.
- */
-function buildBriefProjects(tasks: Task[]) {
-    const map = new Map<string, Task[]>();
-    tasks.forEach((t) => {
-        const arr = map.get(t.proj) ?? [];
-        arr.push(t);
-        map.set(t.proj, arr);
-    });
-    return [...map.entries()]
-        .map(([proj, ts]) => {
-            const sorted = [...ts].sort(
-                (a, b) => statusRank(a) - statusRank(b) || a.id - b.id,
-            );
-            return {
-                proj,
-                tasks: sorted,
-                bucket: Math.min(...ts.map(statusRank)),
-                starred: ts.some((t) => t.is_starred),
-                type: sorted[0]?.type ?? null,
-                // 담당자: 중복 제거해 헤더에 한 번만 표기 (업무 등장 순서 유지)
-                members: [...new Set(sorted.map((t) => t.member))],
-            };
-        })
-        .sort(
-            (a, b) =>
-                a.bucket - b.bucket ||
-                Number(b.starred) - Number(a.starred) ||
-                a.tasks[0].id - b.tasks[0].id,
-        );
-}
-type BriefProject = ReturnType<typeof buildBriefProjects>[number];
-
-/** 활성 프로젝트 카드 안에서 완료 업무를 "완료"로 표시할지 (프로젝트 전체가 완료면 굳이 표시 안 함) */
-function isDoneTagged(p: BriefProject, t: Task): boolean {
-    return normalizeStatus(t.status) === "완료" && p.bucket !== DONE_RANK;
 }
 
 /**
@@ -881,11 +722,7 @@ export default function ReportPage() {
 
     const wTasks = useMemo(
         () =>
-            tasks.filter((t) => {
-                if (t.is_plan && t.status !== "완료") return true;
-                const range = taskWorkRange(t);
-                return !!range && range.start <= wk.to && range.end >= wk.from;
-            }),
+            tasks.filter((t) => isWeeklyReportTask(t, wk.from, wk.to)),
         [tasks, wk.from, wk.to],
     );
 

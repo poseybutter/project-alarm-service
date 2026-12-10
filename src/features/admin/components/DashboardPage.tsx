@@ -432,6 +432,9 @@ export function activityLabel(action: string) {
     "team.archived": "팀 보관",
     "team.restored": "팀 복원",
     "team.deleted": "팀 영구 삭제",
+    "report_embed_token.issued": "리포트 임베드 발급",
+    "report_embed_token.reissued": "리포트 임베드 재발급",
+    "report_embed_token.revoked": "리포트 임베드 폐기",
   };
   return labels[action] ?? action;
 }

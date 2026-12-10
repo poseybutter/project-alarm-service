@@ -116,6 +116,8 @@ export default function QuestPet() {
         pathname !== "/pending" &&
         !pathname.startsWith("/admin") &&
         !pathname.startsWith("/auth") &&
+        // 노션 임베드 페이지 (iframe)
+        !pathname.startsWith("/embed/") &&
         // 작은 창 자체에는 펫을 띄우지 않는다
         pathname !== QUEST_WINDOW_PATH;
 
