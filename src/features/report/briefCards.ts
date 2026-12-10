@@ -255,12 +255,14 @@ export type BriefSection<T> = {
 /**
  * 업무를 칸(섹션)으로 나눈다. 빈 칸은 뺀다.
  * - type: TYPE_SORT_ORDER 순서, 목록 밖은 "기타"로 맨 뒤
- * - member: 담당자 이름순. 여러 명이 맡은 프로젝트는 각 담당자 칸에 자기 업무만 들어간다
+ * - member: 팀원 순서(memberOrder — 관리자 화면에서 저장한 순서) → 목록에 없는 이름은 뒤에 가나다순.
+ *   여러 명이 맡은 프로젝트는 각 담당자 칸에 자기 업무만 들어간다
  * - status: STATUS_BRIEF_GROUPS 순서(진행중 → 완료). 한 프로젝트 업무가 여러 상태면 상태 칸마다 그 업무만 들어간다
  */
 export function buildBriefSections<T extends Pick<Task, "type" | "member" | "status">>(
     tasks: T[],
     view: BriefSectionView,
+    memberOrder: readonly string[] = [],
 ): BriefSection<T>[] {
     if (view === "status") {
         return STATUS_BRIEF_GROUPS.map((g) => ({
@@ -271,7 +273,15 @@ export function buildBriefSections<T extends Pick<Task, "type" | "member" | "sta
         })).filter((s) => s.tasks.length > 0);
     }
     if (view === "member") {
-        const members = [...new Set(tasks.map((t) => t.member))].sort((a, b) => a.localeCompare(b, "ko"));
+        const rank = new Map(memberOrder.map((name, i) => [name, i]));
+        const members = [...new Set(tasks.map((t) => t.member))].sort((a, b) => {
+            const ra = rank.get(a);
+            const rb = rank.get(b);
+            if (ra !== undefined && rb !== undefined) return ra - rb;
+            if (ra !== undefined) return -1;
+            if (rb !== undefined) return 1;
+            return a.localeCompare(b, "ko");
+        });
         return members.map((m) => ({
             key: `member:${m}`,
             label: `@${m}`,

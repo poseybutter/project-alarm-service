@@ -250,7 +250,7 @@ function Editor({
                     {data.tasks.length === 0 ? (
                         <p className="rounded-2xl bg-gray-50 py-12 text-center text-[15px] text-gray-400">이번 기간 업무가 없어요</p>
                     ) : (
-                        <EmbedReportView tasks={data.tasks} styles={styles} edit={{ update }} />
+                        <EmbedReportView tasks={data.tasks} memberOrder={data.memberOrder} styles={styles} edit={{ update }} />
                     )}
                 </div>
             </div>

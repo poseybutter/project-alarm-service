@@ -1221,7 +1221,7 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 | team | 예 | string | 대상 팀 ID. 앞뒤 공백 제거 |
 
 - 요청 본문: 없음
-- 성공 응답: `200` + `{ teamName, period: { from, to }, tasks: BriefTask[], styles, updatedAt: string | null, previous: { from, styles } | null }` (`Cache-Control: no-store`). `previous` 는 지난 기간에 저장한 행이 있을 때만
+- 성공 응답: `200` + `{ teamName, period: { from, to }, tasks: BriefTask[], memberOrder: string[], styles, updatedAt: string | null, previous: { from, styles } | null }` (`Cache-Control: no-store`). `memberOrder` 는 담당자별 보기 순서(관리자 화면에서 저장한 팀원 순서, 이름만 — 임베드 페이지도 같은 순서). `previous` 는 지난 기간에 저장한 행이 있을 때만
 - 오류: (모든 행 `{ message, requestId }`)
 
 | HTTP | 조건 | message |

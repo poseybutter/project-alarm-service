@@ -116,13 +116,17 @@ function useUi<T>(select: (state: UiState) => T): T {
 }
 
 type BriefTaskProject = BriefProject<BriefTask>;
+const NO_ORDER: readonly string[] = [];
 
 export function EmbedReportView({
     tasks,
+    memberOrder = NO_ORDER,
     styles = {},
     edit,
 }: {
     tasks: BriefTask[];
+    /** 담당자별 보기 순서 — 관리자 화면에서 저장한 팀원 순서 */
+    memberOrder?: readonly string[];
     styles?: EmbedStyles;
     edit?: EmbedEditMode;
 }) {
@@ -130,7 +134,10 @@ export function EmbedReportView({
     const [statuses, setStatuses] = useState<string[]>([]);
     const [ui] = useState(createUiStore);
     // 칸·프로젝트 묶음은 업무·보기·필터가 바뀔 때만 다시 만든다 (꾸밈만 바뀌면 그대로 — 아래 memo 가 이 참조를 쓴다)
-    const sections = useMemo(() => buildBriefSections(filterTasksByStatus(tasks, statuses), view), [tasks, statuses, view]);
+    const sections = useMemo(
+        () => buildBriefSections(filterTasksByStatus(tasks, statuses), view, memberOrder),
+        [tasks, statuses, view, memberOrder],
+    );
     const progress = useMemo(() => summarizeProgress(tasks), [tasks]);
     const update = edit?.update;
     const editState = useMemo(() => (update ? { update, ui } : null), [update, ui]);

@@ -25,6 +25,7 @@ const data: EmbedStudioData = {
             work_end: null,
         },
     ],
+    memberOrder: ["김"],
     styles: {},
     updatedAt: null,
     previous: null,

@@ -44,6 +44,7 @@ export async function GET(request: NextRequest) {
                 teamName: context.teamName,
                 period: { from: context.from, to: context.to },
                 tasks: context.tasks,
+                memberOrder: context.memberOrder,
                 styles: current.styles,
                 updatedAt: current.updatedAt,
                 previous: previous.updatedAt ? { from: previousFrom, styles: previous.styles } : null,

@@ -184,3 +184,19 @@ describe("summarizeProgress", () => {
         expect(summarizeProgress([])).toMatchObject({ total: 0, done: 0, rate: 0 });
     });
 });
+
+describe("buildBriefSections 담당자 순서", () => {
+    it("관리자 화면 팀원 순서 → 목록에 없는 이름은 뒤에 가나다순", () => {
+        const sections = buildBriefSections(
+            [task({ id: 1, member: "다" }), task({ id: 2, member: "가" }), task({ id: 3, member: "나" }), task({ id: 4, member: "퇴사" })],
+            "member",
+            ["나", "다", "가"],
+        );
+        expect(sections.map((s) => s.label)).toEqual(["@나", "@다", "@가", "@퇴사"]);
+    });
+
+    it("순서를 안 주면 가나다순", () => {
+        const sections = buildBriefSections([task({ id: 1, member: "다" }), task({ id: 2, member: "가" })], "member");
+        expect(sections.map((s) => s.label)).toEqual(["@가", "@다"]);
+    });
+});
