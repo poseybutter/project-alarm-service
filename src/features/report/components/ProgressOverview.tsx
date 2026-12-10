@@ -6,7 +6,7 @@ import { STATUS_DOT_COLOR } from "./StatusFilterChips";
 type Progress = ReturnType<typeof summarizeProgress>;
 
 /**
- * 임베드 진행 요약 — 완료율(큰 숫자) + 상태 비율 막대 + 상태 카드(누르면 필터).
+ * 임베드 상태별 업무 요약 — 상태 비율 막대 + 상태 카드(누르면 필터).
  * 색만으로 뜻을 전하지 않도록 막대 조각·카드 모두 상태 이름과 숫자를 함께 둔다.
  * 상태 색은 dataviz 검증(CVD 인접 ΔE ≥ 13.9) 통과 값 — 시작 전 회색은 중립 의미로 채도 낮게 둔다
  */
@@ -19,7 +19,7 @@ export default function ProgressOverview({
     selected: string[];
     onChange: (next: string[]) => void;
 }) {
-    const { total, done, rate, counts } = progress;
+    const { total, counts } = progress;
     const segments = STATUS_BRIEF_GROUPS.map((g) => ({ key: g.key, count: counts[g.key] ?? 0 })).filter((s) => s.count > 0);
 
     function toggle(key: string) {
@@ -27,17 +27,14 @@ export default function ProgressOverview({
     }
 
     return (
-        <section className="rounded-2xl bg-gray-50 p-5" aria-label="진행 요약">
-            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-                <div>
-                    <p className="text-sm font-semibold text-gray-500">이번 기간 완료율</p>
-                    <p className="mt-1 flex items-baseline gap-2">
-                        <span className="text-[44px] font-bold leading-none tracking-tight tabular-nums text-gray-900">{rate}%</span>
-                        <span className="text-[15px] font-medium text-gray-500">
-                            {total}건 중 <span className="tabular-nums">{done}</span>건 완료
-                        </span>
-                    </p>
-                </div>
+        <section className="rounded-2xl bg-gray-50 p-5" aria-label="상태별 업무">
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+                <p className="flex items-baseline gap-2">
+                    <span className="text-[17px] font-bold text-gray-900">상태별 업무</span>
+                    <span className="text-[15px] font-medium text-gray-500">
+                        총 <span className="tabular-nums">{total}</span>건
+                    </span>
+                </p>
                 {selected.length > 0 && (
                     <button
                         type="button"
