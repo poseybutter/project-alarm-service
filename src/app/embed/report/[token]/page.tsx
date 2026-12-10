@@ -14,6 +14,9 @@ import { consumeSharedRateLimit } from "@/shared/server/rateLimit";
  * - frame-ancestors(노션)·no-referrer·noindex 헤더는 src/proxy.ts·next.config.ts 가 붙인다
  */
 
+/** 임베드는 Pretendard 우선 — 앱 기본(SUIT)보다 숫자·한글 폭이 고르게 보인다 (globals.css 에서 이미 불러옴) */
+const EMBED_FONT = { fontFamily: '"Pretendard Variable", Pretendard, "SUIT Variable", system-ui, sans-serif' };
+
 export const metadata: Metadata = {
     title: "주간 리포트",
     robots: { index: false, follow: false },
@@ -32,7 +35,7 @@ export default async function EmbedReportPage(props: { params: Promise<{ token: 
     const rate = await consumeSharedRateLimit(embedRateLimitKey(ip), { limit: 60, windowMs: 60 * 1000 });
     if (!rate.allowed) {
         return (
-            <main className="p-6 text-center text-sm text-stone-500">
+            <main className="p-6 text-center text-[15px] text-gray-500" style={EMBED_FONT}>
                 요청이 많아요. 잠시 후 새로고침해 주세요.
             </main>
         );
@@ -51,20 +54,20 @@ export default async function EmbedReportPage(props: { params: Promise<{ token: 
     }).format(new Date());
 
     return (
-        <main className="mx-auto max-w-screen-2xl space-y-3 p-3 text-stone-800">
-            <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <h1 className="text-base font-bold">
-                    {report.teamName} 주간 리포트
-                    <span className="ml-2 text-sm font-medium text-stone-500">
-                        {formatPeriod(report.from, report.to)}
-                    </span>
-                </h1>
-                <p className="text-xs text-stone-400">{renderedAt} 기준 · 총 {report.tasks.length}건</p>
+        <main className="mx-auto max-w-screen-2xl space-y-5 bg-white px-4 py-5 text-gray-900 antialiased" style={EMBED_FONT}>
+            <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+                <div>
+                    <p className="text-sm font-semibold text-gray-500">{formatPeriod(report.from, report.to)}</p>
+                    <h1 className="mt-0.5 text-[22px] font-bold tracking-tight">{report.teamName} 주간 리포트</h1>
+                </div>
+                <p className="text-[13px] text-gray-400">
+                    {renderedAt} 기준 · 총 <span className="tabular-nums">{report.tasks.length}</span>건
+                </p>
             </header>
 
             {report.tasks.length === 0 ? (
-                <p className="rounded-xl border border-stone-200 bg-white py-8 text-center text-sm text-stone-400">
-                    이번 기간 업무가 없습니다.
+                <p className="rounded-2xl bg-gray-50 py-12 text-center text-[15px] text-gray-400">
+                    이번 기간 업무가 없어요
                 </p>
             ) : (
                 <EmbedReportView tasks={report.tasks} />

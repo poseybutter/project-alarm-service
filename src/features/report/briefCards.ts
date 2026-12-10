@@ -202,6 +202,29 @@ export function isDoneTagged(p: { bucket: number }, t: Pick<Task, "status">): bo
     return normalizeStatus(t.status) === "완료" && p.bucket !== DONE_RANK;
 }
 
+/** 상태 필터 키 — STATUS_BRIEF_GROUPS 의 key (진행중·시작 전·대기·지연/보류·완료) */
+export type BriefStatusKey = (typeof STATUS_BRIEF_GROUPS)[number]["key"];
+
+/**
+ * 상태 필터 — 고른 상태의 업무만 남긴다 (업무 단위). 아무것도 안 고르면 전체.
+ * 프로젝트 묶음(bucket)은 남은 업무로 다시 계산되므로, 「완료」만 고르면 완료 업무만 보인다.
+ */
+export function filterTasksByStatus<T extends Pick<Task, "status">>(tasks: T[], selected: readonly string[]): T[] {
+    if (selected.length === 0) return tasks;
+    const keys = new Set(selected);
+    return tasks.filter((t) => keys.has(normalizeStatus(t.status)));
+}
+
+/** 상태별 업무 수 — 필터 칩 숫자 */
+export function countTasksByStatus(tasks: Pick<Task, "status">[]): Record<string, number> {
+    const counts: Record<string, number> = Object.fromEntries(STATUS_BRIEF_GROUPS.map((g) => [g.key, 0]));
+    for (const t of tasks) {
+        const key = normalizeStatus(t.status);
+        if (key in counts) counts[key] += 1;
+    }
+    return counts;
+}
+
 /** 임베드 화면 묶음 기준 — 카테고리별(리포트 화면과 같음) · 담당자별 */
 export type BriefSectionView = "type" | "member";
 

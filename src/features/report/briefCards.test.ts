@@ -5,6 +5,8 @@ import {
     buildBriefSections,
     cardStatusTagColor,
     contentToCardHtml,
+    countTasksByStatus,
+    filterTasksByStatus,
     isDoneTagged,
     isWeeklyReportTask,
     taskCardLines,
@@ -134,5 +136,34 @@ describe("buildBriefSections", () => {
         const sections = buildBriefSections(tasks, "member");
         expect(sections.map((s) => s.label)).toEqual(["@가람", "@하늘"]);
         expect(sections[1].tasks.map((t) => t.id)).toEqual([1, 3]);
+    });
+});
+
+describe("filterTasksByStatus · countTasksByStatus", () => {
+    const tasks = [
+        task({ id: 1, status: "진행중" }),
+        task({ id: 2, status: "완료" }),
+        task({ id: 3, status: "이슈 및 대기" }),
+        task({ id: 4, status: "알 수 없음" }),
+    ];
+
+    it("아무것도 안 고르면 전체", () => {
+        expect(filterTasksByStatus(tasks, [])).toHaveLength(4);
+    });
+
+    it("고른 상태만 남기고, 옛 상태 이름은 새 이름으로 맞춘다", () => {
+        expect(filterTasksByStatus(tasks, ["진행중", "지연/보류"]).map((t) => t.id)).toEqual([1, 3]);
+        expect(filterTasksByStatus(tasks, ["완료"]).map((t) => t.id)).toEqual([2]);
+    });
+
+    it("완료만 고르면 진행중 프로젝트 안의 완료 업무도 완료 묶음으로 보인다", () => {
+        const mixed = [task({ id: 1, status: "진행중" }), task({ id: 2, status: "완료" })];
+        const projects = buildBriefProjects(filterTasksByStatus(mixed, ["완료"]));
+        expect(projects).toHaveLength(1);
+        expect(projects[0].tasks.map((t) => t.id)).toEqual([2]);
+    });
+
+    it("상태별 개수 — 목록 밖 상태는 세지 않음", () => {
+        expect(countTasksByStatus(tasks)).toEqual({ 진행중: 1, "시작 전": 0, 대기: 0, "지연/보류": 1, 완료: 1 });
     });
 });
