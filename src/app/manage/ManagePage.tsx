@@ -52,7 +52,6 @@ import InspectionPicker from "@/features/inspections/components/InspectionPicker
 import InspectionSelectionBar from "@/features/inspections/components/InspectionSelectionBar";
 import InspectionTargetBadge from "@/features/inspections/components/InspectionTargetBadge";
 import InspectionTargetSheet from "@/features/inspections/components/InspectionTargetSheet";
-import ProjectInspectionHistory from "@/features/inspections/components/ProjectInspectionHistory";
 import SheetExportButton from "@/features/projectExport/components/SheetExportButton";
 import { buildExportSheets } from "@/features/projectExport/projectSheetExport";
 import {
@@ -1945,7 +1944,6 @@ export default function ManagePage() {
                                                     settingInfoOn={settingInfoOn}
                                                 />
                                             )}
-                                            {isOpen && <ProjectInspectionHistory teamId={teamId} projectId={p.id} className="mx-4 mb-4" />}
                                         </div>
                                     );
                                 })
@@ -1984,7 +1982,6 @@ export default function ManagePage() {
                             )}
                             {sheetTarget && selectedInspection && (
                                 <InspectionTargetSheet
-                                    teamId={teamId}
                                     inspectionName={selectedInspection.name}
                                     projectName={projects.find((p) => p.id === sheetTarget.project_id)?.name ?? ""}
                                     target={sheetTarget}
