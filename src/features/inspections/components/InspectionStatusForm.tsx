@@ -10,26 +10,25 @@ import {
     type InspectionStatus,
 } from "@/features/inspections/inspectionStatus";
 
-/** 점검 상태·점검일(·메모) 입력 — 행 단위 편집과 일괄 변경이 함께 쓴다 */
+/** 점검 상태·점검일(·메모) 입력 — 단건 시트와 일괄 시트가 함께 쓴다. 저장 버튼은 시트 footer 에 둔다 */
 export default function InspectionStatusForm({
+    formId,
     initialStatus,
     initialCheckedAt,
     initialNote,
     showNote,
     today,
-    saving,
     onSubmit,
-    onCancel,
 }: {
+    /** footer 의 저장 버튼과 연결하는 form id */
+    formId: string;
     initialStatus: InspectionStatus;
     initialCheckedAt: string | null;
     initialNote?: string | null;
     /** 일괄 변경은 메모를 건드리지 않는다 */
     showNote: boolean;
     today: string;
-    saving: boolean;
     onSubmit: (input: TargetStatusInput) => void;
-    onCancel: () => void;
 }) {
     const [status, setStatus] = useState<InspectionStatus>(initialStatus);
     const [checkedAt, setCheckedAt] = useState(initialCheckedAt ?? "");
@@ -40,68 +39,64 @@ export default function InspectionStatusForm({
         if (next === "완료" && !checkedAt) setCheckedAt(today);
     }
 
-    function submit() {
-        onSubmit({
-            status,
-            checkedAt: resolveCheckedAt(status, checkedAt, today),
-            ...(showNote ? { note } : {}),
-        });
-    }
-
     return (
-        <div className="space-y-2.5" onClick={(e) => e.stopPropagation()}>
-            <div className="grid grid-cols-2 gap-1">
-                {INSPECTION_STATUSES.map((s) => (
-                    <button
-                        key={s}
-                        type="button"
-                        onClick={() => pickStatus(s)}
-                        aria-pressed={status === s}
-                        className={`rounded-md px-2 py-1.5 text-[11px] font-medium transition-all ${INSPECTION_STATUS_STYLES[s]} ${
-                            status === s ? "ring-2 ring-stone-800" : "opacity-70 hover:opacity-100"
-                        }`}
-                    >
-                        {s}
-                    </button>
-                ))}
-            </div>
+        <form
+            id={formId}
+            className="space-y-4"
+            onSubmit={(e) => {
+                e.preventDefault();
+                onSubmit({
+                    status,
+                    checkedAt: resolveCheckedAt(status, checkedAt, today),
+                    ...(showNote ? { note } : {}),
+                });
+            }}
+        >
+            <fieldset>
+                <legend className="mb-2 text-sm font-medium text-stone-600">상태</legend>
+                <div className="grid grid-cols-2 gap-2">
+                    {INSPECTION_STATUSES.map((s) => (
+                        <button
+                            key={s}
+                            type="button"
+                            onClick={() => pickStatus(s)}
+                            aria-pressed={status === s}
+                            className={`rounded-xl py-3 text-sm font-bold transition-all ${INSPECTION_STATUS_STYLES[s]} ${
+                                status === s ? "ring-2 ring-stone-800 ring-offset-1" : "opacity-60 hover:opacity-100"
+                            }`}
+                        >
+                            {status === s && <i className="ri-check-line mr-1" aria-hidden />}
+                            {s}
+                        </button>
+                    ))}
+                </div>
+            </fieldset>
             <label className="block">
-                <span className="mb-1 block text-[11px] font-medium text-stone-500">
+                <span className="mb-2 block text-sm font-medium text-stone-600">
                     점검일{status === "완료" && <span className="text-red-500"> *</span>}
                 </span>
                 <input
                     type="date"
                     value={checkedAt}
                     max={today}
+                    required={status === "완료"}
                     onChange={(e) => setCheckedAt(e.target.value)}
-                    className="w-full rounded-md border border-stone-200 px-2 py-1.5 text-xs"
+                    className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
                 />
             </label>
             {showNote && (
                 <label className="block">
-                    <span className="mb-1 block text-[11px] font-medium text-stone-500">메모</span>
+                    <span className="mb-2 block text-sm font-medium text-stone-600">메모</span>
                     <textarea
                         value={note}
                         maxLength={INSPECTION_NOTE_MAX}
-                        rows={2}
+                        rows={3}
                         onChange={(e) => setNote(e.target.value)}
-                        className="w-full resize-none rounded-md border border-stone-200 px-2 py-1.5 text-xs"
+                        placeholder="조치 내용, 확인한 URL 등"
+                        className="w-full resize-none rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
                     />
                 </label>
             )}
-            <div className="flex justify-end gap-1.5">
-                <button type="button" onClick={onCancel} className="rounded-md px-2.5 py-1 text-[11px] text-stone-500 hover:bg-stone-100">
-                    취소
-                </button>
-                <button
-                    type="button"
-                    disabled={saving}
-                    onClick={submit}
-                    className="rounded-md bg-stone-800 px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-50"
-                >
-                    {saving ? "저장 중…" : "저장"}
-                </button>
-            </div>
-        </div>
+        </form>
     );
 }

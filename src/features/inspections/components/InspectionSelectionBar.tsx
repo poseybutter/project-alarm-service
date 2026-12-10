@@ -1,118 +1,103 @@
 "use client";
 
 import { useState } from "react";
-import type { Inspection, TargetStatusInput } from "@/features/inspections/api/inspectionsApi";
+import type { TargetStatusInput } from "@/features/inspections/api/inspectionsApi";
+import BottomSheet from "./BottomSheet";
 import InspectionStatusForm from "./InspectionStatusForm";
 
-/** 선택 모드 하단 바 — 대상 추가(아직 대상이 아닌 것), 상태 일괄 변경·대상에서 빼기(대상인 것) */
+const FORM_ID = "inspection-bulk-form";
+
+/** 여러 개 바꾸기 — 하단 고정 바 + 상태 일괄 변경 시트 */
 export default function InspectionSelectionBar({
     selectedCount,
-    targetCount,
-    inspection,
-    openInspections,
+    visibleCount,
     today,
     busy,
     onSelectAll,
-    onAdd,
     onBulkStatus,
     onRemove,
     onCancel,
 }: {
     selectedCount: number;
-    /** 선택한 것 중 이미 대상인 개수 (점검 항목을 골랐을 때만 의미 있음) */
-    targetCount: number;
-    /** 필터에서 고른 점검 항목 — 없으면 추가할 항목을 여기서 고른다 */
-    inspection: Inspection | null;
-    openInspections: Inspection[];
+    visibleCount: number;
     today: string;
     busy: boolean;
     onSelectAll: () => void;
-    onAdd: (inspectionId: number) => void;
-    onBulkStatus: (input: TargetStatusInput) => void;
+    /** 성공하면 resolve — 시트를 닫는다 */
+    onBulkStatus: (input: TargetStatusInput) => Promise<void>;
     onRemove: () => void;
     onCancel: () => void;
 }) {
-    const [panel, setPanel] = useState<"none" | "add" | "status">("none");
-    const addableCount = inspection ? selectedCount - targetCount : selectedCount;
-    const closed = Boolean(inspection?.closed_at);
-    const disabled = busy || closed;
+    const [sheetOpen, setSheetOpen] = useState(false);
+    const allSelected = visibleCount > 0 && selectedCount >= visibleCount;
 
     return (
-        <div className="sticky bottom-3 z-20 mt-3 rounded-xl border border-stone-200 bg-white p-3 shadow-lg">
-            {panel === "add" && !inspection && (
-                <div className="mb-3 max-h-48 overflow-y-auto border-b border-stone-100 pb-2">
-                    <p className="mb-1 text-[11px] font-medium text-stone-500">추가할 점검</p>
-                    {openInspections.length === 0 ? (
-                        <p className="py-2 text-xs text-stone-400">진행 중인 점검이 없어요. 「점검」 칩에서 새로 만들어 주세요</p>
-                    ) : (
-                        openInspections.map((i) => (
-                            <button
-                                key={i.id}
-                                type="button"
-                                disabled={busy}
-                                onClick={() => { onAdd(i.id); setPanel("none"); }}
-                                className="block w-full truncate rounded-md px-2 py-1.5 text-left text-xs text-stone-700 hover:bg-stone-50 disabled:opacity-50"
-                            >
-                                {i.name}
-                            </button>
-                        ))
-                    )}
+        <>
+            <div
+                className="fixed inset-x-0 z-40 px-4"
+                style={{ bottom: "calc(var(--nav-height, 0px) + 0.75rem)" }}
+            >
+                <div className="mx-auto flex max-w-2xl items-center gap-2 rounded-2xl bg-stone-900 px-4 py-3 text-white shadow-xl">
+                    <span className="text-sm font-bold">{selectedCount}개 선택</span>
+                    <button
+                        type="button"
+                        onClick={onSelectAll}
+                        disabled={allSelected}
+                        className="rounded-lg px-2 py-1 text-sm text-stone-300 hover:bg-white/10 disabled:opacity-40"
+                    >
+                        모두 선택
+                    </button>
+                    <div className="ml-auto flex items-center gap-1.5">
+                        <button
+                            type="button"
+                            disabled={busy || selectedCount === 0}
+                            onClick={onRemove}
+                            className="rounded-lg px-2.5 py-1.5 text-sm text-red-300 hover:bg-white/10 disabled:opacity-40"
+                        >
+                            빼기
+                        </button>
+                        <button
+                            type="button"
+                            disabled={busy || selectedCount === 0}
+                            onClick={() => setSheetOpen(true)}
+                            className="rounded-lg bg-amber-500 px-3 py-1.5 text-sm font-bold text-white disabled:opacity-40"
+                        >
+                            상태 바꾸기
+                        </button>
+                        <button type="button" onClick={onCancel} className="rounded-lg px-2 py-1.5 text-sm text-stone-300 hover:bg-white/10" aria-label="선택 끝내기">
+                            <i className="ri-close-line text-base" aria-hidden />
+                        </button>
+                    </div>
                 </div>
-            )}
-            {panel === "status" && (
-                <div className="mb-3 border-b border-stone-100 pb-3">
-                    <p className="mb-2 text-[11px] font-medium text-stone-500">대상 {targetCount}개 상태 바꾸기</p>
+            </div>
+            {sheetOpen && (
+                <BottomSheet
+                    title={`${selectedCount}개 상태 바꾸기`}
+                    subtitle="메모는 바뀌지 않아요"
+                    onClose={() => setSheetOpen(false)}
+                    footer={
+                        <button
+                            type="submit"
+                            form={FORM_ID}
+                            disabled={busy}
+                            className="w-full rounded-xl bg-stone-800 py-3 text-sm font-bold text-white disabled:opacity-50"
+                        >
+                            {busy ? "저장 중…" : `${selectedCount}개 저장`}
+                        </button>
+                    }
+                >
                     <InspectionStatusForm
+                        formId={FORM_ID}
                         initialStatus="완료"
                         initialCheckedAt={today}
                         showNote={false}
                         today={today}
-                        saving={busy}
-                        onCancel={() => setPanel("none")}
-                        onSubmit={(input) => { onBulkStatus(input); setPanel("none"); }}
+                        onSubmit={(input) => {
+                            void onBulkStatus(input).then(() => setSheetOpen(false), () => {});
+                        }}
                     />
-                </div>
+                </BottomSheet>
             )}
-            <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs font-medium text-stone-700">{selectedCount}개 선택</span>
-                <button type="button" onClick={onSelectAll} className="rounded-md px-2 py-1 text-[11px] text-stone-500 hover:bg-stone-100">
-                    보이는 것 모두
-                </button>
-                <div className="ml-auto flex flex-wrap items-center gap-1.5">
-                    {closed && <span className="text-[11px] text-stone-400">종료된 점검이에요</span>}
-                    <button
-                        type="button"
-                        disabled={disabled || addableCount === 0}
-                        onClick={() => (inspection ? onAdd(inspection.id) : setPanel(panel === "add" ? "none" : "add"))}
-                        className="rounded-md bg-stone-800 px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-40"
-                    >
-                        점검 대상에 추가{addableCount > 0 && ` ${addableCount}`}
-                    </button>
-                    {inspection && (
-                        <>
-                            <button
-                                type="button"
-                                disabled={disabled || targetCount === 0}
-                                onClick={() => setPanel(panel === "status" ? "none" : "status")}
-                                className="rounded-md bg-amber-500 px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-40"
-                            >
-                                상태 바꾸기{targetCount > 0 && ` ${targetCount}`}
-                            </button>
-                            <button
-                                type="button"
-                                disabled={disabled || targetCount === 0}
-                                onClick={onRemove}
-                                className="rounded-md px-2.5 py-1 text-[11px] text-red-600 hover:bg-red-50 disabled:opacity-40"
-                            >
-                                대상에서 빼기
-                            </button>
-                        </>
-                    )}
-                    <button type="button" onClick={onCancel} className="rounded-md px-2.5 py-1 text-[11px] text-stone-500 hover:bg-stone-100">
-                        닫기
-                    </button>
-                </div>
-            </div>
-        </div>
+        </>
     );
 }

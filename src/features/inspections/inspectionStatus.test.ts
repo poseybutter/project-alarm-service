@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
     formatCheckedAt,
     matchesTargetFilter,
-    NOT_TARGET,
     resolveCheckedAt,
     summarizeTargets,
     validateInspectionName,
@@ -53,11 +52,7 @@ describe("matchesTargetFilter", () => {
     it("상태 필터", () => {
         expect(matchesTargetFilter(target, "진행중")).toBe(true);
         expect(matchesTargetFilter(target, "완료")).toBe(false);
-    });
-
-    it("대상 아님은 대상이 없는 프로젝트만", () => {
-        expect(matchesTargetFilter(undefined, NOT_TARGET)).toBe(true);
-        expect(matchesTargetFilter(target, NOT_TARGET)).toBe(false);
+        expect(matchesTargetFilter(undefined, "진행중")).toBe(false);
     });
 });
 

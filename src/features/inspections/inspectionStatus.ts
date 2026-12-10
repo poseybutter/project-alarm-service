@@ -2,9 +2,8 @@
 export const INSPECTION_STATUSES = ["시작 전", "진행중", "완료", "해당없음"] as const;
 export type InspectionStatus = (typeof INSPECTION_STATUSES)[number];
 
-/** 목록 필터 — 빈 값은 대상 전체, "대상 아님"은 아직 대상에 없는 프로젝트 (추가용) */
-export const NOT_TARGET = "대상 아님";
-export type TargetFilter = "" | InspectionStatus | typeof NOT_TARGET;
+/** 목록 필터 — 빈 값은 대상 전체 */
+export type TargetFilter = "" | InspectionStatus;
 
 export const INSPECTION_NAME_MAX = 50;
 export const INSPECTION_NOTE_MAX = 500;
@@ -43,7 +42,6 @@ export function matchesTargetFilter(
     target: { status: string } | undefined,
     filter: TargetFilter,
 ): boolean {
-    if (filter === NOT_TARGET) return !target;
     if (!target) return false;
     return !filter || target.status === filter;
 }
