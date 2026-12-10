@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/shared/api/client";
@@ -11,6 +11,14 @@ import {
     mergePreviousStyles,
     type EmbedStyles,
 } from "@/features/report/embedStyles";
+import {
+    applyChange,
+    createHistory,
+    historyShortcut,
+    redo,
+    replacePresent,
+    undo,
+} from "@/features/report/embedHistory";
 import EmbedLinkSection from "./EmbedLinkSection";
 import { EmbedReportView } from "./EmbedReportView";
 
@@ -64,7 +72,10 @@ function Editor({
     onReload: () => void;
 }) {
     const queryClient = useQueryClient();
-    const [styles, setStyles] = useState<EmbedStyles>(data.styles);
+    // 꾸밈 + 실행 취소 목록 (embedHistory)
+    const [history, setHistory] = useState(() => createHistory(data.styles));
+    const styles = history.present;
+    const update = useCallback((change: (s: EmbedStyles) => EmbedStyles) => setHistory((h) => applyChange(h, change)), []);
     const [savedStyles, setSavedStyles] = useState<EmbedStyles>(data.styles);
     const [updatedAt, setUpdatedAt] = useState<string | null>(data.updatedAt);
     const [saving, setSaving] = useState(false);
@@ -78,8 +89,18 @@ function Editor({
 
     useEffect(() => {
         function onKey(e: KeyboardEvent) {
+            if (e.defaultPrevented) return;
+            // 실행 취소·다시 실행 — 줄 에디터·입력칸 안에서는 그쪽의 글자 단위 되돌리기가 쓴다
+            const shortcut = historyShortcut(e);
+            if (shortcut) {
+                const el = document.activeElement;
+                if (el?.closest(".ProseMirror") || el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return;
+                e.preventDefault();
+                setHistory((h) => (shortcut === "undo" ? undo(h) : redo(h)));
+                return;
+            }
             // 줄을 고치는 중이거나 ⋮⋮ 메뉴가 열려 있으면 Esc 는 그쪽이 쓴다
-            if (e.key !== "Escape" || e.defaultPrevented) return;
+            if (e.key !== "Escape") return;
             if (document.activeElement?.closest(".ProseMirror") || document.querySelector("[role=menu]")) return;
             requestClose();
         }
@@ -92,7 +113,7 @@ function Editor({
         setMessage(null);
         try {
             const result = await putEmbedStyles(teamId, styles, updatedAt);
-            setStyles(result.styles);
+            setHistory((h) => replacePresent(h, result.styles));
             setSavedStyles(result.styles);
             setUpdatedAt(result.updatedAt);
             queryClient.setQueryData<EmbedStudioData>(["report-embed-studio", teamId], (old) =>
@@ -113,14 +134,14 @@ function Editor({
 
     function loadPrevious() {
         if (!data.previous) return;
-        setStyles((s) => mergePreviousStyles(s, data.previous!.styles, data.tasks));
+        update((s) => mergePreviousStyles(s, data.previous!.styles, data.tasks));
         setMessage({ tone: "ok", text: `${data.previous.from} 기간 꾸밈을 불러왔어요. 저장해야 반영돼요.` });
     }
 
     function clearAll() {
         if (!countStyledItems(styles)) return;
-        if (!window.confirm("이번 기간 꾸밈을 모두 지울까요? 저장해야 반영돼요.")) return;
-        setStyles({});
+        if (!window.confirm("이번 기간 꾸밈을 모두 지울까요? 저장해야 반영돼요. (Ctrl/⌘+Z 로 되돌릴 수 있어요)")) return;
+        update(() => ({}));
     }
 
     return (
@@ -158,6 +179,28 @@ function Editor({
                         >
                             모두 지우기
                         </button>
+                        <div className="flex items-center gap-0.5">
+                            <button
+                                type="button"
+                                disabled={!history.past.length}
+                                onClick={() => setHistory(undo)}
+                                title="실행 취소 (Ctrl/⌘+Z)"
+                                aria-label="실행 취소 (Ctrl/⌘+Z)"
+                                className="grid h-10 w-10 place-items-center rounded-xl text-lg text-gray-600 hover:bg-gray-100 disabled:opacity-30"
+                            >
+                                <i className="ri-arrow-go-back-line" aria-hidden />
+                            </button>
+                            <button
+                                type="button"
+                                disabled={!history.future.length}
+                                onClick={() => setHistory(redo)}
+                                title="다시 실행 (Ctrl/⌘+Shift+Z)"
+                                aria-label="다시 실행 (Ctrl/⌘+Shift+Z)"
+                                className="grid h-10 w-10 place-items-center rounded-xl text-lg text-gray-600 hover:bg-gray-100 disabled:opacity-30"
+                            >
+                                <i className="ri-arrow-go-forward-line" aria-hidden />
+                            </button>
+                        </div>
                         <span className="ml-auto text-sm text-gray-500">
                             꾸민 항목 <span className="font-semibold tabular-nums text-gray-800">{countStyledItems(styles)}</span>
                             {dirty && <span className="ml-1.5 font-semibold text-amber-600">· 저장 안 됨</span>}
@@ -181,7 +224,7 @@ function Editor({
                     {data.tasks.length === 0 ? (
                         <p className="rounded-2xl bg-gray-50 py-12 text-center text-[15px] text-gray-400">이번 기간 업무가 없어요</p>
                     ) : (
-                        <EmbedReportView tasks={data.tasks} styles={styles} edit={{ update: setStyles }} />
+                        <EmbedReportView tasks={data.tasks} styles={styles} edit={{ update }} />
                     )}
                 </div>
             </div>
