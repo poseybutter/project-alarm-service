@@ -233,8 +233,17 @@ export function summarizeProgress(tasks: Pick<Task, "status">[]) {
     return { total, done, rate: total > 0 ? Math.round((done / total) * 100) : 0, counts };
 }
 
-/** 임베드 화면 묶음 기준 — 카테고리별(리포트 화면과 같음) · 담당자별 */
-export type BriefSectionView = "type" | "member";
+/** 임베드 화면 묶음 기준 — 카테고리별(리포트 화면과 같음) · 담당자별 · 상태별 */
+export type BriefSectionView = "type" | "member" | "status";
+
+/** 상태별 칸 제목 색 — 상태 점 색과 같은 계열 */
+const STATUS_LABEL_CLASS: Record<string, string> = {
+    진행중: "text-blue-700",
+    "시작 전": "text-stone-600",
+    대기: "text-amber-700",
+    "지연/보류": "text-red-700",
+    완료: "text-emerald-700",
+};
 
 export type BriefSection<T> = {
     key: string;
@@ -247,11 +256,20 @@ export type BriefSection<T> = {
  * 업무를 칸(섹션)으로 나눈다. 빈 칸은 뺀다.
  * - type: TYPE_SORT_ORDER 순서, 목록 밖은 "기타"로 맨 뒤
  * - member: 담당자 이름순. 여러 명이 맡은 프로젝트는 각 담당자 칸에 자기 업무만 들어간다
+ * - status: STATUS_BRIEF_GROUPS 순서(진행중 → 완료). 한 프로젝트 업무가 여러 상태면 상태 칸마다 그 업무만 들어간다
  */
-export function buildBriefSections<T extends Pick<Task, "type" | "member">>(
+export function buildBriefSections<T extends Pick<Task, "type" | "member" | "status">>(
     tasks: T[],
     view: BriefSectionView,
 ): BriefSection<T>[] {
+    if (view === "status") {
+        return STATUS_BRIEF_GROUPS.map((g) => ({
+            key: `status:${g.key}`,
+            label: g.key,
+            labelClass: STATUS_LABEL_CLASS[g.key] ?? "text-stone-600",
+            tasks: tasks.filter((t) => normalizeStatus(t.status) === g.key),
+        })).filter((s) => s.tasks.length > 0);
+    }
     if (view === "member") {
         const members = [...new Set(tasks.map((t) => t.member))].sort((a, b) => a.localeCompare(b, "ko"));
         return members.map((m) => ({

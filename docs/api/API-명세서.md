@@ -1,7 +1,7 @@
 # API 명세서
 
-> 버전 : v0.1.3\
-> 수정일 : 2026.12.09
+> 버전 : v0.1.4\
+> 수정일 : 2026.12.10
 
 `src/app/api/**/route.ts` 기준 현재 동작입니다. 라우트를 바꾸면 같은 PR 에서 고칩니다. `api-docs-sync.test.ts` 가 총괄표·상세 절을 실제 핸들러와 대조합니다.
 
@@ -126,6 +126,8 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 | POST | `/api/admin/members` | 다른 팀에 구성원 소속 추가 | 쿠키 세션 + 관리자 세션 `requireAdminSession(teamId, "members.manag… | 관리자 |
 | PATCH | `/api/admin/members` | 구성원 순서·계정 상태·소속 변경 | 쿠키 세션 + 모드별 관리자 세션. | 관리자 |
 | DELETE | `/api/admin/members` | 팀 소속 제거 | 쿠키 세션 + 관리자 세션 `requireAdminSession(teamId, "members.manag… | 관리자 |
+| GET | `/api/admin/report-embed-styles` | 리포트 노션 임베드 꾸밈 조회 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")… | 관리자 |
+| PUT | `/api/admin/report-embed-styles` | 리포트 노션 임베드 꾸밈 저장 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")… | 관리자 |
 | GET | `/api/admin/report-embed-token` | 리포트 노션 임베드 토큰 상태 조회 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")… | 관리자 |
 | POST | `/api/admin/report-embed-token` | 리포트 노션 임베드 토큰 발급·재발급 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")… | 관리자 |
 | DELETE | `/api/admin/report-embed-token` | 리포트 노션 임베드 토큰 폐기 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")… | 관리자 |
@@ -1208,6 +1210,66 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 | 503 | RPC 미존재 (`42883`, `PGRST202`) | `멤버십 제거 기능을 사용하려면 V61 마이그레이션이 필요합니다.` |
 
 - 관련 테이블·RPC: profiles, team_memberships, roles, role_permissions, organization_admins, teams, admin_remove_team_membership
+
+### GET /api/admin/report-embed-styles — 리포트 노션 임베드 꾸밈 조회
+
+- 인증: 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")`. `team` 필수.
+- 설명: 리포트 화면 「임베드」 모달용. 임베드 페이지와 같은 서버 로더(`loadTeamEmbedContext`)로 팀의 이번 리포트 기간 업무 카드와, 이번·지난 기간 꾸밈(`report_embed_styles`)을 돌려준다. 기간은 팀 리포트 요일(V88)로 서버가 계산한다. 저장된 꾸밈은 `parseEmbedStyles` 로 다시 검사해 형식이 깨진 행은 빈 꾸밈으로 본다. 기준은 [ADR](../adr/리포트-노션-임베드.md).
+
+| Query | 필수 | 타입 | 의미 |
+| --- | --- | --- | --- |
+| team | 예 | string | 대상 팀 ID. 앞뒤 공백 제거 |
+
+- 요청 본문: 없음
+- 성공 응답: `200` + `{ teamName, period: { from, to }, tasks: BriefTask[], styles, updatedAt: string | null, previous: { from, styles } | null }` (`Cache-Control: no-store`). `previous` 는 지난 기간에 저장한 행이 있을 때만
+- 오류: (모든 행 `{ message, requestId }`)
+
+| HTTP | 조건 | message |
+| --- | --- | --- |
+| 400 | `team` 없음 | `팀을 선택해 주세요.` |
+| 401 | 세션이 없거나 사용자 이메일 없음 | `로그인이 필요합니다.` |
+| 403 | 활성 소속 없음 (조직 관리자도 동일) | `활성화된 소속이 없습니다.` |
+| 403 | 조직 관리자가 아니고 `admin.read` 보유 소속 없음 | `관리자 권한이 없습니다.` |
+| 403 | 요청 팀이 허용 범위 밖이거나 보관된 팀 | `선택한 팀을 관리할 권한이 없습니다.` |
+| 403 | 현재 scope 에 `integrations.manage` 없음 | `이 작업을 수행할 권한이 없습니다.` |
+| 403 | 리포트 모듈 꺼짐 또는 보관된 팀 | `리포트 기능이 꺼져 있거나 보관된 팀이에요.` |
+| 500 | 그 외 예외 (DB 오류 등) | `관리자 요청을 처리하지 못했습니다.` |
+
+- 관련 테이블·RPC: profiles, team_memberships, roles, role_permissions, organization_admins, teams, team_modules, tasks, report_embed_styles
+
+### PUT /api/admin/report-embed-styles — 리포트 노션 임베드 꾸밈 저장
+
+- 인증: 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")`. `team` 필수.
+- 설명: 이번 리포트 기간 꾸밈을 service role 로 저장한다 (브라우저는 `report_embed_styles` 쓰기 권한 없음). 기간은 서버가 계산하므로 지난 기간·다른 기간에는 쓸 수 없다. `parseEmbedStyles` 로 검사한 뒤, 지금 업무 카드에 없는 항목(지워진 업무·바뀐 줄)의 꾸밈은 빼고 저장한다. `expectedUpdatedAt` 으로 동시 저장을 막는다 (null 이면 새 행만, 값이 있으면 그 시각 그대로인 행만). 꾸밈·숨긴 줄·추가한 줄은 노션 임베드에만 보이고 업무 원본은 바꾸지 않는다. 감사 로그는 남기지 않는다.
+- 레이트리밋: 사용자 이메일 기준 1분 30회
+
+| Query | 필수 | 타입 | 의미 |
+| --- | --- | --- | --- |
+| team | 예 | string | 대상 팀 ID. 앞뒤 공백 제거 |
+
+- 요청 본문: `{ styles: { projects?, lines?, sections? }, expectedUpdatedAt: string | null }`
+  - `projects["<카테고리>|<프로젝트명>"]`: `{ badge?: "new" | "update", emoji?: 이모지 1글자, bold?: true, toggle?: true, extra?: { text: string, bold?: true }[] }` (최대 500개. `extra` 는 직접 넣은 줄 20개·각 300자 이하, 줄바꿈은 공백으로 바꾸고 빈 줄은 뺀다)
+  - `lines["<업무 id>:<줄 해시>"]`: `{ bold?: true, emoji?: 이모지 1글자, hidden?: true, text?: string }` (최대 2000개. `hidden` 은 임베드에서 그 줄을 뺀다. `text` 는 임베드에만 보일 글자로 300자 이하, 줄바꿈은 공백으로)
+  - 줄 글자(`extra[].text`·`lines[].text`)의 `**단어**` 는 임베드에서 그 부분만 굵게 보인다
+  - `sections["type:<구분>" | "member:<이름>" | "status:<상태>"]`: `{ toggle?: true }` (최대 50개)
+  - 키 200자 이하, 알 수 없는 키 거부, 전체 64KB 이하. 빈 꾸밈은 지운다
+- 성공 응답: `200` + `{ styles, updatedAt }` (`Cache-Control: no-store`) — 저장한(정리된) 꾸밈
+- 오류: (409·429 외 모든 행 `{ message, requestId }`)
+
+| HTTP | 조건 | message |
+| --- | --- | --- |
+| 400 | `team` 없음 | `팀을 선택해 주세요.` |
+| 400 | 본문이 JSON 객체가 아님 | `요청 본문이 올바른 JSON이 아닙니다.` · `요청 본문 형식이 올바르지 않습니다.` |
+| 400 | `expectedUpdatedAt` 이 문자열·null 이 아님 | `expectedUpdatedAt 형식이 올바르지 않습니다.` |
+| 400 | 꾸밈 형식 오류 | `parseEmbedStyles` 오류 문구 (예: `projects.<키>: 배지는 New·Update 만 쓸 수 있어요`) |
+| 401 | 세션이 없거나 사용자 이메일 없음 | `로그인이 필요합니다.` |
+| 403 | 관리자 세션·권한 (GET 과 같음) | GET 표 참고 |
+| 403 | 리포트 모듈 꺼짐 또는 보관된 팀 | `리포트 기능이 꺼져 있거나 보관된 팀이에요.` |
+| 409 | 다른 관리자가 먼저 저장함 (`expectedUpdatedAt` 불일치·같은 기간 행이 이미 생김) | `다른 관리자가 먼저 저장했어요. 다시 불러온 뒤 저장해 주세요.` (`{ message }`) |
+| 429 | 레이트리밋 초과 (`Retry-After` 헤더) | `요청이 너무 많습니다. 잠시 후 다시 시도해주세요.` |
+| 500 | 그 외 예외 (DB 오류 등) | `관리자 요청을 처리하지 못했습니다.` |
+
+- 관련 테이블·RPC: profiles, team_memberships, roles, role_permissions, organization_admins, teams, team_modules, tasks, report_embed_styles, consume_rate_limit
 
 ### GET /api/admin/report-embed-token — 리포트 노션 임베드 토큰 상태 조회
 

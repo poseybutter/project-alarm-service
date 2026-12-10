@@ -4,9 +4,11 @@ import { createHash } from "node:crypto";
 import { createServiceSupabaseClient } from "@/infrastructure/supabase/server";
 import { loadEnabledTeamModules } from "@/features/team-context/server/teamModules";
 import { isWeeklyReportTask, type BriefTask } from "@/features/report/briefCards";
+import type { EmbedStyles } from "@/features/report/embedStyles";
 import { DEFAULT_REPORT_END_DOW, DEFAULT_REPORT_START_DOW, normalizeDow } from "@/shared/constants";
 import { getReportPeriod, seoulToday } from "@/shared/reportPeriod";
 import { toLocalYmd } from "@/shared/utils/toLocalYmd";
+import { loadEmbedStylesForDisplay } from "./embedStylesRepository";
 import { hashEmbedToken, isEmbedTokenFormat } from "./embedToken";
 
 /** 카드에 필요한 컬럼만 — 공수·캘린더 연동 등은 읽지 않는다 */
@@ -30,12 +32,60 @@ export type EmbedReport = {
     from: string;
     to: string;
     tasks: BriefTask[];
+    /** 이번 기간 꾸밈 (db/V92). 없거나 읽지 못하면 빈 꾸밈 */
+    styles: EmbedStyles;
 };
+
+/** 팀의 이번(offset 0)·지난(-1) 리포트 기간 — 팀 리포트 요일(V88) 기준 */
+export function teamReportPeriod(team: Record<string, unknown>, offset = 0) {
+    const startDow = normalizeDow(team.report_start_dow, DEFAULT_REPORT_START_DOW);
+    const endDow = normalizeDow(team.report_end_dow, DEFAULT_REPORT_END_DOW);
+    const { start, end } = getReportPeriod(seoulToday(), offset, startDow, endDow);
+    return { from: toLocalYmd(start), to: toLocalYmd(end) };
+}
+
+/**
+ * 팀의 이번 리포트 기간 업무 카드 (service role) — 임베드 페이지와 임베드 꾸미기 API 가 같이 쓴다.
+ * 보관된 팀·리포트 모듈 꺼짐은 null. service role 은 RLS 모듈 가드(db/V78)를 거치지 않으므로 여기서 확인한다.
+ */
+export async function loadTeamEmbedContext(teamId: string) {
+    const service = createServiceSupabaseClient();
+    const [{ data: team, error: teamError }, modules] = await Promise.all([
+        // report_start_dow·report_end_dow(V88) 가 없는 환경에서도 실패하지 않도록 전체 컬럼
+        service.from("teams").select("*").eq("id", teamId).maybeSingle(),
+        loadEnabledTeamModules(service, teamId),
+    ]);
+    if (teamError) throw teamError;
+    if (!team || (team.status ?? "active") !== "active") return null;
+    if (!modules.has("report")) return null;
+
+    const { from, to } = teamReportPeriod(team);
+    const { data: tasks, error: tasksError } = await service
+        .from("tasks")
+        .select(EMBED_TASK_COLUMNS)
+        .eq("team_id", teamId)
+        // ReportPage loadTasks 와 같은 조건 — 규칙은 isWeeklyReportTask
+        .or(
+            [
+                `and(work_start.lte.${to},work_end.gte.${from})`,
+                "and(is_plan.eq.true,or(status.is.null,status.neq.완료))",
+            ].join(","),
+        )
+        .order("created_at", { ascending: false });
+    if (tasksError) throw tasksError;
+
+    return {
+        team: team as Record<string, unknown>,
+        teamName: String(team.name ?? teamId),
+        from,
+        to,
+        tasks: ((tasks ?? []) as BriefTask[]).filter((t) => isWeeklyReportTask(t, from, to)),
+    };
+}
 
 /**
  * 토큰으로 팀의 이번 리포트 기간 업무 카드를 읽는다 (service role).
  * 토큰 형식 오류·없음·폐기·보관된 팀·리포트 모듈 꺼짐은 모두 null — 호출부는 같은 404 로 응답한다.
- * service role 은 RLS 모듈 가드(db/V78)를 거치지 않으므로 모듈을 여기서 직접 확인한다.
  */
 export async function loadEmbedReport(token: string): Promise<EmbedReport | null> {
     if (!isEmbedTokenFormat(token)) return null;
@@ -51,43 +101,15 @@ export async function loadEmbedReport(token: string): Promise<EmbedReport | null
     if (!row) return null;
 
     const teamId = String(row.team_id);
-    const [{ data: team, error: teamError }, modules] = await Promise.all([
-        // report_start_dow·report_end_dow(V88) 가 없는 환경에서도 실패하지 않도록 전체 컬럼
-        service.from("teams").select("*").eq("id", teamId).maybeSingle(),
-        loadEnabledTeamModules(service, teamId),
+    const context = await loadTeamEmbedContext(teamId);
+    if (!context) return null;
+
+    const [styles] = await Promise.all([
+        loadEmbedStylesForDisplay(teamId, context.from),
+        touchLastUsed(row.id, row.last_used_at),
     ]);
-    if (teamError) throw teamError;
-    if (!team || (team.status ?? "active") !== "active") return null;
-    if (!modules.has("report")) return null;
 
-    const startDow = normalizeDow(team.report_start_dow, DEFAULT_REPORT_START_DOW);
-    const endDow = normalizeDow(team.report_end_dow, DEFAULT_REPORT_END_DOW);
-    const { start, end } = getReportPeriod(seoulToday(), 0, startDow, endDow);
-    const from = toLocalYmd(start);
-    const to = toLocalYmd(end);
-
-    const { data: tasks, error: tasksError } = await service
-        .from("tasks")
-        .select(EMBED_TASK_COLUMNS)
-        .eq("team_id", teamId)
-        // ReportPage loadTasks 와 같은 조건 — 규칙은 isWeeklyReportTask
-        .or(
-            [
-                `and(work_start.lte.${to},work_end.gte.${from})`,
-                "and(is_plan.eq.true,or(status.is.null,status.neq.완료))",
-            ].join(","),
-        )
-        .order("created_at", { ascending: false });
-    if (tasksError) throw tasksError;
-
-    await touchLastUsed(row.id, row.last_used_at);
-
-    return {
-        teamName: String(team.name ?? teamId),
-        from,
-        to,
-        tasks: ((tasks ?? []) as BriefTask[]).filter((t) => isWeeklyReportTask(t, from, to)),
-    };
+    return { teamName: context.teamName, from: context.from, to: context.to, tasks: context.tasks, styles };
 }
 
 /** 유출 의심 판단용 사용 기록 — 실패해도 페이지는 보여 준다 */

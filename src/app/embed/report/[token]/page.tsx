@@ -68,7 +68,7 @@ export default async function EmbedReportPage(props: { params: Promise<{ token: 
                     이번 기간 업무가 없어요
                 </p>
             ) : (
-                <EmbedReportView tasks={report.tasks} />
+                <EmbedReportView tasks={report.tasks} styles={report.styles} />
             )}
         </main>
     );

@@ -46,6 +46,7 @@ import {
     type BriefProject,
 } from "@/features/report/briefCards";
 import StatusFilterChips from "@/features/report/components/StatusFilterChips";
+import EmbedStudio from "@/features/report/components/EmbedStudio";
 import { taskWorkRange } from "@/features/tasks/weeklyWorkload";
 
 /** 전달사항 HTML이 사용자에게 보일 내용이 있는지 (빈 에디터·공백 태그 제외) */
@@ -374,6 +375,8 @@ export default function ReportPage() {
     const [briefMemberTab, setBriefMemberTab] = useState<string>("");
     /** 주간 브리핑 상태 필터 — 비어 있으면 전체 */
     const [briefStatusFilter, setBriefStatusFilter] = useState<string[]>([]);
+    /** 노션 임베드 모달 (팀 관리자) */
+    const [showEmbedStudio, setShowEmbedStudio] = useState(false);
 
     const [assignments, setAssignments] = useState<Assignment[]>([]);
     const [assignmentsError, setAssignmentsError] = useState<string | null>(null);
@@ -1316,6 +1319,16 @@ export default function ReportPage() {
                                         </p>
                                     </div>
                                     <div className="flex items-center gap-2">
+                                        {isLeader && teamId && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowEmbedStudio(true)}
+                                                className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-600 transition-colors hover:border-stone-400 hover:text-stone-800"
+                                            >
+                                                <i className="ri-layout-masonry-line" aria-hidden />
+                                                임베드
+                                            </button>
+                                        )}
                                         <label className="relative block">
                                             <select
                                                 value={briefGroupBy}
@@ -2279,6 +2292,9 @@ export default function ReportPage() {
                             </div>
                         </div>
                     </div>
+                )}
+                {showEmbedStudio && isLeader && teamId && (
+                    <EmbedStudio teamId={teamId} onClose={() => setShowEmbedStudio(false)} />
                 )}
             </div>
         </AuthGuard>
