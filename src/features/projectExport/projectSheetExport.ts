@@ -41,21 +41,33 @@ function uniqueTitles(titles: string[]): string[] {
     });
 }
 
-function byMember(a: string, b: string) {
-    // 미지정은 맨 뒤
-    if (a === NO_MEMBER) return b === NO_MEMBER ? 0 : 1;
-    if (b === NO_MEMBER) return -1;
-    return a.localeCompare(b, "ko");
+/**
+ * 담당자 정렬 — 팀원 순서(관리자 화면에서 저장한 sort_order) → 목록에 없는 이름(이전 팀원 등) 가나다 → 미지정
+ */
+function memberComparator(memberOrder: string[]) {
+    const rank = new Map(memberOrder.map((name, i) => [name, i]));
+    return (a: string, b: string) => {
+        if (a === NO_MEMBER || b === NO_MEMBER) return a === b ? 0 : a === NO_MEMBER ? 1 : -1;
+        const ra = rank.get(a);
+        const rb = rank.get(b);
+        if (ra !== undefined && rb !== undefined) return ra - rb;
+        if (ra !== undefined) return -1;
+        if (rb !== undefined) return 1;
+        return a.localeCompare(b, "ko");
+    };
 }
 
 /**
  * 프로젝트 목록 → 「전체」 + 담당자별 시트.
  * 담당자가 여럿이면 사람마다 한 행. targets 를 주면 점검 열(상태·점검일·점검자·메모)을 더한다.
+ * memberOrder 는 팀원 표시 순서 (useAuth memberOptions 순서 = team_memberships.sort_order)
  */
 export function buildExportSheets(
     projects: Project[],
     targets?: Map<number, ExportTarget>,
+    memberOrder: string[] = [],
 ): ExportSheet[] {
+    const byMember = memberComparator(memberOrder);
     const header = targets ? [...BASE_HEADER, ...INSPECTION_HEADER] : BASE_HEADER;
     const rows: string[][] = [];
     for (const p of projects) {

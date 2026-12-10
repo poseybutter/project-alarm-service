@@ -1779,7 +1779,11 @@ export default function ManagePage() {
                                 <span className="text-xs text-stone-400 ml-auto">{filteredProjects.length}개</span>
                                 <SheetExportButton
                                     buildSheets={() =>
-                                        buildExportSheets(filteredProjects, selectedInspection ? targetByProject : undefined)
+                                        buildExportSheets(
+                                            filteredProjects,
+                                            selectedInspection ? targetByProject : undefined,
+                                            memberOptions.map((m) => m.name),
+                                        )
                                     }
                                     inspectionName={selectedInspection?.name ?? null}
                                     today={inspectionToday}

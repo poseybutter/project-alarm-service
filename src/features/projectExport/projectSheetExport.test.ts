@@ -60,6 +60,16 @@ describe("buildExportSheets", () => {
         ]);
     });
 
+    it("팀원 순서를 주면 그 순서, 목록에 없는 이름은 뒤에 가나다, 미지정은 맨 뒤", () => {
+        const sheets = buildExportSheets(
+            [...projects, project(4, "라몰", ["퇴사자"]), project(5, "마몰", ["가입전"])],
+            undefined,
+            ["이", "김"],
+        );
+        expect(sheets.map((s) => s.title)).toEqual([ALL_SHEET_TITLE, "이", "김", "가입전", "퇴사자", NO_MEMBER]);
+        expect(sheets[0].rows.slice(1).map((r) => r[0])).toEqual(["이", "이", "김", "가입전", "퇴사자", NO_MEMBER]);
+    });
+
     it("빈 목록은 머리글만 있는 전체 시트 하나", () => {
         expect(buildExportSheets([])).toEqual([{ title: ALL_SHEET_TITLE, rows: [["담당자", "프로젝트명", "언어"]] }]);
     });
