@@ -31,7 +31,29 @@ import {
     modalFormSelectStyles,
     badgeSelectStyles,
 } from "@/shared/styles/reactSelectStyles";
-import { toLocalYmd } from "@/shared/utils/toLocalYmd";
+import { toLocalYmd, toSeoulYmd } from "@/shared/utils/toLocalYmd";
+import { describeDbError } from "@/shared/utils/dbError";
+import type { TargetStatusInput } from "@/features/inspections/api/inspectionsApi";
+import {
+    useCloseInspectionMutation,
+    useCreateInspectionMutation,
+    useInspectionsQuery,
+    useInspectionTargetMutations,
+    useInspectionTargetsQuery,
+} from "@/features/inspections/hooks/useInspections";
+import {
+    matchesTargetFilter,
+    summarizeTargets,
+    type TargetFilter,
+} from "@/features/inspections/inspectionStatus";
+import AddTargetsSheet from "@/features/inspections/components/AddTargetsSheet";
+import InspectionPanel from "@/features/inspections/components/InspectionPanel";
+import InspectionPicker from "@/features/inspections/components/InspectionPicker";
+import InspectionSelectionBar from "@/features/inspections/components/InspectionSelectionBar";
+import InspectionTargetBadge from "@/features/inspections/components/InspectionTargetBadge";
+import InspectionTargetSheet from "@/features/inspections/components/InspectionTargetSheet";
+import SheetExportButton from "@/features/projectExport/components/SheetExportButton";
+import { buildExportSheets } from "@/features/projectExport/projectSheetExport";
 import {
     useProjectFields,
     ProjectFieldsApiError,
@@ -561,6 +583,38 @@ export default function ManagePage() {
         accMember: "",
         is_new: false,
     } as const;
+
+    // 점검 (db/V93) — 쓰기는 작성자(admin·member), 종료된 점검은 읽기 전용
+    const [inspectionId, setInspectionId] = useState<number | null>(null);
+    const [targetFilter, setTargetFilter] = useState<TargetFilter>("");
+    const [selectMode, setSelectMode] = useState(false);
+    const [selectedProjIds, setSelectedProjIds] = useState<Set<number>>(() => new Set());
+    const [showAddTargets, setShowAddTargets] = useState(false);
+    const [sheetProjectId, setSheetProjectId] = useState<number | null>(null);
+    const [prevInspectionTeamId, setPrevInspectionTeamId] = useState(teamId);
+    if (prevInspectionTeamId !== teamId) {
+        setPrevInspectionTeamId(teamId);
+        setInspectionId(null);
+        setTargetFilter("");
+        setSelectMode(false);
+        setSelectedProjIds(new Set());
+        setShowAddTargets(false);
+        setSheetProjectId(null);
+    }
+    const { data: inspections = [] } = useInspectionsQuery(teamId);
+    const { data: inspectionTargets = [] } = useInspectionTargetsQuery(teamId, inspectionId);
+    const createInspection = useCreateInspectionMutation(teamId);
+    const closeInspection = useCloseInspectionMutation(teamId);
+    const targetMutations = useInspectionTargetMutations(teamId);
+    const selectedInspection = inspections.find((i) => i.id === inspectionId) ?? null;
+    const targetByProject = useMemo(
+        () => new Map(inspectionTargets.map((t) => [t.project_id, t])),
+        [inspectionTargets],
+    );
+    const inspectionSummary = summarizeTargets(inspectionTargets);
+    const inspectionToday = toSeoulYmd();
+    const inspectionBusy =
+        targetMutations.add.isPending || targetMutations.update.isPending || targetMutations.remove.isPending;
 
     // 커스텀 필드 훅
     const pf = useProjectFields(teamId);
@@ -1449,7 +1503,9 @@ export default function ManagePage() {
                 : filterProjLang === "기타"
                   ? !["PHP", "JSP"].some((l) => langUpper.includes(l))
                   : langUpper.includes(filterProjLang.toUpperCase());
-            return matchSearch && matchMember && matchLang;
+            const matchInspection =
+                !inspectionId || matchesTargetFilter(targetByProject.get(p.id), targetFilter);
+            return matchSearch && matchMember && matchLang && matchInspection;
         })
         .sort((a, b) => {
             if (sortProj === "담당자") {
@@ -1462,6 +1518,77 @@ export default function ManagePage() {
             }
             return a.name.localeCompare(b.name, "ko");
         });
+
+    function toggleProjSelected(id: number) {
+        setSelectedProjIds((prev) => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
+    }
+
+    function closeSelectMode() {
+        setSelectMode(false);
+        setSelectedProjIds(new Set());
+    }
+
+    function inspectionErrorMsg(prefix: string, err: unknown) {
+        // 코드 없는 오류(0행 갱신 등)는 메시지를 그대로 붙인다
+        const described = describeDbError("inspection", err, prefix);
+        showToastMsg(described === prefix && err instanceof Error ? `${prefix}: ${err.message}` : described);
+    }
+
+    // 선택한 것 중 화면에 남아 있는 대상만 — 탭을 바꾼 뒤 숨은 프로젝트에 적용되지 않게
+    const selectedTargetIds = filteredProjects
+        .filter((p) => selectedProjIds.has(p.id))
+        .map((p) => targetByProject.get(p.id)?.id)
+        .filter((id): id is number => id !== undefined);
+    const sheetTarget = sheetProjectId !== null ? targetByProject.get(sheetProjectId) : undefined;
+    const inspectionEditable = canWrite && Boolean(selectedInspection) && !selectedInspection?.closed_at;
+
+    async function addInspectionTargets(projectIds: number[]) {
+        if (!selectedInspection) return;
+        try {
+            await targetMutations.add.mutateAsync({ inspectionId: selectedInspection.id, projectIds });
+            showToastMsg(`${selectedInspection.name}에 ${projectIds.length}개를 추가했어요`);
+            setShowAddTargets(false);
+            setTargetFilter("");
+        } catch (err) {
+            inspectionErrorMsg("점검 대상 추가 실패", err);
+        }
+    }
+
+    async function updateInspectionTargets(targetIds: number[], input: TargetStatusInput) {
+        try {
+            await targetMutations.update.mutateAsync({ targetIds, input });
+            showToastMsg(targetIds.length > 1 ? `${targetIds.length}개를 ${input.status}(으)로 바꿨어요` : `${input.status}(으)로 저장했어요`);
+        } catch (err) {
+            inspectionErrorMsg("점검 상태 저장 실패", err);
+            throw err;
+        }
+    }
+
+    async function removeInspectionTargets(targetIds: number[]) {
+        try {
+            await targetMutations.remove.mutateAsync(targetIds);
+            showToastMsg(`대상에서 ${targetIds.length}개를 뺐어요 (이력은 남아요)`);
+            return true;
+        } catch (err) {
+            inspectionErrorMsg("대상에서 빼기 실패", err);
+            return false;
+        }
+    }
+
+    async function toggleInspectionClosed() {
+        if (!selectedInspection) return;
+        try {
+            await closeInspection.mutateAsync({ id: selectedInspection.id, closed: !selectedInspection.closed_at });
+            closeSelectMode();
+        } catch (err) {
+            inspectionErrorMsg("점검 상태 변경 실패", err);
+        }
+    }
 
     const filteredAcc = accessibility
         .filter((a) => {
@@ -1625,6 +1752,21 @@ export default function ManagePage() {
                                     ]}
                                     onSelect={(v) => setFilterProjMember(v)}
                                 />
+                                <InspectionPicker
+                                    inspections={inspections}
+                                    selectedId={inspectionId}
+                                    onSelect={(id) => {
+                                        setInspectionId(id);
+                                        setTargetFilter("");
+                                        closeSelectMode();
+                                    }}
+                                    canWrite={canWrite}
+                                    onCreate={(name) =>
+                                        createInspection.mutateAsync(name).catch((err: unknown) => {
+                                            throw new Error(describeDbError("inspection-create", err, "점검을 만들지 못했어요"));
+                                        })
+                                    }
+                                />
                                 <button
                                     type="button"
                                     onClick={() => setShowArchived((v) => !v)}
@@ -1635,6 +1777,18 @@ export default function ManagePage() {
                                     보관함{!showArchived && ` ${projects.filter((p) => p.is_archived).length}`}
                                 </button>
                                 <span className="text-xs text-stone-400 ml-auto">{filteredProjects.length}개</span>
+                                <SheetExportButton
+                                    buildSheets={() =>
+                                        buildExportSheets(
+                                            filteredProjects,
+                                            selectedInspection ? targetByProject : undefined,
+                                            memberOptions.map((m) => m.name),
+                                        )
+                                    }
+                                    inspectionName={selectedInspection?.name ?? null}
+                                    today={inspectionToday}
+                                    disabled={filteredProjects.length === 0}
+                                />
                                 {/* 더보기 */}
                                 {teamId === LEGACY_MAINTENANCE_TEAM_ID && (
                                     <div className="relative">
@@ -1661,6 +1815,19 @@ export default function ManagePage() {
                                     </div>
                                 )}
                             </div>
+                            {selectedInspection && (
+                                <InspectionPanel
+                                    inspection={selectedInspection}
+                                    summary={inspectionSummary}
+                                    filter={targetFilter}
+                                    onFilter={(f) => { setTargetFilter(f); setSelectedProjIds(new Set()); }}
+                                    canWrite={canWrite}
+                                    selectMode={selectMode}
+                                    onAdd={() => setShowAddTargets(true)}
+                                    onToggleSelectMode={() => (selectMode ? closeSelectMode() : setSelectMode(true))}
+                                    onToggleClosed={() => void toggleInspectionClosed()}
+                                />
+                            )}
                             {projects.length === 0 ? (
                                 <div className="bg-white rounded-xl border border-stone-200 overflow-hidden">
                                     <p className="text-xs text-stone-400 text-center py-6">
@@ -1669,13 +1836,25 @@ export default function ManagePage() {
                                 </div>
                             ) : filteredProjects.length === 0 ? (
                                 <div className="bg-white rounded-xl border border-stone-200 overflow-hidden">
-                                    <p className="text-xs text-stone-400 text-center py-6">
-                                        조건에 맞는 프로젝트가 없어요
+                                    <p className="text-sm text-stone-400 text-center py-8">
+                                        {selectedInspection && inspectionTargets.length === 0
+                                            ? inspectionEditable
+                                                ? "아직 점검 대상이 없어요. 위의 「대상 추가」로 프로젝트를 골라 주세요"
+                                                : "점검 대상이 없어요"
+                                            : selectedInspection
+                                              ? "이 상태인 대상이 없어요"
+                                              : "조건에 맞는 프로젝트가 없어요"}
                                     </p>
                                 </div>
                             ) : (
                                 filteredProjects.map((p) => {
-                                    const isOpen = !!expandedProj[p.id];
+                                    const isOpen = !selectMode && !!expandedProj[p.id];
+                                    const isSelected = selectedProjIds.has(p.id);
+                                    const target = selectedInspection ? targetByProject.get(p.id) : undefined;
+                                    const toggleRow = () =>
+                                        selectMode
+                                            ? toggleProjSelected(p.id)
+                                            : setExpandedProj((e) => ({ ...e, [p.id]: !e[p.id] }));
                                     const projMembers =
                                         p.members?.length > 0
                                             ? p.members
@@ -1685,37 +1864,32 @@ export default function ManagePage() {
                                     return (
                                         <div
                                             key={p.id}
-                                            className={`bg-white rounded-xl border border-stone-200 overflow-hidden mb-2
-    ${p.is_archived ? "opacity-50" : ""}`}
+                                            className={`bg-white rounded-xl border overflow-hidden mb-2
+    ${isSelected ? "border-amber-300 ring-1 ring-amber-200" : "border-stone-200"} ${p.is_archived ? "opacity-50" : ""}`}
                                         >
                                             <div
                                                 role="button"
                                                 tabIndex={0}
-                                                aria-expanded={isOpen}
-                                                onClick={() =>
-                                                    setExpandedProj((e) => ({
-                                                        ...e,
-                                                        [p.id]: !e[p.id],
-                                                    }))
-                                                }
+                                                aria-expanded={selectMode ? undefined : isOpen}
+                                                aria-pressed={selectMode ? isSelected : undefined}
+                                                onClick={toggleRow}
                                                 onKeyDown={(e) => {
                                                     if (
                                                         e.key === "Enter" ||
                                                         e.key === " "
                                                     ) {
                                                         e.preventDefault();
-                                                        setExpandedProj(
-                                                            (prev) => ({
-                                                                ...prev,
-                                                                [p.id]: !prev[
-                                                                    p.id
-                                                                ],
-                                                            }),
-                                                        );
+                                                        toggleRow();
                                                     }
                                                 }}
                                                 className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-stone-50/80"
                                             >
+                                                {selectMode && (
+                                                    <i
+                                                        className={`text-lg ${isSelected ? "ri-checkbox-fill text-amber-500" : "ri-checkbox-blank-line text-stone-300"}`}
+                                                        aria-hidden
+                                                    />
+                                                )}
                                                 <div className="min-w-0 flex-1">
                                                     <div className="flex flex-wrap items-center gap-2">
                                                         {p.language && (
@@ -1729,6 +1903,12 @@ export default function ManagePage() {
                                                     </div>
                                                 </div>
                                                 <div className="flex shrink-0 items-center gap-2">
+                                                    {target && (
+                                                        <InspectionTargetBadge
+                                                            target={target}
+                                                            onOpen={() => (selectMode ? toggleProjSelected(p.id) : setSheetProjectId(p.id))}
+                                                        />
+                                                    )}
                                                     {projMembers
                                                         .slice(0, 3)
                                                         .map((m) => (
@@ -1738,7 +1918,7 @@ export default function ManagePage() {
                                                                 size={20}
                                                             />
                                                         ))}
-                                                    {isOpen ? (
+                                                    {selectMode ? null : isOpen ? (
                                                         <i
                                                             className="ri-arrow-up-s-line text-stone-400"
                                                             aria-hidden
@@ -1771,6 +1951,55 @@ export default function ManagePage() {
                                         </div>
                                     );
                                 })
+                            )}
+                            {selectMode && inspectionEditable && (
+                                <>
+                                    {/* 하단 고정 바에 가리지 않게 */}
+                                    <div className="h-20" aria-hidden />
+                                    <InspectionSelectionBar
+                                        selectedCount={selectedTargetIds.length}
+                                        visibleCount={filteredProjects.length}
+                                        today={inspectionToday}
+                                        busy={inspectionBusy}
+                                        onSelectAll={() => setSelectedProjIds(new Set(filteredProjects.map((p) => p.id)))}
+                                        onBulkStatus={async (input) => {
+                                            await updateInspectionTargets(selectedTargetIds, input);
+                                            closeSelectMode();
+                                        }}
+                                        onRemove={() => {
+                                            void removeInspectionTargets(selectedTargetIds).then((ok) => ok && closeSelectMode());
+                                        }}
+                                        onCancel={closeSelectMode}
+                                    />
+                                </>
+                            )}
+                            {showAddTargets && selectedInspection && (
+                                <AddTargetsSheet
+                                    inspectionName={selectedInspection.name}
+                                    projects={projects.filter((p) => !p.is_archived)}
+                                    targetProjectIds={new Set(targetByProject.keys())}
+                                    members={members}
+                                    busy={targetMutations.add.isPending}
+                                    onAdd={(ids) => void addInspectionTargets(ids)}
+                                    onClose={() => setShowAddTargets(false)}
+                                />
+                            )}
+                            {sheetTarget && selectedInspection && (
+                                <InspectionTargetSheet
+                                    inspectionName={selectedInspection.name}
+                                    projectName={projects.find((p) => p.id === sheetTarget.project_id)?.name ?? ""}
+                                    target={sheetTarget}
+                                    editable={inspectionEditable}
+                                    today={inspectionToday}
+                                    busy={inspectionBusy}
+                                    onSave={(input) => {
+                                        void updateInspectionTargets([sheetTarget.id], input).then(() => setSheetProjectId(null), () => {});
+                                    }}
+                                    onRemove={() => {
+                                        void removeInspectionTargets([sheetTarget.id]).then((ok) => ok && setSheetProjectId(null));
+                                    }}
+                                    onClose={() => setSheetProjectId(null)}
+                                />
                             )}
                         </div>
                     ) : (

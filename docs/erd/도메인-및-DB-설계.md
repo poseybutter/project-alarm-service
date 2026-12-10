@@ -1,9 +1,9 @@
 # 도메인 및 DB 설계
 
-> 버전 : v0.1.4\
-> 수정일 : 2026.12.03
+> 버전 : v0.1.5\
+> 수정일 : 2026.12.10
 
-운영 DB `public` 스키마를 2026.11.02 에 조회한 결과에, 이후 운영에 적용한 V75~V91 을 마이그레이션 파일 기준으로 반영했습니다. V75 이후 운영 DB 를 다시 조회하지는 않았습니다. 대상은 컬럼·제약·인덱스·RLS·정책·함수 시그니처이며, 함수 본문과 뷰·트리거 연결은 조회하지 않았습니다.
+운영 DB `public` 스키마를 2026.11.02 에 조회한 결과에, 이후 운영에 적용한 V75~V91·V93 을 마이그레이션 파일 기준으로 반영했습니다. V75 이후 운영 DB 를 다시 조회하지는 않았습니다. 대상은 컬럼·제약·인덱스·RLS·정책·함수 시그니처이며, 함수 본문과 뷰·트리거 연결은 조회하지 않았습니다.
 `db/` 는 V11 부터 있어 초기 테이블의 `CREATE TABLE` 이 없으므로 현재 구조는 이 문서를 먼저 봅니다. `src/shared/server/db-docs-sync.test.ts` 가 `db/` 에서 만든 테이블이 3장 목록에 있는지 검사합니다.
 
 ## 1. 공통 규칙
@@ -68,6 +68,10 @@ erDiagram
     teams ||--o{ project_field_values : scopes
     teams ||--o{ report_embed_tokens : embeds
     profiles |o--o{ report_embed_tokens : issues
+    teams ||--o{ project_inspections : scopes
+    project_inspections ||--o{ project_inspection_targets : targets
+    projects ||--o{ project_inspection_targets : inspected
+    project_inspection_targets |o--o{ project_inspection_logs : records
 ```
 
 ### 2.3 게임화·알림
@@ -120,6 +124,9 @@ erDiagram
 | `briefings` | 업무·보고 | 18 | 주간 보고 |
 | `briefing_tasks` | 업무·보고 | 7 | 주간 보고에 넣은 업무별 편집본. V88 부터 앱이 쓰지 않음 |
 | `report_embed_tokens` | 업무·보고 | 7 | 노션 임베드용 팀 리포트 토큰(해시). V91 |
+| `project_inspections` | 업무·보고 | 7 | 프로젝트 점검 항목(일회성). V93 |
+| `project_inspection_targets` | 업무·보고 | 9 | 점검 항목별 대상 프로젝트와 상태·점검일. V93 |
+| `project_inspection_logs` | 업무·보고 | 11 | 점검 상태·점검일·메모 변경 이력(트리거 기록). V93 |
 | `project_field_definitions` | 업무·보고 | 11 | 프로젝트 커스텀 필드 정의 |
 | `project_field_values` | 업무·보고 | 8 | 프로젝트 커스텀 필드 값 |
 | `project_field_history` | 업무·보고 | 12 | 프로젝트 필드 변경 이력 |
@@ -643,6 +650,63 @@ erDiagram
 - CHECK: `token_hash` 는 SHA-256 hex 64자
 - 비고: 원문 토큰은 저장하지 않습니다. 발급·폐기·`last_used_at` 기록은 서버가 service role 로 합니다. 리포트 모듈 가드는 없고 임베드 페이지가 모듈을 확인합니다
 
+#### project_inspections — 프로젝트 점검 항목 (V93)
+
+| 컬럼 | 타입 | NULL | 기본값 |
+| --- | --- | --- | --- |
+| id | int8 | N | identity |
+| team_id | text | N |  |
+| name | text | N |  |
+| description | text | Y |  |
+| created_by_name | text | Y |  |
+| created_at | timestamptz | N | `now()` |
+| closed_at | timestamptz | Y |  |
+
+- FK: `team_id` → `teams.id` (CASCADE)
+- UNIQUE: `(team_id, name)`
+- CHECK: `name` 1~50자 · `description` 500자 이하
+- 비고: 반복 점검이면 항목을 새로 만듭니다. 삭제 권한 없이 `closed_at` 으로 종료합니다. 작성자·팀·시각은 트리거가 고정합니다
+
+#### project_inspection_targets — 점검 대상 프로젝트 (V93)
+
+| 컬럼 | 타입 | NULL | 기본값 |
+| --- | --- | --- | --- |
+| id | int8 | N | identity |
+| inspection_id | int8 | N |  |
+| project_id | int8 | N |  |
+| team_id | text | N |  |
+| status | text | N | `'시작 전'` |
+| checked_at | date | Y |  |
+| note | text | Y |  |
+| updated_by_name | text | Y |  |
+| updated_at | timestamptz | N | `now()` |
+
+- FK: `inspection_id` → `project_inspections.id` (CASCADE) · `project_id` → `projects.id` (CASCADE) · `team_id` → `teams.id` (CASCADE)
+- UNIQUE: `(inspection_id, project_id)`
+- CHECK: `status` IN (시작 전, 진행중, 완료, 해당없음) · 완료면 `checked_at` 필수 · `note` 500자 이하
+- 인덱스: `team_id` · `project_id`
+- 비고: `team_id`·`updated_by_name`·`updated_at` 은 트리거가 채웁니다. 점검 항목과 다른 팀 프로젝트는 거부하고, 종료된 항목의 대상은 추가·수정·삭제를 막습니다 (FK cascade 삭제는 허용)
+
+#### project_inspection_logs — 점검 변경 이력 (V93)
+
+| 컬럼 | 타입 | NULL | 기본값 |
+| --- | --- | --- | --- |
+| id | int8 | N | identity |
+| target_id | int8 | Y |  |
+| inspection_id | int8 | N |  |
+| project_id | int8 | N |  |
+| team_id | text | N |  |
+| from_status | text | Y |  |
+| to_status | text | N |  |
+| checked_at | date | Y |  |
+| note | text | Y |  |
+| changed_by_name | text | Y |  |
+| changed_at | timestamptz | N | `now()` |
+
+- FK: `target_id` → `project_inspection_targets.id` (SET NULL) · `inspection_id` → `project_inspections.id` (CASCADE) · `project_id` → `projects.id` (CASCADE) · `team_id` → `teams.id` (CASCADE)
+- 인덱스: `(project_id, changed_at DESC)` · `inspection_id`
+- 비고: 대상 추가와 상태·점검일·메모 변경 시 트리거만 기록합니다. 대상을 빼도 이력은 남습니다
+
 #### project_field_definitions — 프로젝트 커스텀 필드 정의
 
 | 컬럼 | 타입 | NULL | 기본값 |
@@ -1095,6 +1159,9 @@ V87 이 `agent_*` 테이블 10개(`agent_team_webhooks` 제외)의 `team_id` 기
 | `briefings` | 활성 팀원 | 팀 writer 중 팀 관리자 (추가·수정·삭제, V88) |
 | `briefing_tasks` | 활성 팀원 | 정책 없음 (V88 이 삭제. V76 이 `team_id = 'ud2'` 레거시 정책 제거) |
 | `report_embed_tokens` | 팀 관리자 (V91) | 정책 없음 (service role API 경유) |
+| `project_inspections` | 활성 팀원 (V93) | 팀 writer (추가·수정). 삭제 권한 없음 (종료로 대체) |
+| `project_inspection_targets` | 활성 팀원 (V93) | 팀 writer (추가·수정·삭제) |
+| `project_inspection_logs` | 활성 팀원 (V93) | 정책 없음 (트리거 기록) |
 | `players` | 본인 또는 활성 팀원 | 추가: 본인 pending. 수정: 본인·팀 관리자. 삭제: 팀 관리자 |
 | `profiles` | 본인 또는 조회 권한 있는 관리자 | 정책 없음 |
 | `team_memberships` | 본인·조직 관리자·팀 관리자 | 정책 없음 |
