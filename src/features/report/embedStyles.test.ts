@@ -182,4 +182,20 @@ describe("줄 글자 바꾸기·고른 글자 굵게", () => {
         expect(toggleBoldSelection(on!.value, on!.start, on!.end)).toEqual({ value: "오늘 배포 완료", start: 3, end: 5 });
         expect(toggleBoldSelection("오늘", 1, 1)).toBeNull();
     });
+
+    it("저장 뒤 다시 고칠 때 — 별표까지 고르거나 일부만 골라도 굵게가 풀린다", () => {
+        const saved = "오늘 **배포** 완료";
+        // 별표까지 포함해 고름
+        expect(toggleBoldSelection(saved, 3, 9)).toEqual({ value: "오늘 배포 완료", start: 3, end: 5 });
+        // 굵은 단어의 한 글자만 고름
+        expect(toggleBoldSelection(saved, 5, 6)?.value).toBe("오늘 배포 완료");
+        // 굵은 부분과 일반 글자를 함께 고름 → 푼다 (한 번 더 누르면 다시 굵게)
+        const off = toggleBoldSelection(saved, 3, 12)!;
+        expect(off.value).toBe("오늘 배포 완료");
+        expect(toggleBoldSelection(off.value, off.start, off.end)?.value).toBe("오늘 **배포 완료**");
+    });
+
+    it("굵게 구간이 여러 개면 걸친 것만 푼다", () => {
+        expect(toggleBoldSelection("**가** 나 **다**", 0, 5)?.value).toBe("가 나 **다**");
+    });
 });

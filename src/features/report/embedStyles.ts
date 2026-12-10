@@ -264,17 +264,33 @@ export function setStyleEntry<K extends keyof EmbedStyles>(
 
 /**
  * 입력칸에서 고른 글자를 `**굵게**` 로 감싼다 (특정 단어만 굵게). 고른 글자가 없으면 null.
- * 이미 `**` 로 감싸져 있으면 풀어 준다.
+ * 고른 범위가 이미 굵은 부분에 조금이라도 걸치면(별표까지 고른 경우·일부만 고른 경우 포함) 그 굵게를 푼다.
+ * 반환 start·end 는 바뀐 글자 기준 선택 범위.
  */
 export function toggleBoldSelection(value: string, start: number, end: number): { value: string; start: number; end: number } | null {
     if (start === end) return null;
-    const before = value.slice(0, start);
-    const selected = value.slice(start, end);
-    const after = value.slice(end);
-    if (before.endsWith("**") && after.startsWith("**")) {
-        return { value: before.slice(0, -2) + selected + after.slice(2), start: start - 2, end: end - 2 };
+    const ranges = [...value.matchAll(/\*\*([\s\S]+?)\*\*/g)].map((m) => ({ from: m.index, to: m.index + m[0].length }));
+    const hits = ranges.filter((r) => start < r.to && end > r.from);
+
+    if (hits.length === 0) {
+        return { value: `${value.slice(0, start)}**${value.slice(start, end)}**${value.slice(end)}`, start: start + 2, end: end + 2 };
     }
-    return { value: `${before}**${selected}**${after}`, start: start + 2, end: end + 2 };
+
+    // 걸친 굵게 구간의 앞뒤 별표(각 2자)를 지운다 — 뒤에서부터 지워 앞 위치가 밀리지 않게
+    let out = value;
+    for (const r of [...hits].reverse()) {
+        out = out.slice(0, r.from) + out.slice(r.from + 2, r.to - 2) + out.slice(r.to);
+    }
+    // 지운 별표만큼 선택 위치를 당긴다
+    const shift = (pos: number) =>
+        pos -
+        hits.reduce(
+            (sum, r) => sum + Math.min(Math.max(pos - r.from, 0), 2) + Math.min(Math.max(pos - (r.to - 2), 0), 2),
+            0,
+        );
+    const newStart = shift(start);
+    const newEnd = Math.max(newStart, shift(end));
+    return { value: out, start: newStart, end: newEnd };
 }
 
 export function countStyledItems(styles: EmbedStyles): number {
