@@ -40,10 +40,18 @@ describe("buildCsp", () => {
         expect(d).not.toHaveProperty("upgrade-insecure-requests");
     });
 
-    it("외부 연결·이미지는 Supabase origin 만 허용한다 (와일드카드 https: 없음)", () => {
+    it("외부 연결은 Supabase·Sheets API·GIS 경로만, 이미지는 Supabase origin 만 허용한다 (와일드카드 https: 없음)", () => {
         const d = directives(buildCsp({ nonce: "N", isDev: false, supabaseUrl: `${SUPABASE_URL}/rest/v1` }));
-        expect(d["connect-src"]).toBe("'self' https://abc.supabase.co wss://abc.supabase.co");
+        expect(d["connect-src"]).toBe(
+            "'self' https://abc.supabase.co wss://abc.supabase.co https://sheets.googleapis.com https://accounts.google.com/gsi/",
+        );
         expect(d["img-src"]).toBe("'self' data: blob: https://abc.supabase.co");
+    });
+
+    it("iframe 출처는 GIS 경로만 허용한다 (구글 시트 내보내기)", () => {
+        const d = directives(buildCsp({ nonce: "N", isDev: false, supabaseUrl: SUPABASE_URL }));
+        expect(d["frame-src"]).toBe("https://accounts.google.com/gsi/");
+        expect(d["script-src"]).not.toContain("google");
     });
 
     it("iframe 임베드는 기본 차단하고, 임베드 경로만 노션 출처를 허용한다", () => {
@@ -62,7 +70,7 @@ describe("buildCsp", () => {
     it("Supabase URL 이 없거나 잘못되면 자기 출처만 허용한다", () => {
         for (const supabaseUrl of [undefined, "not a url"]) {
             const d = directives(buildCsp({ nonce: "N", isDev: false, supabaseUrl }));
-            expect(d["connect-src"]).toBe("'self'");
+            expect(d["connect-src"]).toBe("'self' https://sheets.googleapis.com https://accounts.google.com/gsi/");
             expect(d["img-src"]).toBe("'self' data: blob:");
         }
     });
