@@ -31,7 +31,27 @@ import {
     modalFormSelectStyles,
     badgeSelectStyles,
 } from "@/shared/styles/reactSelectStyles";
-import { toLocalYmd } from "@/shared/utils/toLocalYmd";
+import { toLocalYmd, toSeoulYmd } from "@/shared/utils/toLocalYmd";
+import { describeDbError } from "@/shared/utils/dbError";
+import type { TargetStatusInput } from "@/features/inspections/api/inspectionsApi";
+import {
+    useCloseInspectionMutation,
+    useCreateInspectionMutation,
+    useInspectionsQuery,
+    useInspectionTargetMutations,
+    useInspectionTargetsQuery,
+} from "@/features/inspections/hooks/useInspections";
+import {
+    INSPECTION_STATUSES,
+    matchesTargetFilter,
+    NOT_TARGET,
+    summarizeTargets,
+    type TargetFilter,
+} from "@/features/inspections/inspectionStatus";
+import InspectionPicker from "@/features/inspections/components/InspectionPicker";
+import InspectionSelectionBar from "@/features/inspections/components/InspectionSelectionBar";
+import InspectionTargetBadge from "@/features/inspections/components/InspectionTargetBadge";
+import ProjectInspectionHistory from "@/features/inspections/components/ProjectInspectionHistory";
 import {
     useProjectFields,
     ProjectFieldsApiError,
@@ -561,6 +581,34 @@ export default function ManagePage() {
         accMember: "",
         is_new: false,
     } as const;
+
+    // 점검 (db/V93) — 쓰기는 작성자(admin·member), 종료된 점검은 읽기 전용
+    const [inspectionId, setInspectionId] = useState<number | null>(null);
+    const [targetFilter, setTargetFilter] = useState<TargetFilter>("");
+    const [selectMode, setSelectMode] = useState(false);
+    const [selectedProjIds, setSelectedProjIds] = useState<Set<number>>(() => new Set());
+    const [prevInspectionTeamId, setPrevInspectionTeamId] = useState(teamId);
+    if (prevInspectionTeamId !== teamId) {
+        setPrevInspectionTeamId(teamId);
+        setInspectionId(null);
+        setTargetFilter("");
+        setSelectMode(false);
+        setSelectedProjIds(new Set());
+    }
+    const { data: inspections = [] } = useInspectionsQuery(teamId);
+    const { data: inspectionTargets = [] } = useInspectionTargetsQuery(teamId, inspectionId);
+    const createInspection = useCreateInspectionMutation(teamId);
+    const closeInspection = useCloseInspectionMutation(teamId);
+    const targetMutations = useInspectionTargetMutations(teamId);
+    const selectedInspection = inspections.find((i) => i.id === inspectionId) ?? null;
+    const targetByProject = useMemo(
+        () => new Map(inspectionTargets.map((t) => [t.project_id, t])),
+        [inspectionTargets],
+    );
+    const inspectionSummary = summarizeTargets(inspectionTargets);
+    const inspectionToday = toSeoulYmd();
+    const inspectionBusy =
+        targetMutations.add.isPending || targetMutations.update.isPending || targetMutations.remove.isPending;
 
     // 커스텀 필드 훅
     const pf = useProjectFields(teamId);
@@ -1449,7 +1497,9 @@ export default function ManagePage() {
                 : filterProjLang === "기타"
                   ? !["PHP", "JSP"].some((l) => langUpper.includes(l))
                   : langUpper.includes(filterProjLang.toUpperCase());
-            return matchSearch && matchMember && matchLang;
+            const matchInspection =
+                !inspectionId || matchesTargetFilter(targetByProject.get(p.id), targetFilter);
+            return matchSearch && matchMember && matchLang && matchInspection;
         })
         .sort((a, b) => {
             if (sortProj === "담당자") {
@@ -1462,6 +1512,69 @@ export default function ManagePage() {
             }
             return a.name.localeCompare(b.name, "ko");
         });
+
+    function toggleProjSelected(id: number) {
+        setSelectedProjIds((prev) => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
+    }
+
+    function closeSelectMode() {
+        setSelectMode(false);
+        setSelectedProjIds(new Set());
+    }
+
+    function inspectionErrorMsg(prefix: string, err: unknown) {
+        // 코드 없는 오류(0행 갱신 등)는 메시지를 그대로 붙인다
+        const described = describeDbError("inspection", err, prefix);
+        showToastMsg(described === prefix && err instanceof Error ? `${prefix}: ${err.message}` : described);
+    }
+
+    // 선택한 것 중 화면에 남아 있는 것만 — 필터를 바꾼 뒤 숨은 프로젝트에 적용되지 않게
+    const visibleSelectedIds = filteredProjects.filter((p) => selectedProjIds.has(p.id)).map((p) => p.id);
+    const selectedTargetIds = visibleSelectedIds
+        .map((id) => targetByProject.get(id)?.id)
+        .filter((id): id is number => id !== undefined);
+
+    async function addInspectionTargets(targetInspectionId: number) {
+        const projectIds = targetInspectionId === inspectionId
+            ? visibleSelectedIds.filter((id) => !targetByProject.has(id))
+            : visibleSelectedIds;
+        try {
+            await targetMutations.add.mutateAsync({ inspectionId: targetInspectionId, projectIds });
+            const name = inspections.find((i) => i.id === targetInspectionId)?.name ?? "점검";
+            showToastMsg(`${name}에 ${projectIds.length}개를 추가했어요`);
+            closeSelectMode();
+        } catch (err) {
+            inspectionErrorMsg("점검 대상 추가 실패", err);
+        }
+    }
+
+    async function updateInspectionTargets(targetIds: number[], input: TargetStatusInput) {
+        try {
+            await targetMutations.update.mutateAsync({ targetIds, input });
+            if (targetIds.length > 1) {
+                showToastMsg(`${targetIds.length}개를 ${input.status}(으)로 바꿨어요`);
+                closeSelectMode();
+            }
+        } catch (err) {
+            inspectionErrorMsg("점검 상태 저장 실패", err);
+            throw err;
+        }
+    }
+
+    async function removeInspectionTargets() {
+        try {
+            await targetMutations.remove.mutateAsync(selectedTargetIds);
+            showToastMsg(`대상에서 ${selectedTargetIds.length}개를 뺐어요 (이력은 남아요)`);
+            closeSelectMode();
+        } catch (err) {
+            inspectionErrorMsg("대상에서 빼기 실패", err);
+        }
+    }
 
     const filteredAcc = accessibility
         .filter((a) => {
@@ -1625,6 +1738,42 @@ export default function ManagePage() {
                                     ]}
                                     onSelect={(v) => setFilterProjMember(v)}
                                 />
+                                <InspectionPicker
+                                    inspections={inspections}
+                                    selectedId={inspectionId}
+                                    onSelect={(id) => {
+                                        setInspectionId(id);
+                                        setTargetFilter("");
+                                        setSelectedProjIds(new Set());
+                                    }}
+                                    canWrite={canWrite}
+                                    onCreate={(name) =>
+                                        createInspection.mutateAsync(name).catch((err: unknown) => {
+                                            throw new Error(describeDbError("inspection-create", err, "점검을 만들지 못했어요"));
+                                        })
+                                    }
+                                    onToggleClosed={async (i) => {
+                                        try {
+                                            await closeInspection.mutateAsync({ id: i.id, closed: !i.closed_at });
+                                        } catch (err) {
+                                            inspectionErrorMsg("점검 상태 변경 실패", err);
+                                        }
+                                    }}
+                                />
+                                {selectedInspection && (
+                                    <FilterChip
+                                        label={targetFilter || "대상 전체"}
+                                        active={Boolean(targetFilter)}
+                                        options={[
+                                            { value: "", label: "대상 전체" },
+                                            ...INSPECTION_STATUSES.map((s) => ({ value: s, label: s })),
+                                            ...(canWrite && !selectedInspection.closed_at
+                                                ? [{ value: NOT_TARGET, label: NOT_TARGET }]
+                                                : []),
+                                        ]}
+                                        onSelect={(v) => setTargetFilter(v as TargetFilter)}
+                                    />
+                                )}
                                 <button
                                     type="button"
                                     onClick={() => setShowArchived((v) => !v)}
@@ -1634,7 +1783,23 @@ export default function ManagePage() {
                                 >
                                     보관함{!showArchived && ` ${projects.filter((p) => p.is_archived).length}`}
                                 </button>
-                                <span className="text-xs text-stone-400 ml-auto">{filteredProjects.length}개</span>
+                                <span className="text-xs text-stone-400 ml-auto">
+                                    {selectedInspection && targetFilter !== NOT_TARGET
+                                        ? `완료 ${inspectionSummary.done} / ${inspectionSummary.applicable}`
+                                        : `${filteredProjects.length}개`}
+                                </span>
+                                {canWrite && (
+                                    <button
+                                        type="button"
+                                        onClick={() => (selectMode ? closeSelectMode() : setSelectMode(true))}
+                                        aria-pressed={selectMode}
+                                        className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                                            selectMode ? "bg-stone-800 text-white" : "bg-stone-100 text-stone-500 hover:bg-stone-200"
+                                        }`}
+                                    >
+                                        선택
+                                    </button>
+                                )}
                                 {/* 더보기 */}
                                 {teamId === LEGACY_MAINTENANCE_TEAM_ID && (
                                     <div className="relative">
@@ -1670,12 +1835,22 @@ export default function ManagePage() {
                             ) : filteredProjects.length === 0 ? (
                                 <div className="bg-white rounded-xl border border-stone-200 overflow-hidden">
                                     <p className="text-xs text-stone-400 text-center py-6">
-                                        조건에 맞는 프로젝트가 없어요
+                                        {selectedInspection && inspectionTargets.length === 0
+                                            ? canWrite && !selectedInspection.closed_at
+                                                ? `점검 대상이 없어요. 필터를 「${NOT_TARGET}」으로 바꾸고 「선택」으로 추가해 주세요`
+                                                : "점검 대상이 없어요"
+                                            : "조건에 맞는 프로젝트가 없어요"}
                                     </p>
                                 </div>
                             ) : (
                                 filteredProjects.map((p) => {
-                                    const isOpen = !!expandedProj[p.id];
+                                    const isOpen = !selectMode && !!expandedProj[p.id];
+                                    const isSelected = selectedProjIds.has(p.id);
+                                    const target = selectedInspection ? targetByProject.get(p.id) : undefined;
+                                    const toggleRow = () =>
+                                        selectMode
+                                            ? toggleProjSelected(p.id)
+                                            : setExpandedProj((e) => ({ ...e, [p.id]: !e[p.id] }));
                                     const projMembers =
                                         p.members?.length > 0
                                             ? p.members
@@ -1685,37 +1860,32 @@ export default function ManagePage() {
                                     return (
                                         <div
                                             key={p.id}
-                                            className={`bg-white rounded-xl border border-stone-200 overflow-hidden mb-2
-    ${p.is_archived ? "opacity-50" : ""}`}
+                                            className={`bg-white rounded-xl border overflow-hidden mb-2
+    ${isSelected ? "border-amber-300 ring-1 ring-amber-200" : "border-stone-200"} ${p.is_archived ? "opacity-50" : ""}`}
                                         >
                                             <div
                                                 role="button"
                                                 tabIndex={0}
-                                                aria-expanded={isOpen}
-                                                onClick={() =>
-                                                    setExpandedProj((e) => ({
-                                                        ...e,
-                                                        [p.id]: !e[p.id],
-                                                    }))
-                                                }
+                                                aria-expanded={selectMode ? undefined : isOpen}
+                                                aria-pressed={selectMode ? isSelected : undefined}
+                                                onClick={toggleRow}
                                                 onKeyDown={(e) => {
                                                     if (
                                                         e.key === "Enter" ||
                                                         e.key === " "
                                                     ) {
                                                         e.preventDefault();
-                                                        setExpandedProj(
-                                                            (prev) => ({
-                                                                ...prev,
-                                                                [p.id]: !prev[
-                                                                    p.id
-                                                                ],
-                                                            }),
-                                                        );
+                                                        toggleRow();
                                                     }
                                                 }}
                                                 className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-stone-50/80"
                                             >
+                                                {selectMode && (
+                                                    <i
+                                                        className={`text-lg ${isSelected ? "ri-checkbox-fill text-amber-500" : "ri-checkbox-blank-line text-stone-300"}`}
+                                                        aria-hidden
+                                                    />
+                                                )}
                                                 <div className="min-w-0 flex-1">
                                                     <div className="flex flex-wrap items-center gap-2">
                                                         {p.language && (
@@ -1729,6 +1899,15 @@ export default function ManagePage() {
                                                     </div>
                                                 </div>
                                                 <div className="flex shrink-0 items-center gap-2">
+                                                    {target && (
+                                                        <InspectionTargetBadge
+                                                            target={target}
+                                                            editable={canWrite && !selectMode && !selectedInspection?.closed_at}
+                                                            today={inspectionToday}
+                                                            saving={targetMutations.update.isPending}
+                                                            onSave={(input) => updateInspectionTargets([target.id], input)}
+                                                        />
+                                                    )}
                                                     {projMembers
                                                         .slice(0, 3)
                                                         .map((m) => (
@@ -1738,7 +1917,7 @@ export default function ManagePage() {
                                                                 size={20}
                                                             />
                                                         ))}
-                                                    {isOpen ? (
+                                                    {selectMode ? null : isOpen ? (
                                                         <i
                                                             className="ri-arrow-up-s-line text-stone-400"
                                                             aria-hidden
@@ -1768,9 +1947,25 @@ export default function ManagePage() {
                                                     settingInfoOn={settingInfoOn}
                                                 />
                                             )}
+                                            {isOpen && <ProjectInspectionHistory teamId={teamId} projectId={p.id} />}
                                         </div>
                                     );
                                 })
+                            )}
+                            {selectMode && (
+                                <InspectionSelectionBar
+                                    selectedCount={visibleSelectedIds.length}
+                                    targetCount={selectedTargetIds.length}
+                                    inspection={selectedInspection}
+                                    openInspections={inspections.filter((i) => !i.closed_at)}
+                                    today={inspectionToday}
+                                    busy={inspectionBusy}
+                                    onSelectAll={() => setSelectedProjIds(new Set(filteredProjects.map((p) => p.id)))}
+                                    onAdd={(id) => void addInspectionTargets(id)}
+                                    onBulkStatus={(input) => void updateInspectionTargets(selectedTargetIds, input).catch(() => {})}
+                                    onRemove={() => void removeInspectionTargets()}
+                                    onCancel={closeSelectMode}
+                                />
                             )}
                         </div>
                     ) : (
