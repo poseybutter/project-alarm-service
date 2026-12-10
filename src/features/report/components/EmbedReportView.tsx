@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, memo, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { normalizeStatus } from "@/shared/constants";
 import {
     STATUS_BRIEF_GROUPS,
@@ -74,18 +74,46 @@ export type EmbedEditMode = {
     update: (fn: (styles: EmbedStyles) => EmbedStyles) => void;
 };
 
-type EditState = EmbedEditMode & {
-    styles: EmbedStyles;
-    /** 지금 고치는 줄 (업무 줄 키 또는 x:<추가 줄 id>) */
-    activeKey: string | null;
-    setActiveKey: (key: string | null) => void;
-    /** 열린 ⋮⋮ 메뉴 */
-    menuKey: string | null;
-    setMenuKey: (key: string | null) => void;
+/**
+ * 편집 화면 상태 — 지금 고치는 줄(active: 업무 줄 키 또는 x:<추가 줄 id>)과 열린 ⋮⋮ 메뉴(menu).
+ * React 상태로 두면 바뀔 때마다 미리보기 전체(수백 줄)를 다시 그려 버벅인다.
+ * 작은 저장소에 두고 줄마다 "내가 고치는 중인지"만 구독해, 바뀐 줄만 다시 그린다.
+ */
+type UiState = { active: string | null; menu: string | null };
+type UiStore = {
+    get: () => UiState;
+    set: (patch: Partial<UiState>) => void;
+    subscribe: (listener: () => void) => () => void;
 };
+
+function createUiStore(): UiStore {
+    let state: UiState = { active: null, menu: null };
+    const listeners = new Set<() => void>();
+    return {
+        get: () => state,
+        set(patch) {
+            state = { ...state, ...patch };
+            listeners.forEach((l) => l());
+        },
+        subscribe(listener) {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        },
+    };
+}
+
+/** 편집 기능 — 값이 바뀌지 않는 객체라 Context 로 내려도 줄들이 다시 그려지지 않는다 */
+type EditState = EmbedEditMode & { ui: UiStore };
 
 const EditContext = createContext<EditState | null>(null);
 const useEdit = () => useContext(EditContext);
+const IDLE_STORE = createUiStore();
+
+/** 편집 화면 상태 중 필요한 값만 구독 — 선택 결과가 바뀔 때만 다시 그린다 */
+function useUi<T>(select: (state: UiState) => T): T {
+    const store = useEdit()?.ui ?? IDLE_STORE;
+    return useSyncExternalStore(store.subscribe, () => select(store.get()), () => select(store.get()));
+}
 
 type BriefTaskProject = BriefProject<BriefTask>;
 
@@ -100,14 +128,16 @@ export function EmbedReportView({
 }) {
     const [view, setView] = useState<BriefSectionView>("type");
     const [statuses, setStatuses] = useState<string[]>([]);
-    const [activeKey, setActiveKey] = useState<string | null>(null);
-    const [menuKey, setMenuKey] = useState<string | null>(null);
-    const filtered = filterTasksByStatus(tasks, statuses);
-    const sections = buildBriefSections(filtered, view);
+    const [ui] = useState(createUiStore);
+    // 칸·프로젝트 묶음은 업무·보기·필터가 바뀔 때만 다시 만든다 (꾸밈만 바뀌면 그대로 — 아래 memo 가 이 참조를 쓴다)
+    const sections = useMemo(() => buildBriefSections(filterTasksByStatus(tasks, statuses), view), [tasks, statuses, view]);
+    const progress = useMemo(() => summarizeProgress(tasks), [tasks]);
+    const update = edit?.update;
+    const editState = useMemo(() => (update ? { update, ui } : null), [update, ui]);
 
     const body = (
         <div className="space-y-4">
-            <ProgressOverview progress={summarizeProgress(tasks)} selected={statuses} onChange={setStatuses} />
+            <ProgressOverview progress={progress} selected={statuses} onChange={setStatuses} />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
                 <div className="inline-flex rounded-xl bg-gray-100 p-1" role="group" aria-label="보기 기준">
                     {VIEWS.map((v) => (
@@ -144,9 +174,9 @@ export function EmbedReportView({
         </div>
     );
 
-    if (!edit) return body;
+    if (!editState) return body;
     return (
-        <EditContext.Provider value={{ ...edit, styles, activeKey, setActiveKey, menuKey, setMenuKey }}>{body}</EditContext.Provider>
+        <EditContext.Provider value={editState}>{body}</EditContext.Provider>
     );
 }
 
@@ -175,11 +205,13 @@ function Section({
             {showProgress && <SectionProgress progress={summarizeProgress(section.tasks)} />}
         </>
     );
-    const projects = buildBriefProjects(section.tasks);
+    const projects = useMemo(() => buildBriefProjects(section.tasks), [section.tasks]);
+    const menuId = `s:${section.key}`;
+    const menuOpen = useUi((s) => s.menu === menuId);
     const body = byStatus ? (
         <div className="space-y-2">
             {projects.map((p) => (
-                <ProjectCard key={p.proj} project={p} styles={styles} />
+                <ProjectCard key={p.proj} project={p} projectStyle={styles.projects?.[projectStyleKey(p)]} lineStyles={styles.lines} />
             ))}
         </div>
     ) : (
@@ -187,11 +219,10 @@ function Section({
     );
 
     if (edit) {
-        const menuId = `s:${section.key}`;
         return (
             <section className="rounded-2xl bg-gray-50 p-2">
                 <h2 className="group/row flex items-center gap-1 px-1 pb-2 pt-2">
-                    <BlockMenu label={`칸 ${section.label}`} open={edit.menuKey === menuId} onOpenChange={(o) => edit.setMenuKey(o ? menuId : null)}>
+                    <BlockMenu label={`칸 ${section.label}`} open={menuOpen} onOpenChange={(o) => edit.ui.set({ menu: o ? menuId : null })}>
                         <MenuRow label="토글 (노션에서 접힘)">
                             <Switch
                                 label="토글"
@@ -241,7 +272,7 @@ function StatusGroups({ projects, styles }: { projects: BriefTaskProject[]; styl
                         </div>
                         <div className="space-y-2">
                             {projs.map((p) => (
-                                <ProjectCard key={p.proj} project={p} styles={styles} />
+                                <ProjectCard key={p.proj} project={p} projectStyle={styles.projects?.[projectStyleKey(p)]} lineStyles={styles.lines} />
                             ))}
                         </div>
                     </div>
@@ -251,11 +282,47 @@ function StatusGroups({ projects, styles }: { projects: BriefTaskProject[]; styl
     );
 }
 
-function ProjectCard({ project: p, styles }: { project: BriefTaskProject; styles: EmbedStyles }) {
+type LineStyles = EmbedStyles["lines"];
+
+/** 프로젝트의 업무 줄과 키 — 프로젝트 묶음(memo)이 같으면 다시 계산하지 않는다 */
+const projectLinesCache = new WeakMap<BriefTaskProject, { task: BriefTask; lines: CardLine[]; keys: string[] }[]>();
+function projectLines(p: BriefTaskProject) {
+    let cached = projectLinesCache.get(p);
+    if (!cached) {
+        cached = p.tasks.map((task) => {
+            const lines = taskCardLines(task);
+            return { task, lines, keys: lines.map((line) => lineStyleKey(task.id, line)) };
+        });
+        projectLinesCache.set(p, cached);
+    }
+    return cached;
+}
+
+/** 이 프로젝트 줄의 꾸밈이 하나도 안 바뀌었으면 다시 그리지 않는다 */
+function sameProjectProps(
+    prev: { project: BriefTaskProject; projectStyle?: ProjectStyle; lineStyles: LineStyles },
+    next: { project: BriefTaskProject; projectStyle?: ProjectStyle; lineStyles: LineStyles },
+) {
+    if (prev.project !== next.project || prev.projectStyle !== next.projectStyle) return false;
+    if (prev.lineStyles === next.lineStyles) return true;
+    return projectLines(next.project).every(({ keys }) => keys.every((k) => prev.lineStyles?.[k] === next.lineStyles?.[k]));
+}
+
+const ProjectCard = memo(function ProjectCard({
+    project: p,
+    projectStyle,
+    lineStyles,
+}: {
+    project: BriefTaskProject;
+    projectStyle?: ProjectStyle;
+    lineStyles: LineStyles;
+}) {
     const edit = useEdit();
     const key = projectStyleKey(p);
-    const style = styles.projects?.[key] ?? {};
+    const style = projectStyle ?? {};
     const folded = Boolean(style.toggle);
+    const menuId = `p:${key}`;
+    const menuOpen = useUi((s) => s.menu === menuId);
     // 편집기에서 토글한 프로젝트를 열어 보는 상태 (저장하지 않는다)
     const [peek, setPeek] = useState(false);
     const extras = style.extra ?? [];
@@ -288,8 +355,8 @@ function ProjectCard({ project: p, styles }: { project: BriefTaskProject; styles
     );
 
     // 업무 줄 순서대로 키를 모아, 각 줄 뒤에 붙는 추가 줄을 배치한다
-    const taskLines = p.tasks.map((t) => ({ task: t, lines: taskCardLines(t) }));
-    const baseKeys = taskLines.flatMap(({ task, lines }) => lines.map((line) => lineStyleKey(task.id, line)));
+    const taskLines = projectLines(p);
+    const baseKeys = taskLines.flatMap(({ keys }) => keys);
     const placed = arrangeExtraLines(baseKeys, extras);
 
     const renderExtras = (anchor: string) =>
@@ -297,10 +364,10 @@ function ProjectCard({ project: p, styles }: { project: BriefTaskProject; styles
 
     const lines = (
         <div className="mt-2.5 space-y-2">
-            {taskLines.map(({ task: t, lines: cardLines }) => {
+            {taskLines.map(({ task: t, lines: cardLines, keys }) => {
                 const taskDone = normalizeStatus(t.status) === "완료";
                 // 임베드에서는 숨긴 줄을 빼고, 편집기에서는 흐리게 남겨 다시 켤 수 있게 한다
-                const shown = cardLines.filter((line) => edit || !styles.lines?.[lineStyleKey(t.id, line)]?.hidden);
+                const isShown = (i: number) => Boolean(edit) || !lineStyles?.[keys[i]]?.hidden;
                 return (
                     <div key={t.id} className="space-y-1">
                         {isDoneTagged(p, t) && (
@@ -308,18 +375,23 @@ function ProjectCard({ project: p, styles }: { project: BriefTaskProject; styles
                         )}
                         {cardLines.length > 0 && (
                             <ul className="space-y-1">
-                                {shown.map((line, i) => {
-                                    const lineKey = lineStyleKey(t.id, line);
-                                    return [
-                                        <CardLineItem key={`l${i}`} lineKey={lineKey} projectKey={key} taskDone={taskDone} line={line} styles={styles} />,
-                                        ...renderExtras(lineKey),
-                                    ];
-                                })}
+                                {cardLines.map((line, i) =>
+                                    isShown(i)
+                                        ? [
+                                              <CardLineItem
+                                                  key={`l${i}`}
+                                                  lineKey={keys[i]}
+                                                  projectKey={key}
+                                                  taskDone={taskDone}
+                                                  line={line}
+                                                  lineStyle={lineStyles?.[keys[i]]}
+                                              />,
+                                              ...renderExtras(keys[i]),
+                                          ]
+                                        : [],
+                                )}
                                 {/* 숨긴 줄 뒤에 붙은 추가 줄은 숨긴 줄 없이도 보인다 */}
-                                {!edit &&
-                                    cardLines
-                                        .filter((line) => !shown.includes(line))
-                                        .flatMap((line) => renderExtras(lineStyleKey(t.id, line)))}
+                                {cardLines.flatMap((_, i) => (isShown(i) ? [] : renderExtras(keys[i])))}
                             </ul>
                         )}
                     </div>
@@ -332,13 +404,12 @@ function ProjectCard({ project: p, styles }: { project: BriefTaskProject; styles
 
     const cardClass = "rounded-xl bg-white px-4 py-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]";
     if (edit) {
-        const menuId = `p:${key}`;
         const setProject = (patch: Partial<ProjectStyle>) =>
             edit.update((s) => setStyleEntry(s, "projects", key, { ...(s.projects?.[key] ?? {}), ...patch }));
         return (
             <article className={cardClass}>
                 <div className="group/row -ml-5 flex items-start gap-0.5">
-                    <BlockMenu label={`프로젝트 ${p.proj}`} open={edit.menuKey === menuId} onOpenChange={(o) => edit.setMenuKey(o ? menuId : null)}>
+                    <BlockMenu label={`프로젝트 ${p.proj}`} open={menuOpen} onOpenChange={(o) => edit.ui.set({ menu: o ? menuId : null })}>
                         <MenuRow label="배지">
                             <Segmented
                                 value={style.badge ?? ""}
@@ -380,7 +451,7 @@ function ProjectCard({ project: p, styles }: { project: BriefTaskProject; styles
             {lines}
         </article>
     );
-}
+}, sameProjectProps);
 
 /** 추가 줄 넣기 — Enter 를 누르지 않고도 프로젝트 끝에 줄을 더한다 */
 function AddLineButton({ projectKey, count }: { projectKey: string; count: number }) {
@@ -407,7 +478,7 @@ function insertExtraLine(edit: EditState, projectKey: string, after: string | un
         // 빈 줄은 저장 때 빠진다 — 편집 중 자리만 잡는다
         return setStyleEntry(s, "projects", projectKey, { ...project, extra: [...extra, { id, runs: [], ...(after ? { after } : {}) }] });
     });
-    edit.setActiveKey(extraAnchor(id));
+    edit.ui.set({ active: extraAnchor(id), menu: null });
 }
 
 function sameRuns(a: TextRun[], b: TextRun[]) {
@@ -418,25 +489,27 @@ function sameRuns(a: TextRun[], b: TextRun[]) {
  * 업무 카드 줄 — 업무 줄은 점(꾸밈 이모지가 있으면 이모지), 이슈 줄은 연한 주황 면.
  * 완료된 업무·세부 항목은 가운데 취소선. 꾸밈 runs 가 있으면 그 글자·서식으로 보인다 (업무 원본은 그대로)
  */
-function CardLineItem({
+const CardLineItem = memo(function CardLineItem({
     lineKey,
     projectKey,
     taskDone,
     line,
-    styles,
+    lineStyle,
 }: {
     lineKey: string;
     projectKey: string;
     taskDone: boolean;
     line: CardLine;
-    styles: EmbedStyles;
+    lineStyle?: LineStyle;
 }) {
     const edit = useEdit();
-    const style = styles.lines?.[lineKey] ?? {};
-    const originalRuns = textToRuns(line.text);
+    const style = lineStyle ?? {};
+    const originalRuns = useMemo(() => textToRuns(line.text), [line.text]);
     const runs = style.runs ?? originalRuns;
     const done = line.kind === "item" && (taskDone || line.status === "완료");
-    const editing = edit?.activeKey === lineKey;
+    const editing = useUi((s) => s.active === lineKey);
+    const menuId = `l:${lineKey}`;
+    const menuOpen = useUi((s) => s.menu === menuId);
 
     const setLine = (patch: Partial<LineStyle>) =>
         edit?.update((s) => setStyleEntry(s, "lines", lineKey, { ...(s.lines?.[lineKey] ?? {}), ...patch }));
@@ -448,7 +521,7 @@ function CardLineItem({
             ariaLabel="업무 줄 고치기"
             onCommit={(next) => {
                 commit(next);
-                edit!.setActiveKey(null);
+                edit!.ui.set({ active: null });
             }}
             onEnter={(next) => {
                 commit(next);
@@ -494,10 +567,9 @@ function CardLineItem({
     }
 
     if (!edit) return <li>{content}</li>;
-    const menuId = `l:${lineKey}`;
     return (
         <li className="group/row -ml-5 flex items-start gap-0.5">
-            <BlockMenu label="업무 줄" open={edit.menuKey === menuId} onOpenChange={(o) => edit.setMenuKey(o ? menuId : null)}>
+            <BlockMenu label="업무 줄" open={menuOpen} onOpenChange={(o) => edit.ui.set({ menu: o ? menuId : null })}>
                 <MenuRow label="노션에서 숨기기">
                     <Switch label="숨기기" checked={Boolean(style.hidden)} onChange={(on) => setLine({ hidden: on || undefined })} />
                 </MenuRow>
@@ -506,24 +578,26 @@ function CardLineItem({
                 </MenuRow>
                 <EmojiPicker value={style.emoji ?? ""} onChange={(emoji) => setLine({ emoji: emoji || undefined })} />
                 {style.runs && (
-                    <MenuAction onClick={() => { setLine({ runs: undefined }); edit.setMenuKey(null); }}>
+                    <MenuAction onClick={() => { setLine({ runs: undefined }); edit.ui.set({ menu: null }); }}>
                         <i className="ri-arrow-go-back-line" aria-hidden />
                         업무 원본 글자로 되돌리기
                     </MenuAction>
                 )}
             </BlockMenu>
-            <EditableArea editing={editing} onStart={() => { edit.setMenuKey(null); edit.setActiveKey(lineKey); }}>
+            <EditableArea editing={editing} onStart={() => edit.ui.set({ menu: null, active: lineKey })}>
                 {content}
             </EditableArea>
         </li>
     );
-}
+});
 
 /** 팀장이 직접 넣은 줄 — 숨김 조각은 노션에서 빠지고, 남는 글자가 없으면 줄째 안 보인다 */
-function ExtraLineItem({ projectKey, line }: { projectKey: string; line: ExtraLine }) {
+const ExtraLineItem = memo(function ExtraLineItem({ projectKey, line }: { projectKey: string; line: ExtraLine }) {
     const edit = useEdit();
     const anchor = extraAnchor(line.id);
-    const editing = edit?.activeKey === anchor;
+    const editing = useUi((s) => s.active === anchor);
+    const menuId = `l:${anchor}`;
+    const menuOpen = useUi((s) => s.menu === menuId);
     if (!edit && !visibleRuns(line.runs).length) return null;
 
     const updateExtra = (fn: (extra: ExtraLine[]) => ExtraLine[]) =>
@@ -534,7 +608,7 @@ function ExtraLineItem({ projectKey, line }: { projectKey: string; line: ExtraLi
     const remove = () => {
         // 지운 줄 뒤에 붙어 있던 줄은 지운 줄의 자리를 이어받는다
         updateExtra((list) => list.filter((e) => e.id !== line.id).map((e) => (e.after === anchor ? { ...e, after: line.after } : e)));
-        edit?.setActiveKey(null);
+        edit?.ui.set({ active: null });
     };
     const save = (runs: TextRun[]) => updateExtra((list) => list.map((e) => (e.id === line.id ? { ...e, runs } : e)));
 
@@ -549,7 +623,7 @@ function ExtraLineItem({ projectKey, line }: { projectKey: string; line: ExtraLi
                         onCommit={(runs) => {
                             if (runs.length) save(runs);
                             else remove();
-                            edit!.setActiveKey(null);
+                            edit!.ui.set({ active: null });
                         }}
                         onEnter={(runs) => {
                             if (runs.length) {
@@ -567,25 +641,24 @@ function ExtraLineItem({ projectKey, line }: { projectKey: string; line: ExtraLi
     );
 
     if (!edit) return <li>{content}</li>;
-    const menuId = `l:${anchor}`;
     return (
         <li className="group/row -ml-5 flex items-start gap-0.5">
-            <BlockMenu label="추가 줄" open={edit.menuKey === menuId} onOpenChange={(o) => edit.setMenuKey(o ? menuId : null)}>
+            <BlockMenu label="추가 줄" open={menuOpen} onOpenChange={(o) => edit.ui.set({ menu: o ? menuId : null })}>
                 <EmojiPicker
                     value={line.emoji ?? ""}
                     onChange={(emoji) => updateExtra((list) => list.map((e) => (e.id === line.id ? { ...e, emoji: emoji || undefined } : e)))}
                 />
-                <MenuAction danger onClick={() => { remove(); edit.setMenuKey(null); }}>
+                <MenuAction danger onClick={() => { remove(); edit.ui.set({ menu: null }); }}>
                     <i className="ri-delete-bin-line" aria-hidden />
                     줄 삭제
                 </MenuAction>
             </BlockMenu>
-            <EditableArea editing={editing} onStart={() => { edit.setMenuKey(null); edit.setActiveKey(anchor); }}>
+            <EditableArea editing={editing} onStart={() => edit.ui.set({ menu: null, active: anchor })}>
                 {content}
             </EditableArea>
         </li>
     );
-}
+});
 
 /** 누르면 그 자리에서 고치기 시작 — 고치는 중에는 에디터가 입력을 받는다 */
 function EditableArea({ editing, onStart, children }: { editing: boolean; onStart: () => void; children: ReactNode }) {
