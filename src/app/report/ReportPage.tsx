@@ -39,10 +39,13 @@ import {
     TYPE_TEXT_COLOR,
     buildBriefProjects,
     contentToCardHtml,
+    countTasksByStatus,
+    filterTasksByStatus,
     isDoneTagged,
     isWeeklyReportTask,
     type BriefProject,
 } from "@/features/report/briefCards";
+import StatusFilterChips from "@/features/report/components/StatusFilterChips";
 import { taskWorkRange } from "@/features/tasks/weeklyWorkload";
 
 /** 전달사항 HTML이 사용자에게 보일 내용이 있는지 (빈 에디터·공백 태그 제외) */
@@ -369,6 +372,8 @@ export default function ReportPage() {
     const [briefGroupBy, setBriefGroupBy] = useState<"type" | "member">("type");
     // 담당자별 보기: 선택된 담당자 탭
     const [briefMemberTab, setBriefMemberTab] = useState<string>("");
+    /** 주간 브리핑 상태 필터 — 비어 있으면 전체 */
+    const [briefStatusFilter, setBriefStatusFilter] = useState<string[]>([]);
 
     const [assignments, setAssignments] = useState<Assignment[]>([]);
     const [assignmentsError, setAssignmentsError] = useState<string | null>(null);
@@ -1324,8 +1329,18 @@ export default function ReportPage() {
                                         </label>
                                     </div>
                                 </div>
+                                {curTasks.length > 0 && (
+                                    <div className="mb-3">
+                                        <StatusFilterChips
+                                            selected={briefStatusFilter}
+                                            counts={countTasksByStatus(curTasks)}
+                                            onChange={setBriefStatusFilter}
+                                        />
+                                    </div>
+                                )}
                                 {/* 그룹 기준(카테고리별/담당자별) 탭 → 선택된 그룹의 업무를 상태별로 나열 */}
                                 {(() => {
+                                    const briefTasks = filterTasksByStatus(curTasks, briefStatusFilter);
                                     type BriefGroup = { key: string; tasks: Task[] };
                                     let groups: BriefGroup[];
                                     let activeKey: string;
@@ -1339,7 +1354,7 @@ export default function ReportPage() {
                                         groups = [...TYPE_SORT_ORDER, "기타"]
                                             .map((type) => ({
                                                 key: type,
-                                                tasks: curTasks.filter(
+                                                tasks: briefTasks.filter(
                                                     (t) => typeOf(t) === type,
                                                 ),
                                             }))
@@ -1354,7 +1369,7 @@ export default function ReportPage() {
                                         groups = allMemberOptions
                                             .map((member) => ({
                                                 key: member,
-                                                tasks: curTasks.filter(
+                                                tasks: briefTasks.filter(
                                                     (t) => member === "미지정" ? !t.member : t.member === member,
                                                 ),
                                             }))
@@ -1370,7 +1385,9 @@ export default function ReportPage() {
                                     if (!groups.length)
                                         return (
                                             <p className="py-8 text-center text-sm text-stone-400">
-                                                브리핑할 업무가 없습니다.
+                                                {briefStatusFilter.length > 0 && curTasks.length > 0
+                                                    ? "고른 상태의 업무가 없습니다."
+                                                    : "브리핑할 업무가 없습니다."}
                                             </p>
                                         );
                                     const activeGroup =
