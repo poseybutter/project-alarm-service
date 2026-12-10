@@ -18,8 +18,8 @@ export type ProjectBadge = "new" | "update";
 export type ExtraLine = { text: string; bold?: true };
 /** bold: 프로젝트명 굵게 (기본은 보통 굵기) */
 export type ProjectStyle = { badge?: ProjectBadge; emoji?: string; bold?: true; toggle?: true; extra?: ExtraLine[] };
-/** hidden: 노션 임베드에서 이 줄을 뺀다 (업무 원본은 그대로) */
-export type LineStyle = { bold?: true; emoji?: string; hidden?: true };
+/** hidden: 노션 임베드에서 이 줄을 뺀다 · text: 노션에만 보일 글자로 바꾼다 (업무 원본은 그대로) */
+export type LineStyle = { bold?: true; emoji?: string; hidden?: true; text?: string };
 export type SectionStyle = { toggle?: true };
 export type EmbedStyles = {
     projects?: Record<string, ProjectStyle>;
@@ -108,6 +108,13 @@ function parseFlag(value: unknown): true | undefined | false {
     return value === true ? true : false;
 }
 
+/** 한 줄 글자 — 줄바꿈·제어 문자는 공백으로, 앞뒤 공백 정리. 글자가 아니거나 너무 길면 false */
+function parseLineText(value: unknown): string | false {
+    if (typeof value !== "string") return false;
+    const text = value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+    return text.length > EXTRA_LINE_MAX_LENGTH ? false : text;
+}
+
 /** 직접 넣은 줄 — 글자만(화면은 텍스트로 그림), 앞뒤 공백 정리, 빈 줄은 뺀다 */
 function parseExtraLines(value: unknown): ExtraLine[] | string {
     if (value === undefined || value === null) return [];
@@ -119,9 +126,8 @@ function parseExtraLines(value: unknown): ExtraLine[] | string {
         const bad = onlyKeys(raw, ["text", "bold"]);
         if (bad) return bad;
         if (typeof raw.text !== "string") return "추가 줄 글자가 올바르지 않아요";
-        // 줄바꿈·제어 문자는 한 줄 불릿에 맞게 공백으로
-        const text = raw.text.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
-        if (text.length > EXTRA_LINE_MAX_LENGTH) return `추가 줄은 ${EXTRA_LINE_MAX_LENGTH}자까지 쓸 수 있어요`;
+        const text = parseLineText(raw.text);
+        if (text === false) return `추가 줄은 ${EXTRA_LINE_MAX_LENGTH}자까지 쓸 수 있어요`;
         const bold = parseFlag(raw.bold);
         if (bold === false) return "굵게 값이 올바르지 않아요";
         if (!text) continue;
@@ -161,7 +167,7 @@ export function parseEmbedStyles(input: unknown): ParseResult {
     if (typeof projects === "string") return { ok: false, error: projects };
 
     const lines = parseMap<LineStyle>("lines", input.lines, (item) => {
-        const bad = onlyKeys(item, ["bold", "emoji", "hidden"]);
+        const bad = onlyKeys(item, ["bold", "emoji", "hidden", "text"]);
         if (bad) return bad;
         const out: LineStyle = {};
         const bold = parseFlag(item.bold);
@@ -173,6 +179,11 @@ export function parseEmbedStyles(input: unknown): ParseResult {
         const hidden = parseFlag(item.hidden);
         if (hidden === false) return "숨기기 값이 올바르지 않아요";
         if (hidden) out.hidden = hidden;
+        if (item.text !== undefined && item.text !== null) {
+            const text = parseLineText(item.text);
+            if (text === false) return `줄 글자는 ${EXTRA_LINE_MAX_LENGTH}자까지 쓸 수 있어요`;
+            if (text) out.text = text;
+        }
         return out;
     });
     if (typeof lines === "string") return { ok: false, error: lines };
@@ -249,6 +260,21 @@ export function setStyleEntry<K extends keyof EmbedStyles>(
     if (Object.keys(cleaned).length) map[key] = cleaned;
     else delete map[key];
     return compactStyles({ ...styles, [kind]: map });
+}
+
+/**
+ * 입력칸에서 고른 글자를 `**굵게**` 로 감싼다 (특정 단어만 굵게). 고른 글자가 없으면 null.
+ * 이미 `**` 로 감싸져 있으면 풀어 준다.
+ */
+export function toggleBoldSelection(value: string, start: number, end: number): { value: string; start: number; end: number } | null {
+    if (start === end) return null;
+    const before = value.slice(0, start);
+    const selected = value.slice(start, end);
+    const after = value.slice(end);
+    if (before.endsWith("**") && after.startsWith("**")) {
+        return { value: before.slice(0, -2) + selected + after.slice(2), start: start - 2, end: end - 2 };
+    }
+    return { value: `${before}**${selected}**${after}`, start: start + 2, end: end + 2 };
 }
 
 export function countStyledItems(styles: EmbedStyles): number {

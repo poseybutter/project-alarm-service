@@ -11,6 +11,7 @@ import {
     parseEmbedStyles,
     projectStyleKey,
     setStyleEntry,
+    toggleBoldSelection,
 } from "./embedStyles";
 
 function task(overrides: Partial<BriefTask>): BriefTask {
@@ -165,5 +166,20 @@ describe("직접 편집한 줄 검사", () => {
 
     it("상태별 칸 키도 지금 항목으로 인정", () => {
         expect(collectStyleKeys([task({ id: 1 })]).sections.has("status:진행중")).toBe(true);
+    });
+});
+
+describe("줄 글자 바꾸기·고른 글자 굵게", () => {
+    it("줄 글자 — 정리해서 저장, 너무 길거나 글자가 아니면 거부", () => {
+        expect(parseEmbedStyles({ lines: { l: { text: "  보고용  " } } })).toEqual({ ok: true, styles: { lines: { l: { text: "보고용" } } } });
+        expect(parseEmbedStyles({ lines: { l: { text: "가".repeat(301) } } }).ok).toBe(false);
+        expect(parseEmbedStyles({ lines: { l: { text: 3 } } }).ok).toBe(false);
+    });
+
+    it("toggleBoldSelection — 고른 글자를 ** 로 감싸고, 다시 누르면 푼다", () => {
+        const on = toggleBoldSelection("오늘 배포 완료", 3, 5);
+        expect(on).toEqual({ value: "오늘 **배포** 완료", start: 5, end: 7 });
+        expect(toggleBoldSelection(on!.value, on!.start, on!.end)).toEqual({ value: "오늘 배포 완료", start: 3, end: 5 });
+        expect(toggleBoldSelection("오늘", 1, 1)).toBeNull();
     });
 });

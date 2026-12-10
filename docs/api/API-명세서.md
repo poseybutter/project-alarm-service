@@ -1249,7 +1249,8 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 
 - 요청 본문: `{ styles: { projects?, lines?, sections? }, expectedUpdatedAt: string | null }`
   - `projects["<카테고리>|<프로젝트명>"]`: `{ badge?: "new" | "update", emoji?: 이모지 1글자, bold?: true, toggle?: true, extra?: { text: string, bold?: true }[] }` (최대 500개. `extra` 는 직접 넣은 줄 20개·각 300자 이하, 줄바꿈은 공백으로 바꾸고 빈 줄은 뺀다)
-  - `lines["<업무 id>:<줄 해시>"]`: `{ bold?: true, emoji?: 이모지 1글자, hidden?: true }` (최대 2000개. `hidden` 은 임베드에서 그 줄을 뺀다)
+  - `lines["<업무 id>:<줄 해시>"]`: `{ bold?: true, emoji?: 이모지 1글자, hidden?: true, text?: string }` (최대 2000개. `hidden` 은 임베드에서 그 줄을 뺀다. `text` 는 임베드에만 보일 글자로 300자 이하, 줄바꿈은 공백으로)
+  - 줄 글자(`extra[].text`·`lines[].text`)의 `**단어**` 는 임베드에서 그 부분만 굵게 보인다
   - `sections["type:<구분>" | "member:<이름>" | "status:<상태>"]`: `{ toggle?: true }` (최대 50개)
   - 키 200자 이하, 알 수 없는 키 거부, 전체 64KB 이하. 빈 꾸밈은 지운다
 - 성공 응답: `200` + `{ styles, updatedAt }` (`Cache-Control: no-store`) — 저장한(정리된) 꾸밈

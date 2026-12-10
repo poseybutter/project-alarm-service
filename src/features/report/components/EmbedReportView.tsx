@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { normalizeStatus } from "@/shared/constants";
 import {
     STATUS_BRIEF_GROUPS,
     buildBriefProjects,
@@ -98,11 +99,6 @@ export function EmbedReportView({
                         </button>
                     ))}
                 </div>
-                {statuses.length > 0 && (
-                    <p className="text-[15px] text-gray-500">
-                        <span className="font-semibold text-gray-800">{statuses.join(", ")}</span>만 보는 중
-                    </p>
-                )}
             </div>
 
             {sections.length === 0 ? (
@@ -140,9 +136,11 @@ function Section({
     showProgress: boolean;
 }) {
     const folded = Boolean(styles.sections?.[section.key]?.toggle);
+    // 편집기에서 토글한 칸을 열어 보는 상태 (저장하지 않는다)
+    const [peek, setPeek] = useState(false);
     const header = (
         <>
-            {folded && <FoldIcon />}
+            {folded && !edit && <FoldIcon />}
             <span className="text-[17px] font-bold text-gray-900">{section.label}</span>
             <span className="text-[15px] font-semibold tabular-nums text-gray-400">{section.tasks.length}</span>
             {/* 필터 중에는 칸 완료율이 고른 상태 기준이라 헷갈려 숨긴다 */}
@@ -163,16 +161,17 @@ function Section({
     if (edit) {
         return (
             <section className="rounded-2xl bg-gray-50 p-2">
-                <h2>
+                <h2 className="flex items-center gap-1">
+                    {folded && <PreviewFold open={peek} onToggle={() => setPeek((v) => !v)} label={section.label} />}
                     <Selectable
                         edit={edit}
                         target={{ kind: "section", key: section.key, label: `칸 · ${section.label}` }}
-                        className="flex w-full items-center gap-2 rounded-xl px-3 pb-2 pt-3 text-left"
+                        className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 pb-2 pt-3 text-left"
                     >
                         {header}
                     </Selectable>
                 </h2>
-                {!folded && body}
+                {(!folded || peek) && body}
             </section>
         );
     }
@@ -224,12 +223,14 @@ function ProjectCard({ project: p, styles, edit }: { project: BriefTaskProject; 
     const key = projectStyleKey(p);
     const style = styles.projects?.[key] ?? {};
     const folded = Boolean(style.toggle);
+    // 편집기에서 토글한 프로젝트를 열어 보는 상태 (저장하지 않는다)
+    const [peek, setPeek] = useState(false);
 
-    // 배지 → ⭐(핵심) → 꾸밈 이모지 → 프로젝트명을 한 줄에. 이름은 기본 보통 굵기, 팀장이 굵게로 꾸민다
+    // 배지 → ⭐(핵심) → 꾸밈 이모지 → 프로젝트명 → @담당자를 한 줄에. 이름은 기본 보통 굵기, 팀장이 굵게로 꾸민다
     const header = (
         <>
             <div className="flex flex-wrap items-center gap-1.5">
-                {folded && <FoldIcon />}
+                {folded && !edit && <FoldIcon />}
                 {style.badge && (
                     <span className={`rounded-md px-1.5 py-0.5 text-xs font-bold ${PROJECT_BADGE_CLASS[style.badge]}`}>
                         {PROJECT_BADGE_LABEL[style.badge]}
@@ -249,8 +250,10 @@ function ProjectCard({ project: p, styles, edit }: { project: BriefTaskProject; 
                     {style.emoji && <span className="mr-1">{style.emoji}</span>}
                     {p.proj}
                 </h3>
+                {p.members.length > 0 && (
+                    <span className="text-[13px] font-medium text-gray-500">{p.members.map((m) => `@${m}`).join(" ")}</span>
+                )}
             </div>
-            {p.members.length > 0 && <p className="mt-0.5 text-[13px] text-gray-500">{p.members.join(", ")}</p>}
         </>
     );
 
@@ -258,10 +261,11 @@ function ProjectCard({ project: p, styles, edit }: { project: BriefTaskProject; 
     const lines = (
         <div className="mt-2.5 space-y-2">
             {p.tasks.map((t) => {
-                // 임베드에서는 숨긴 줄을 빼고, 편집기에서는 취소선으로 남겨 다시 켤 수 있게 한다
+                // 임베드에서는 숨긴 줄을 빼고, 편집기에서는 흐리게 남겨 다시 켤 수 있게 한다
                 const cardLines = taskCardLines(t).filter(
                     (line) => edit || !styles.lines?.[lineStyleKey(t.id, line)]?.hidden,
                 );
+                const taskDone = normalizeStatus(t.status) === "완료";
                 return (
                     <div key={t.id} className="space-y-1">
                         {isDoneTagged(p, t) && (
@@ -272,7 +276,7 @@ function ProjectCard({ project: p, styles, edit }: { project: BriefTaskProject; 
                         {cardLines.length > 0 && (
                             <ul className="space-y-1">
                                 {cardLines.map((line, i) => (
-                                    <CardLineItem key={i} taskId={t.id} line={line} styles={styles} edit={edit} />
+                                    <CardLineItem key={i} taskId={t.id} taskDone={taskDone} line={line} styles={styles} edit={edit} />
                                 ))}
                             </ul>
                         )}
@@ -286,7 +290,6 @@ function ProjectCard({ project: p, styles, edit }: { project: BriefTaskProject; 
                             <span className="mt-[0.6em] h-1 w-1 shrink-0 rounded-full bg-gray-400" aria-hidden />
                             <span className="min-w-0">
                                 <BoldText text={line.text} />
-                                {edit && <span className="ml-1.5 whitespace-nowrap text-xs font-semibold text-blue-600">직접 추가</span>}
                             </span>
                         </li>
                     ))}
@@ -299,11 +302,14 @@ function ProjectCard({ project: p, styles, edit }: { project: BriefTaskProject; 
     if (edit) {
         return (
             <article className={cardClass}>
-                <Selectable edit={edit} target={{ kind: "project", key, label: p.proj }} className="-mx-2 -mt-1.5 block w-[calc(100%+1rem)] rounded-lg px-2 pb-1 pt-1.5 text-left">
-                    {header}
-                </Selectable>
-                {/* 토글을 켜면 노션처럼 업무 목록을 접어 둔다 — 줄을 고치려면 토글을 끈다 */}
-                {!folded && lines}
+                <div className="-mx-2 -mt-1.5 flex items-start gap-1">
+                    {folded && <PreviewFold open={peek} onToggle={() => setPeek((v) => !v)} label={p.proj} />}
+                    <Selectable edit={edit} target={{ kind: "project", key, label: p.proj }} className="block min-w-0 flex-1 rounded-lg px-2 pb-1 pt-1.5 text-left">
+                        {header}
+                    </Selectable>
+                </div>
+                {/* 토글을 켜면 노션처럼 업무 목록이 접힌다 — ▸ 로 열어 보며 줄을 고칠 수 있다 */}
+                {(!folded || peek) && lines}
             </article>
         );
     }
@@ -323,23 +329,41 @@ function ProjectCard({ project: p, styles, edit }: { project: BriefTaskProject; 
     );
 }
 
-/** 리포트 카드 줄 — 업무 줄은 점(꾸밈 이모지가 있으면 이모지), 이슈 줄은 연한 주황 면 */
-function CardLineItem({ taskId, line, styles, edit }: { taskId: number; line: CardLine; styles: EmbedStyles; edit?: EmbedEditMode }) {
+/**
+ * 리포트 카드 줄 — 업무 줄은 점(꾸밈 이모지가 있으면 이모지), 이슈 줄은 연한 주황 면.
+ * 완료된 업무·세부 항목은 가운데 취소선. 꾸밈 text 가 있으면 그 글자로 보인다 (업무 원본은 그대로)
+ */
+function CardLineItem({
+    taskId,
+    taskDone,
+    line,
+    styles,
+    edit,
+}: {
+    taskId: number;
+    taskDone: boolean;
+    line: CardLine;
+    styles: EmbedStyles;
+    edit?: EmbedEditMode;
+}) {
     const key = lineStyleKey(taskId, line);
     const style = styles.lines?.[key] ?? {};
-    // 숨긴 줄은 편집기에만 보인다 (임베드에서는 부모가 뺀다)
-    const boldClass = `${style.bold ? "font-semibold text-gray-900" : ""} ${style.hidden ? "line-through opacity-40" : ""}`;
+    const text = style.text ?? line.text;
+    // 숨긴 줄은 편집기에만 흐리게 보인다 (임베드에서는 부모가 뺀다)
+    const boldClass = `${style.bold ? "font-semibold text-gray-900" : ""} ${style.hidden ? "opacity-35" : ""}`;
 
     let content: ReactNode;
     if (line.kind === "issue") {
         content = (
             <span className={`block rounded-lg bg-orange-50 px-2.5 py-1.5 text-[15px] leading-relaxed text-orange-800 ${boldClass}`}>
                 {style.emoji ? <span className="mr-1">{style.emoji}</span> : <span className="mr-1 font-semibold">이슈</span>}
-                <BoldText text={line.text} />
+                <BoldText text={text} />
+                {edit && style.hidden && <HiddenChip />}
             </span>
         );
     } else {
         const color = cardStatusTagColor(line.status);
+        const done = taskDone || line.status === "완료";
         content = (
             <span className={`flex gap-2 text-[15px] leading-relaxed text-gray-700 ${boldClass}`}>
                 {style.emoji ? (
@@ -348,7 +372,10 @@ function CardLineItem({ taskId, line, styles, edit }: { taskId: number; line: Ca
                     <span className="mt-[0.6em] h-1 w-1 shrink-0 rounded-full bg-gray-400" aria-hidden />
                 )}
                 <span className="min-w-0">
-                    <BoldText text={line.text} />
+                    <span className={done ? "text-gray-400 line-through decoration-gray-400" : ""}>
+                        <BoldText text={text} />
+                    </span>
+                    {edit && style.hidden && <HiddenChip />}
                     {color && (
                         <span className="ml-1.5 whitespace-nowrap text-[13px] font-medium" style={{ color }}>
                             {line.status}
@@ -394,6 +421,27 @@ function Selectable({
             {children}
         </button>
     );
+}
+
+/** 편집기 미리보기에서 토글한 항목을 열고 닫는 버튼 — 저장되는 값(토글 켜짐)과는 따로 */
+function PreviewFold({ open, onToggle, label }: { open: boolean; onToggle: () => void; label: string }) {
+    return (
+        <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={open}
+            aria-label={`${label} ${open ? "접기" : "펼치기"}`}
+            className="mt-1.5 grid h-7 w-7 shrink-0 place-items-center rounded-md text-gray-500 hover:bg-gray-100"
+        >
+            <span className={`transition-transform ${open ? "rotate-90" : ""}`} aria-hidden>
+                ▸
+            </span>
+        </button>
+    );
+}
+
+function HiddenChip() {
+    return <span className="ml-1.5 whitespace-nowrap rounded bg-gray-200 px-1 text-xs font-semibold text-gray-600 no-underline">숨김</span>;
 }
 
 function FoldIcon() {

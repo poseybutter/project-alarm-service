@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
     EMOJI_PALETTE,
     EXTRA_LINES_MAX,
     EXTRA_LINE_MAX_LENGTH,
     PROJECT_BADGE_LABEL,
     isSingleEmoji,
+    toggleBoldSelection,
     type EmbedStyles,
     type ExtraLine,
     type LineStyle,
@@ -70,6 +71,24 @@ export default function EmbedStyleInspector({
 
             {target.kind === "line" && (
                 <>
+                    <Row label="글자">
+                        <div className="space-y-1">
+                            <BoldableInput
+                                value={(current as LineStyle).text ?? target.label}
+                                ariaLabel="노션에 보일 글자"
+                                onChange={(text) => onChange({ ...current, text: text.trim() && text !== target.label ? text : undefined })}
+                            />
+                            {(current as LineStyle).text !== undefined && (
+                                <button
+                                    type="button"
+                                    onClick={() => onChange({ ...current, text: undefined })}
+                                    className="text-xs font-semibold text-gray-500 underline-offset-2 hover:underline"
+                                >
+                                    업무 원본 글자로 되돌리기
+                                </button>
+                            )}
+                        </div>
+                    </Row>
                     <Row label="굵게">
                         <Switch checked={Boolean((current as LineStyle).bold)} onChange={(on) => onChange({ ...current, bold: on || undefined })} />
                     </Row>
@@ -136,22 +155,15 @@ function ExtraLinesEditor({ lines, onChange }: { lines: ExtraLine[]; onChange: (
                     {lines.map((line, i) => (
                         <li key={i} className="flex items-center gap-1.5">
                             <span className="h-1 w-1 shrink-0 rounded-full bg-gray-400" aria-hidden />
-                            <input
-                                value={line.text}
-                                maxLength={EXTRA_LINE_MAX_LENGTH}
-                                onChange={(e) => update(i, { ...line, text: e.target.value })}
-                                aria-label={`추가 줄 ${i + 1}`}
-                                className={`h-9 min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-2.5 text-sm ${line.bold ? "font-semibold" : ""}`}
-                            />
-                            <button
-                                type="button"
-                                aria-pressed={Boolean(line.bold)}
-                                onClick={() => update(i, line.bold ? { text: line.text } : { ...line, bold: true })}
-                                title="굵게"
-                                className={`h-9 w-9 shrink-0 rounded-lg text-sm font-bold ${line.bold ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}
-                            >
-                                B
-                            </button>
+                            <div className="min-w-0 flex-1">
+                                <BoldableInput
+                                    value={line.text}
+                                    ariaLabel={`추가 줄 ${i + 1}`}
+                                    lineBold={Boolean(line.bold)}
+                                    onToggleLineBold={() => update(i, line.bold ? { text: line.text } : { ...line, bold: true })}
+                                    onChange={(text) => update(i, { ...line, text })}
+                                />
+                            </div>
                             <button
                                 type="button"
                                 onClick={() => onChange(lines.filter((_, j) => j !== i))}
@@ -184,6 +196,69 @@ function ExtraLinesEditor({ lines, onChange }: { lines: ExtraLine[]; onChange: (
                     추가
                 </button>
             </div>
+            <p className="text-xs text-gray-400">단어를 드래그해 고른 뒤 B 를 누르면 그 단어만 굵게 돼요. 고르지 않고 누르면 줄 전체가 굵게 돼요.</p>
+        </div>
+    );
+}
+
+/**
+ * B 버튼이 붙은 한 줄 입력 — 고른 글자가 있으면 그 부분만 `**굵게**`, 없으면 줄 전체 굵게(onToggleLineBold).
+ * 줄 전체 굵게를 받지 않는 입력(업무 줄 글자)은 고른 글자만 굵게 한다.
+ */
+function BoldableInput({
+    value,
+    ariaLabel,
+    onChange,
+    lineBold,
+    onToggleLineBold,
+}: {
+    value: string;
+    ariaLabel: string;
+    onChange: (value: string) => void;
+    lineBold?: boolean;
+    onToggleLineBold?: () => void;
+}) {
+    const ref = useRef<HTMLInputElement>(null);
+
+    function bold() {
+        const input = ref.current;
+        if (!input) return;
+        const next = toggleBoldSelection(value, input.selectionStart ?? 0, input.selectionEnd ?? 0);
+        if (!next) {
+            onToggleLineBold?.();
+            return;
+        }
+        if (next.value.length > EXTRA_LINE_MAX_LENGTH) return;
+        onChange(next.value);
+        // 굵게 뒤에도 같은 글자를 고른 채로 둔다
+        requestAnimationFrame(() => {
+            input.focus();
+            input.setSelectionRange(next.start, next.end);
+        });
+    }
+
+    return (
+        <div className="flex items-center gap-1.5">
+            <input
+                ref={ref}
+                value={value}
+                maxLength={EXTRA_LINE_MAX_LENGTH}
+                onChange={(e) => onChange(e.target.value)}
+                aria-label={ariaLabel}
+                className={`h-9 min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-2.5 text-sm ${lineBold ? "font-semibold" : ""}`}
+            />
+            <button
+                type="button"
+                // 누르는 순간 입력칸 선택이 풀리지 않게
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={bold}
+                aria-pressed={lineBold}
+                title="고른 글자 굵게"
+                aria-label="굵게"
+                className={`h-9 w-9 shrink-0 rounded-lg text-sm font-bold ${lineBold ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}
+            >
+                B
+            </button>
         </div>
     );
 }

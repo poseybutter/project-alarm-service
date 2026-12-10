@@ -31,54 +31,61 @@ const tasks = [
     task({ id: 3, proj: "막힌 프로젝트", status: "지연/보류", content: "자료 대기", member: "담당자2" }),
 ];
 
+/** 색 조각을 눌러 툴팁을 열고 「이 상태만 보기」(또는 「필터에서 빼기」)를 누른다 */
+function pickStatus(status: string) {
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${status} \\d+건`) }));
+    fireEvent.click(screen.getByRole("button", { name: /이 상태만 보기|필터에서 빼기/ }));
+}
+
 describe("EmbedReportView 상태 필터", () => {
     it("처음에는 전체, 상태를 켜면 그 상태 프로젝트만, 여러 개 켤 수 있다", () => {
         render(<EmbedReportView tasks={tasks} />);
         expect(screen.getByText("진행 프로젝트")).toBeInTheDocument();
         expect(screen.getByText("끝난 프로젝트")).toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole("button", { name: /^완료/ }));
+        pickStatus("완료");
         expect(screen.queryByText("진행 프로젝트")).not.toBeInTheDocument();
         expect(screen.getByText("끝난 프로젝트")).toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole("button", { name: /^지연\/보류/ }));
+        pickStatus("지연/보류");
         expect(screen.getByText("막힌 프로젝트")).toBeInTheDocument();
         expect(screen.getByText("끝난 프로젝트")).toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole("button", { name: /^전체/ }));
+        fireEvent.click(screen.getByRole("button", { name: "전체 보기" }));
         expect(screen.getByText("진행 프로젝트")).toBeInTheDocument();
-    });
-
-    it("고른 상태의 업무가 없으면 안내", () => {
-        render(<EmbedReportView tasks={tasks} />);
-        fireEvent.click(screen.getByRole("button", { name: /^대기/ }));
-        expect(screen.getByText("고른 상태의 업무가 없어요")).toBeInTheDocument();
     });
 
     it("담당자별로 바꿔도 필터가 유지된다", () => {
         render(<EmbedReportView tasks={tasks} />);
-        fireEvent.click(screen.getByRole("button", { name: /^지연\/보류/ }));
+        pickStatus("지연/보류");
         fireEvent.click(screen.getByRole("button", { name: "담당자별" }));
-        expect(screen.getByText("@담당자2")).toBeInTheDocument();
-        expect(screen.queryByText("@담당자1")).not.toBeInTheDocument();
+        expect(screen.getByRole("heading", { level: 2, name: /@담당자2/ })).toBeInTheDocument();
+        expect(screen.queryByRole("heading", { level: 2, name: /@담당자1/ })).not.toBeInTheDocument();
     });
 });
 
-describe("EmbedReportView 진행 요약", () => {
-    it("완료율 숫자 없이 총 건수와 상태 비율 막대 라벨을 보여 준다", () => {
+describe("EmbedReportView 상태별 업무 막대", () => {
+    it("완료율 숫자·상태 카드 없이 막대만, 조각마다 상태 이름·건수 라벨", () => {
         render(<EmbedReportView tasks={tasks} />);
-        expect(screen.queryByText("33%")).not.toBeInTheDocument();
         expect(screen.getByText("상태별 업무")).toBeInTheDocument();
-        expect(screen.getByRole("img", { name: /진행중 1건 33%.*지연\/보류 1건 33%.*완료 1건 33%/ })).toBeInTheDocument();
+        expect(screen.getByRole("group", { name: /진행중 1건 33%.*지연\/보류 1건 33%.*완료 1건 33%/ })).toBeInTheDocument();
+        expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
     });
 
-    it("상태 카드를 누르면 「전체 보기」가 생기고 누르면 돌아온다", () => {
+    it("색 조각을 누르면 위에 툴팁, 다시 누르면 닫힌다", () => {
         render(<EmbedReportView tasks={tasks} />);
-        expect(screen.queryByRole("button", { name: "전체 보기" })).not.toBeInTheDocument();
-        fireEvent.click(screen.getByRole("button", { name: /^진행중/ }));
-        expect(screen.queryByText("끝난 프로젝트")).not.toBeInTheDocument();
-        fireEvent.click(screen.getByRole("button", { name: "전체 보기" }));
-        expect(screen.getByText("끝난 프로젝트")).toBeInTheDocument();
+        const segment = screen.getByRole("button", { name: /^진행중 1건 33%/ });
+        fireEvent.click(segment);
+        expect(screen.getByRole("tooltip")).toHaveTextContent("진행중");
+        expect(screen.getByRole("tooltip")).toHaveTextContent("1건 · 33%");
+        fireEvent.click(segment);
+        expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    });
+
+    it("담당자는 프로젝트명 오른쪽에 @이름", () => {
+        render(<EmbedReportView tasks={[task({ id: 1, proj: "A몰", member: "김" })]} />);
+        const name = screen.getByRole("heading", { level: 3, name: "A몰" });
+        expect(name.nextElementSibling).toHaveTextContent("@김");
     });
 });
 
@@ -126,6 +133,11 @@ describe("EmbedReportView 꾸밈", () => {
         );
         expect(screen.getByText("진행 프로젝트")).toBeInTheDocument();
         expect(screen.queryByText("배포 준비")).not.toBeInTheDocument();
+        // ▸ 로 열어 보고 다시 접는다 (저장 값은 그대로)
+        fireEvent.click(screen.getByRole("button", { name: "진행 프로젝트 펼치기" }));
+        expect(screen.getByText("배포 준비")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "진행 프로젝트 접기" }));
+        expect(screen.queryByText("배포 준비")).not.toBeInTheDocument();
     });
 
     it("핵심 프로젝트는 이름 앞 ⭐, 이름은 기본 보통 굵기이고 꾸밈으로 굵게", () => {
@@ -169,7 +181,38 @@ describe("EmbedReportView 상태별 보기·직접 편집한 줄", () => {
         expect(screen.getByText("고객 회의 완료")).toBeInTheDocument();
     });
 
-    it("편집기에서는 숨긴 줄도 보이고 직접 추가 표시가 붙는다", () => {
+    it("완료된 업무 줄은 가운데 취소선", () => {
+        render(<EmbedReportView tasks={[task({ id: 1, proj: "끝", status: "완료", content: "배포" })]} />);
+        expect(screen.getByText("배포").closest(".line-through")).not.toBeNull();
+    });
+
+    it("세부 항목이 완료면 그 줄만 취소선", () => {
+        render(
+            <EmbedReportView
+                tasks={[
+                    task({
+                        id: 1,
+                        content_items: [
+                            { text: "끝난 일", status: "완료" },
+                            { text: "하는 일", status: "진행중" },
+                        ] as BriefTask["content_items"],
+                    }),
+                ]}
+            />,
+        );
+        expect(screen.getByText("끝난 일").closest(".line-through")).not.toBeNull();
+        expect(screen.getByText("하는 일").closest(".line-through")).toBeNull();
+    });
+
+    it("줄 글자를 바꾸면 노션에는 바꾼 글자가 보이고, **굵게** 표기가 살아난다", () => {
+        const one = [task({ id: 1, content: "원래 글자" })];
+        const [first] = taskCardLines(one[0]);
+        render(<EmbedReportView tasks={one} styles={{ lines: { [lineStyleKey(1, first)]: { text: "보고용 **핵심** 문장" } } }} />);
+        expect(screen.queryByText("원래 글자")).not.toBeInTheDocument();
+        expect(screen.getByText("핵심").tagName).toBe("STRONG");
+    });
+
+    it("편집기에서는 숨긴 줄도 「숨김」 표시로 보이고, 추가한 줄에 따로 표시는 없다", () => {
         const one = [task({ id: 1, proj: "진행 프로젝트", content: "화면 작업" })];
         const [first] = taskCardLines(one[0]);
         render(
@@ -183,6 +226,8 @@ describe("EmbedReportView 상태별 보기·직접 편집한 줄", () => {
             />,
         );
         expect(screen.getByText("화면 작업")).toBeInTheDocument();
-        expect(screen.getByText("직접 추가")).toBeInTheDocument();
+        expect(screen.getByText("숨김")).toBeInTheDocument();
+        expect(screen.getByText("추가 내용")).toBeInTheDocument();
+        expect(screen.queryByText("직접 추가")).not.toBeInTheDocument();
     });
 });
