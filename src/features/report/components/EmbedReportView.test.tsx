@@ -1,8 +1,9 @@
+import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { BriefTask } from "@/features/report/briefCards";
 import { taskCardLines } from "@/features/report/briefCards";
-import { lineStyleKey, projectStyleKey } from "@/features/report/embedStyles";
+import { lineStyleKey, projectStyleKey, type EmbedStyles } from "@/features/report/embedStyles";
 import { EmbedReportView } from "./EmbedReportView";
 
 function task(overrides: Partial<BriefTask>): BriefTask {
@@ -111,16 +112,29 @@ describe("EmbedReportView 꾸밈", () => {
         expect(details?.open).toBe(false);
     });
 
-    it("편집 모드: 누르면 그 항목을 고른다", () => {
-        const selected: string[] = [];
-        const { container } = render(
-            <EmbedReportView tasks={one} edit={{ selectedKey: null, onSelect: (t) => selected.push(`${t.kind}:${t.key}`) }} />,
-        );
+    it("편집 모드: 줄을 누르면 그 자리에서 고치는 에디터가 열린다", async () => {
+        const { container } = render(<Harness tasks={one} />);
         expect(container.querySelector("details")).toBeNull();
-        fireEvent.click(screen.getByText("진행 프로젝트"));
         fireEvent.click(screen.getByText("배포 준비"));
-        expect(selected[0]).toBe("project:프로젝트|진행 프로젝트");
-        expect(selected[1]).toMatch(/^line:1:[0-9a-f]{8}$/);
+        expect(await screen.findByLabelText("업무 줄 고치기")).toHaveAttribute("contenteditable", "true");
+    });
+
+    it("편집 모드: ⋮⋮ 메뉴에서 줄 숨기기·프로젝트 배지를 바꾼다", () => {
+        render(<Harness tasks={one} />);
+        fireEvent.click(screen.getAllByRole("button", { name: "업무 줄 메뉴" })[0]);
+        fireEvent.click(screen.getByRole("switch", { name: "숨기기" }));
+        fireEvent.click(screen.getByRole("button", { name: "프로젝트 진행 프로젝트 메뉴" }));
+        fireEvent.click(screen.getByRole("button", { name: "New" }));
+        const styles = JSON.parse(screen.getByTestId("styles").textContent ?? "{}");
+        expect(Object.values(styles.lines)).toEqual([{ hidden: true }]);
+        expect(styles.projects["프로젝트|진행 프로젝트"]).toEqual({ badge: "new" });
+        expect(screen.getByText("숨김")).toBeInTheDocument();
+    });
+
+    it("편집 모드: + 줄 추가 를 누르면 빈 추가 줄 에디터가 열린다", async () => {
+        render(<Harness tasks={one} />);
+        fireEvent.click(screen.getByRole("button", { name: "+ 줄 추가" }));
+        expect(await screen.findByLabelText("추가 줄 고치기")).toBeInTheDocument();
     });
 
     it("편집 모드에서도 토글을 켠 프로젝트는 업무 목록이 접힌다", () => {
@@ -128,7 +142,7 @@ describe("EmbedReportView 꾸밈", () => {
             <EmbedReportView
                 tasks={one}
                 styles={{ projects: { [projectStyleKey({ type: "프로젝트", proj: "진행 프로젝트" })]: { toggle: true } } }}
-                edit={{ selectedKey: null, onSelect: () => {} }}
+                edit={{ update: () => {} }}
             />,
         );
         expect(screen.getByText("진행 프로젝트")).toBeInTheDocument();
@@ -172,13 +186,41 @@ describe("EmbedReportView 상태별 보기·직접 편집한 줄", () => {
                 tasks={one}
                 styles={{
                     lines: { [lineStyleKey(1, first)]: { hidden: true } },
-                    projects: { [projectStyleKey({ type: "프로젝트", proj: "진행 프로젝트" })]: { extra: [{ text: "고객 회의 완료", bold: true }] } },
+                    projects: {
+                        [projectStyleKey({ type: "프로젝트", proj: "진행 프로젝트" })]: {
+                            extra: [{ id: "a", runs: [{ t: "고객 회의 완료", b: true }, { t: " (내부)", h: true }] }],
+                        },
+                    },
                 }}
             />,
         );
         expect(screen.queryByText("화면 작업")).not.toBeInTheDocument();
         expect(screen.getByText("배포 준비")).toBeInTheDocument();
-        expect(screen.getByText("고객 회의 완료")).toBeInTheDocument();
+        expect(screen.getByText("고객 회의 완료")).toHaveClass("font-semibold");
+        // 숨김 조각은 노션에서 빠진다
+        expect(screen.queryByText("(내부)")).not.toBeInTheDocument();
+    });
+
+    it("추가 줄은 after 로 가리킨 줄 바로 뒤에 붙는다", () => {
+        const one = [task({ id: 1, proj: "P", content: "첫째\n둘째" })];
+        const [first] = taskCardLines(one[0]);
+        render(
+            <EmbedReportView
+                tasks={one}
+                styles={{
+                    projects: {
+                        [projectStyleKey({ type: "프로젝트", proj: "P" })]: {
+                            extra: [
+                                { id: "b", runs: [{ t: "첫째 다음의 다음" }], after: "x:a" },
+                                { id: "a", runs: [{ t: "첫째 다음" }], after: lineStyleKey(1, first) },
+                            ],
+                        },
+                    },
+                }}
+            />,
+        );
+        const items = screen.getAllByRole("listitem").map((li) => li.textContent);
+        expect(items).toEqual(["첫째", "첫째 다음", "첫째 다음의 다음", "둘째"]);
     });
 
     it("완료된 업무 줄은 가운데 취소선", () => {
@@ -204,12 +246,26 @@ describe("EmbedReportView 상태별 보기·직접 편집한 줄", () => {
         expect(screen.getByText("하는 일").closest(".line-through")).toBeNull();
     });
 
-    it("줄 글자를 바꾸면 노션에는 바꾼 글자가 보이고, **굵게** 표기가 살아난다", () => {
+    it("줄 글자를 바꾸면 노션에는 바꾼 글자·서식이 보인다 (B·I·U·S, 숨김은 빠짐)", () => {
         const one = [task({ id: 1, content: "원래 글자" })];
         const [first] = taskCardLines(one[0]);
-        render(<EmbedReportView tasks={one} styles={{ lines: { [lineStyleKey(1, first)]: { text: "보고용 **핵심** 문장" } } }} />);
+        render(
+            <EmbedReportView
+                tasks={one}
+                styles={{
+                    lines: {
+                        [lineStyleKey(1, first)]: {
+                            runs: [{ t: "보고용 " }, { t: "핵심", b: true, u: true }, { t: " 기울임", i: true }, { t: " 지움", s: true }, { t: " 비밀", h: true }],
+                        },
+                    },
+                }}
+            />,
+        );
         expect(screen.queryByText("원래 글자")).not.toBeInTheDocument();
-        expect(screen.getByText("핵심").tagName).toBe("STRONG");
+        expect(screen.getByText("핵심")).toHaveClass("font-semibold", "underline");
+        expect(screen.getByText("기울임")).toHaveClass("italic");
+        expect(screen.getByText("지움")).toHaveClass("line-through");
+        expect(screen.queryByText("비밀")).not.toBeInTheDocument();
     });
 
     it("편집기에서는 숨긴 줄도 「숨김」 표시로 보이고, 추가한 줄에 따로 표시는 없다", () => {
@@ -220,14 +276,30 @@ describe("EmbedReportView 상태별 보기·직접 편집한 줄", () => {
                 tasks={one}
                 styles={{
                     lines: { [lineStyleKey(1, first)]: { hidden: true } },
-                    projects: { [projectStyleKey({ type: "프로젝트", proj: "진행 프로젝트" })]: { extra: [{ text: "추가 내용" }] } },
+                    projects: {
+                        [projectStyleKey({ type: "프로젝트", proj: "진행 프로젝트" })]: {
+                            extra: [{ id: "a", runs: [{ t: "추가 내용" }, { t: " 숨긴 글자", h: true }] }],
+                        },
+                    },
                 }}
-                edit={{ selectedKey: null, onSelect: () => {} }}
+                edit={{ update: () => {} }}
             />,
         );
         expect(screen.getByText("화면 작업")).toBeInTheDocument();
         expect(screen.getByText("숨김")).toBeInTheDocument();
         expect(screen.getByText("추가 내용")).toBeInTheDocument();
-        expect(screen.queryByText("직접 추가")).not.toBeInTheDocument();
+        // 편집기에는 숨긴 글자가 흐린 점선으로 남는다
+        expect(screen.getByText("숨긴 글자")).toHaveClass("embed-hidden");
     });
 });
+
+/** 편집 모드 — 꾸밈 상태를 들고 화면에 JSON 으로도 보여 준다 */
+function Harness({ tasks: list }: { tasks: BriefTask[] }) {
+    const [styles, setStyles] = useState<EmbedStyles>({});
+    return (
+        <>
+            <EmbedReportView tasks={list} styles={styles} edit={{ update: setStyles }} />
+            <pre data-testid="styles">{JSON.stringify(styles)}</pre>
+        </>
+    );
+}

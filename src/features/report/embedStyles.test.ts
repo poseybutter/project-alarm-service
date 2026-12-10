@@ -11,7 +11,13 @@ import {
     parseEmbedStyles,
     projectStyleKey,
     setStyleEntry,
-    toggleBoldSelection,
+    normalizeRuns,
+    runsToPlain,
+    textToRuns,
+    visibleRuns,
+    arrangeExtraLines,
+    END_ANCHOR,
+    type ExtraLine,
 } from "./embedStyles";
 
 function task(overrides: Partial<BriefTask>): BriefTask {
@@ -138,30 +144,69 @@ describe("setStyleEntry·countStyledItems", () => {
 });
 
 describe("직접 편집한 줄 검사", () => {
-    it("추가 줄 — 공백·줄바꿈 정리, 빈 줄 제거, 숨기기 허용", () => {
+    it("추가 줄 — 글자 조각 정리(줄바꿈·앞뒤 공백·같은 서식 합치기), 빈 줄 제거, 위치·이모지", () => {
         const r = parseEmbedStyles({
-            projects: { p: { extra: [{ text: "  첫 줄\n이어짐 " }, { text: "   " }, { text: "굵게", bold: true }] } },
+            projects: {
+                p: {
+                    extra: [
+                        { id: "a", runs: [{ t: "  첫 줄\n" }, { t: "이어짐 " }, { t: "굵게", b: true }, { t: " 끝 " }], after: "1:abcdef01" },
+                        { id: "b", runs: [{ t: "   " }] },
+                        { id: "c", runs: [{ t: "숨김", h: true }], emoji: "🔥" },
+                    ],
+                },
+            },
             lines: { l: { hidden: true } },
         });
         expect(r).toEqual({
             ok: true,
-            styles: { projects: { p: { extra: [{ text: "첫 줄 이어짐" }, { text: "굵게", bold: true }] } }, lines: { l: { hidden: true } } },
+            styles: {
+                projects: {
+                    p: {
+                        extra: [
+                            { id: "a", runs: [{ t: "첫 줄 이어짐 " }, { t: "굵게", b: true }, { t: " 끝" }], after: "1:abcdef01" },
+                            { id: "c", runs: [{ t: "숨김", h: true }], emoji: "🔥" },
+                        ],
+                    },
+                },
+                lines: { l: { hidden: true } },
+            },
+        });
+    });
+
+    it("옛 형식 추가 줄({ text, bold })은 글자 조각으로 바꾼다", () => {
+        const r = parseEmbedStyles({ projects: { p: { extra: [{ text: "보고 **핵심**" }, { text: "전체 굵게", bold: true }] } } });
+        expect(r).toEqual({
+            ok: true,
+            styles: {
+                projects: {
+                    p: {
+                        extra: [
+                            { id: "l0", runs: [{ t: "보고 " }, { t: "핵심", b: true }] },
+                            { id: "l1", runs: [{ t: "전체 굵게", b: true }] },
+                        ],
+                    },
+                },
+            },
         });
     });
 
     it.each([
         ["배열이 아님", { projects: { p: { extra: "줄" } } }],
-        ["글자가 아님", { projects: { p: { extra: [{ text: 1 }] } } }],
-        ["알 수 없는 키", { projects: { p: { extra: [{ text: "a", color: "red" }] } } }],
-        ["너무 김", { projects: { p: { extra: [{ text: "가".repeat(301) }] } } }],
-        ["너무 많음", { projects: { p: { extra: Array.from({ length: 21 }, () => ({ text: "a" })) } } }],
+        ["글자가 아님", { projects: { p: { extra: [{ id: "a", runs: [{ t: 1 }] }] } } }],
+        ["알 수 없는 키", { projects: { p: { extra: [{ id: "a", runs: [{ t: "a" }], color: "red" }] } } }],
+        ["알 수 없는 서식", { projects: { p: { extra: [{ id: "a", runs: [{ t: "a", red: true }] }] } } }],
+        ["서식 값이 문자열", { lines: { l: { runs: [{ t: "a", b: "yes" }] } } }],
+        ["너무 김", { projects: { p: { extra: [{ id: "a", runs: [{ t: "가".repeat(301) }] }] } } }],
+        ["너무 많음", { projects: { p: { extra: Array.from({ length: 21 }, (_, i) => ({ id: `a${i}`, runs: [{ t: "a" }] })) } } }],
+        ["id 형식", { projects: { p: { extra: [{ id: "A B", runs: [{ t: "a" }] }] } } }],
+        ["id 중복", { projects: { p: { extra: [{ id: "a", runs: [{ t: "a" }] }, { id: "a", runs: [{ t: "b" }] }] } } }],
         ["숨기기가 문자열", { lines: { l: { hidden: "yes" } } }],
     ])("거부: %s", (_, input) => {
         expect(parseEmbedStyles(input).ok).toBe(false);
     });
 
     it("빈 추가 줄 목록은 항목을 지운다", () => {
-        expect(setStyleEntry({ projects: { p: { extra: [{ text: "a" }] } } }, "projects", "p", { extra: [] })).toEqual({});
+        expect(setStyleEntry({ projects: { p: { extra: [{ id: "a", runs: [{ t: "a" }] }] } } }, "projects", "p", { extra: [] })).toEqual({});
     });
 
     it("상태별 칸 키도 지금 항목으로 인정", () => {
@@ -169,33 +214,46 @@ describe("직접 편집한 줄 검사", () => {
     });
 });
 
-describe("줄 글자 바꾸기·고른 글자 굵게", () => {
-    it("줄 글자 — 정리해서 저장, 너무 길거나 글자가 아니면 거부", () => {
-        expect(parseEmbedStyles({ lines: { l: { text: "  보고용  " } } })).toEqual({ ok: true, styles: { lines: { l: { text: "보고용" } } } });
-        expect(parseEmbedStyles({ lines: { l: { text: "가".repeat(301) } } }).ok).toBe(false);
+describe("줄 글자 바꾸기 (글자 조각)", () => {
+    it("새 형식 runs — 정리해서 저장, 너무 길면 거부", () => {
+        expect(parseEmbedStyles({ lines: { l: { runs: [{ t: " 보고 " }, { t: "용", i: true, u: true }] } } })).toEqual({
+            ok: true,
+            styles: { lines: { l: { runs: [{ t: "보고 " }, { t: "용", i: true, u: true }] } } },
+        });
+        expect(parseEmbedStyles({ lines: { l: { runs: [{ t: "가".repeat(301) }] } } }).ok).toBe(false);
+        expect(parseEmbedStyles({ lines: { l: { runs: "보고" } } }).ok).toBe(false);
+    });
+
+    it("옛 형식 text(`**굵게**`)는 runs 로 바꿔 저장한다", () => {
+        expect(parseEmbedStyles({ lines: { l: { text: "  보고 **핵심** 문장  " } } })).toEqual({
+            ok: true,
+            styles: { lines: { l: { runs: [{ t: "보고 " }, { t: "핵심", b: true }, { t: " 문장" }] } } },
+        });
         expect(parseEmbedStyles({ lines: { l: { text: 3 } } }).ok).toBe(false);
     });
 
-    it("toggleBoldSelection — 고른 글자를 ** 로 감싸고, 다시 누르면 푼다", () => {
-        const on = toggleBoldSelection("오늘 배포 완료", 3, 5);
-        expect(on).toEqual({ value: "오늘 **배포** 완료", start: 5, end: 7 });
-        expect(toggleBoldSelection(on!.value, on!.start, on!.end)).toEqual({ value: "오늘 배포 완료", start: 3, end: 5 });
-        expect(toggleBoldSelection("오늘", 1, 1)).toBeNull();
+    it("normalizeRuns·visibleRuns·runsToPlain", () => {
+        const runs = normalizeRuns([{ t: "a" }, { t: "b" }, { t: "", b: true }, { t: "c", h: true }]);
+        expect(runs).toEqual([{ t: "ab" }, { t: "c", h: true }]);
+        expect(visibleRuns(runs)).toEqual([{ t: "ab" }]);
+        expect(runsToPlain(runs)).toBe("abc");
+        expect(textToRuns("**굵게**만")).toEqual([{ t: "굵게", b: true }, { t: "만" }]);
+    });
+});
+
+describe("arrangeExtraLines", () => {
+    const e = (id: string, after?: string): ExtraLine => ({ id, runs: [{ t: id }], ...(after ? { after } : {}) });
+
+    it("가리킨 줄 뒤에, 이어 붙인 줄은 그 뒤에, 위치 없는 줄은 끝에", () => {
+        const map = arrangeExtraLines(["k1", "k2"], [e("c", "x:b"), e("b", "k1"), e("z"), e("d", "k2")]);
+        expect(map.get("k1")?.map((x) => x.id)).toEqual(["b", "c"]);
+        expect(map.get("k2")?.map((x) => x.id)).toEqual(["d"]);
+        expect(map.get(END_ANCHOR)?.map((x) => x.id)).toEqual(["z"]);
     });
 
-    it("저장 뒤 다시 고칠 때 — 별표까지 고르거나 일부만 골라도 굵게가 풀린다", () => {
-        const saved = "오늘 **배포** 완료";
-        // 별표까지 포함해 고름
-        expect(toggleBoldSelection(saved, 3, 9)).toEqual({ value: "오늘 배포 완료", start: 3, end: 5 });
-        // 굵은 단어의 한 글자만 고름
-        expect(toggleBoldSelection(saved, 5, 6)?.value).toBe("오늘 배포 완료");
-        // 굵은 부분과 일반 글자를 함께 고름 → 푼다 (한 번 더 누르면 다시 굵게)
-        const off = toggleBoldSelection(saved, 3, 12)!;
-        expect(off.value).toBe("오늘 배포 완료");
-        expect(toggleBoldSelection(off.value, off.start, off.end)?.value).toBe("오늘 **배포 완료**");
-    });
-
-    it("굵게 구간이 여러 개면 걸친 것만 푼다", () => {
-        expect(toggleBoldSelection("**가** 나 **다**", 0, 5)?.value).toBe("가 나 **다**");
+    it("사라진 줄·자기 자신·서로 가리키는 고리는 끝으로", () => {
+        const map = arrangeExtraLines(["k1"], [e("a", "gone"), e("b", "x:b"), e("c", "x:d"), e("d", "x:c")]);
+        expect(map.get(END_ANCHOR)?.map((x) => x.id).sort()).toEqual(["a", "b", "c", "d"]);
+        expect(map.has("k1")).toBe(false);
     });
 });

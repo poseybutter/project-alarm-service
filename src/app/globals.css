@@ -372,3 +372,14 @@ textarea {
         animation: none;
     }
 }
+
+/* 리포트 임베드 편집기 한 줄 (src/features/report/components/EmbedLineEditor.tsx) */
+.embed-line-editor p {
+    margin: 0;
+}
+/* 노션에서 숨길 글자 — 편집기에만 흐린 점선으로 보인다 */
+.embed-hidden {
+    opacity: 0.45;
+    text-decoration: underline dashed;
+    text-underline-offset: 3px;
+}

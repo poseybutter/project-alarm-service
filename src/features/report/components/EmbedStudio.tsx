@@ -9,17 +9,13 @@ import {
     compactStyles,
     countStyledItems,
     mergePreviousStyles,
-    setStyleEntry,
     type EmbedStyles,
 } from "@/features/report/embedStyles";
 import EmbedLinkSection from "./EmbedLinkSection";
-import { EmbedReportView, type StyleTarget } from "./EmbedReportView";
-import EmbedStyleInspector from "./EmbedStyleInspector";
-
-const KIND_TO_MAP = { project: "projects", line: "lines", section: "sections" } as const;
+import { EmbedReportView } from "./EmbedReportView";
 
 /**
- * 임베드 모달 — 링크 관리 + 노션에 보일 화면을 그대로 미리 보며 꾸민다 (docs/adr/리포트-노션-임베드.md).
+ * 임베드 모달 — 링크 관리 + 노션에 보일 화면을 그대로 미리 보며 그 자리에서 고친다 (docs/adr/리포트-노션-임베드.md).
  * 이번 리포트 기간만 저장한다. 꾸밈은 임베드에만 보이고 업무 원본·앱 리포트 화면은 바뀌지 않는다.
  */
 export default function EmbedStudio({ teamId, onClose }: { teamId: string; onClose: () => void }) {
@@ -71,7 +67,6 @@ function Editor({
     const [styles, setStyles] = useState<EmbedStyles>(data.styles);
     const [savedStyles, setSavedStyles] = useState<EmbedStyles>(data.styles);
     const [updatedAt, setUpdatedAt] = useState<string | null>(data.updatedAt);
-    const [target, setTarget] = useState<StyleTarget | null>(null);
     const [saving, setSaving] = useState(false);
     const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string; conflict?: boolean } | null>(null);
     const dirty = JSON.stringify(compactStyles(styles)) !== JSON.stringify(compactStyles(savedStyles));
@@ -83,7 +78,10 @@ function Editor({
 
     useEffect(() => {
         function onKey(e: KeyboardEvent) {
-            if (e.key === "Escape") requestClose();
+            // 줄을 고치는 중이거나 ⋮⋮ 메뉴가 열려 있으면 Esc 는 그쪽이 쓴다
+            if (e.key !== "Escape" || e.defaultPrevented) return;
+            if (document.activeElement?.closest(".ProseMirror") || document.querySelector("[role=menu]")) return;
+            requestClose();
         }
         document.addEventListener("keydown", onKey);
         return () => document.removeEventListener("keydown", onKey);
@@ -123,10 +121,7 @@ function Editor({
         if (!countStyledItems(styles)) return;
         if (!window.confirm("이번 기간 꾸밈을 모두 지울까요? 저장해야 반영돼요.")) return;
         setStyles({});
-        setTarget(null);
     }
-
-    const selectedKey = target ? `${target.kind}:${target.key}` : null;
 
     return (
         <Shell
@@ -135,17 +130,6 @@ function Editor({
             onClose={requestClose}
             footer={
                 <div className="space-y-3">
-                    {target && (
-                        <div className="rounded-2xl border border-blue-100 bg-blue-50/40 p-4">
-                            <EmbedStyleInspector
-                                key={selectedKey}
-                                target={target}
-                                styles={styles}
-                                onClose={() => setTarget(null)}
-                                onChange={(value) => setStyles((s) => setStyleEntry(s, KIND_TO_MAP[target.kind], target.key, value))}
-                            />
-                        </div>
-                    )}
                     {message && (
                         <p className={`flex flex-wrap items-center gap-2 text-sm font-medium ${message.tone === "ok" ? "text-emerald-700" : "text-red-600"}`} role="status">
                             {message.text}
@@ -197,7 +181,7 @@ function Editor({
                     {data.tasks.length === 0 ? (
                         <p className="rounded-2xl bg-gray-50 py-12 text-center text-[15px] text-gray-400">이번 기간 업무가 없어요</p>
                     ) : (
-                        <EmbedReportView tasks={data.tasks} styles={styles} edit={{ selectedKey, onSelect: setTarget }} />
+                        <EmbedReportView tasks={data.tasks} styles={styles} edit={{ update: setStyles }} />
                     )}
                 </div>
             </div>
