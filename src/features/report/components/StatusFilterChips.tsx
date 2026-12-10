@@ -5,8 +5,8 @@ import { STATUS_BRIEF_GROUPS } from "@/features/report/briefCards";
 /** 상태 점 색 — 이모지 대신 쓰는 단색 표시 (리포트 화면·임베드 공용) */
 export const STATUS_DOT_COLOR: Record<string, string> = {
     진행중: "bg-blue-500",
-    "시작 전": "bg-stone-300",
-    대기: "bg-amber-400",
+    "시작 전": "bg-stone-400",
+    대기: "bg-amber-500",
     "지연/보류": "bg-red-500",
     완료: "bg-emerald-500",
 };

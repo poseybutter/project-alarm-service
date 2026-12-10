@@ -7,6 +7,7 @@ import {
     contentToCardHtml,
     countTasksByStatus,
     filterTasksByStatus,
+    summarizeProgress,
     isDoneTagged,
     isWeeklyReportTask,
     taskCardLines,
@@ -165,5 +166,21 @@ describe("filterTasksByStatus · countTasksByStatus", () => {
 
     it("상태별 개수 — 목록 밖 상태는 세지 않음", () => {
         expect(countTasksByStatus(tasks)).toEqual({ 진행중: 1, "시작 전": 0, 대기: 0, "지연/보류": 1, 완료: 1 });
+    });
+});
+
+describe("summarizeProgress", () => {
+    it("완료율은 업무 단위 반올림 %", () => {
+        const s = summarizeProgress([
+            task({ id: 1, status: "완료" }),
+            task({ id: 2, status: "완료" }),
+            task({ id: 3, status: "진행중" }),
+        ]);
+        expect(s).toMatchObject({ total: 3, done: 2, rate: 67 });
+        expect(s.counts["진행중"]).toBe(1);
+    });
+
+    it("업무가 없으면 0%", () => {
+        expect(summarizeProgress([])).toMatchObject({ total: 0, done: 0, rate: 0 });
     });
 });

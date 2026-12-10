@@ -61,3 +61,21 @@ describe("EmbedReportView 상태 필터", () => {
         expect(screen.queryByText("@담당자1")).not.toBeInTheDocument();
     });
 });
+
+describe("EmbedReportView 진행 요약", () => {
+    it("완료율과 완료 건수, 상태 비율 막대 라벨을 보여 준다", () => {
+        render(<EmbedReportView tasks={tasks} />);
+        expect(screen.getByText("33%")).toBeInTheDocument();
+        expect(screen.getByText(/3건 중/)).toBeInTheDocument();
+        expect(screen.getByRole("img", { name: /진행중 1건 33%.*지연\/보류 1건 33%.*완료 1건 33%/ })).toBeInTheDocument();
+    });
+
+    it("상태 카드를 누르면 「전체 보기」가 생기고 누르면 돌아온다", () => {
+        render(<EmbedReportView tasks={tasks} />);
+        expect(screen.queryByRole("button", { name: "전체 보기" })).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: /^진행중/ }));
+        expect(screen.queryByText("끝난 프로젝트")).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "전체 보기" }));
+        expect(screen.getByText("끝난 프로젝트")).toBeInTheDocument();
+    });
+});

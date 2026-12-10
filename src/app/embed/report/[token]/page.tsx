@@ -60,9 +60,7 @@ export default async function EmbedReportPage(props: { params: Promise<{ token: 
                     <p className="text-sm font-semibold text-gray-500">{formatPeriod(report.from, report.to)}</p>
                     <h1 className="mt-0.5 text-[22px] font-bold tracking-tight">{report.teamName} 주간 리포트</h1>
                 </div>
-                <p className="text-[13px] text-gray-400">
-                    {renderedAt} 기준 · 총 <span className="tabular-nums">{report.tasks.length}</span>건
-                </p>
+                <p className="text-[13px] text-gray-400">{renderedAt} 기준</p>
             </header>
 
             {report.tasks.length === 0 ? (

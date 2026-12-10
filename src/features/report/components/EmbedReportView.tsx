@@ -6,19 +6,21 @@ import {
     buildBriefProjects,
     buildBriefSections,
     cardStatusTagColor,
-    countTasksByStatus,
     filterTasksByStatus,
     isDoneTagged,
+    summarizeProgress,
     taskCardLines,
     type BriefProject,
     type BriefSectionView,
     type BriefTask,
     type CardLine,
 } from "@/features/report/briefCards";
-import StatusFilterChips, { STATUS_DOT_COLOR } from "./StatusFilterChips";
+import ProgressOverview, { SectionProgress } from "./ProgressOverview";
+import { STATUS_DOT_COLOR } from "./StatusFilterChips";
 
 /**
  * 노션 임베드 업무 카드 화면 (docs/adr/리포트-노션-임베드.md)
+ * - 맨 위 진행 요약(완료율·상태 비율·상태 카드)으로 진행 상황을 먼저 보여 주고, 상태 카드가 곧 필터다
  * - 카테고리별·담당자별 전환과 상태 필터는 브라우저 안에서만 한다 (요청·레이트리밋 없음)
  * - iframe 폭(노션 블록 폭)이 넓으면 칸을 나란히, 좁으면 한 줄로 떨어뜨린다
  * - 줄은 React 요소로 그린다 — HTML 문자열을 넣지 않는다
@@ -49,6 +51,7 @@ export function EmbedReportView({ tasks }: { tasks: BriefTask[] }) {
 
     return (
         <div className="space-y-4">
+            <ProgressOverview progress={summarizeProgress(tasks)} selected={statuses} onChange={setStatuses} />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
                 <div className="inline-flex rounded-xl bg-gray-100 p-1" role="group" aria-label="보기 기준">
                     {VIEWS.map((v) => (
@@ -65,7 +68,11 @@ export function EmbedReportView({ tasks }: { tasks: BriefTask[] }) {
                         </button>
                     ))}
                 </div>
-                <StatusFilterChips size="md" selected={statuses} counts={countTasksByStatus(tasks)} onChange={setStatuses} />
+                {statuses.length > 0 && (
+                    <p className="text-[15px] text-gray-500">
+                        <span className="font-semibold text-gray-800">{statuses.join(", ")}</span>만 보는 중
+                    </p>
+                )}
             </div>
 
             {sections.length === 0 ? (
@@ -74,9 +81,11 @@ export function EmbedReportView({ tasks }: { tasks: BriefTask[] }) {
                 <div className="grid items-start gap-4 md:grid-cols-2">
                     {sections.map((section) => (
                         <section key={section.key} className="rounded-2xl bg-gray-50 p-2">
-                            <h2 className="flex items-baseline gap-2 px-3 pb-2 pt-3">
+                            <h2 className="flex items-center gap-2 px-3 pb-2 pt-3">
                                 <span className="text-[17px] font-bold text-gray-900">{section.label}</span>
                                 <span className="text-[15px] font-semibold tabular-nums text-gray-400">{section.tasks.length}</span>
+                                {/* 필터 중에는 칸 완료율이 고른 상태 기준이라 헷갈려 숨긴다 */}
+                                {statuses.length === 0 && <SectionProgress progress={summarizeProgress(section.tasks)} />}
                             </h2>
                             <StatusGroups projects={buildBriefProjects(section.tasks)} />
                         </section>

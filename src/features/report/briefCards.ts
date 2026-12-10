@@ -225,6 +225,14 @@ export function countTasksByStatus(tasks: Pick<Task, "status">[]): Record<string
     return counts;
 }
 
+/** 진행 요약 — 업무 단위 완료율(반올림 %)과 상태별 수. 목록 밖 상태는 total 에만 들어간다 */
+export function summarizeProgress(tasks: Pick<Task, "status">[]) {
+    const counts = countTasksByStatus(tasks);
+    const total = tasks.length;
+    const done = counts["완료"] ?? 0;
+    return { total, done, rate: total > 0 ? Math.round((done / total) * 100) : 0, counts };
+}
+
 /** 임베드 화면 묶음 기준 — 카테고리별(리포트 화면과 같음) · 담당자별 */
 export type BriefSectionView = "type" | "member";
 
