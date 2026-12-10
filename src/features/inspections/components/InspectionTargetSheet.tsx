@@ -4,13 +4,11 @@ import type { InspectionTarget, TargetStatusInput } from "@/features/inspections
 import { INSPECTION_STATUS_STYLES } from "@/features/inspections/inspectionStatus";
 import BottomSheet from "./BottomSheet";
 import InspectionStatusForm from "./InspectionStatusForm";
-import ProjectInspectionHistory from "./ProjectInspectionHistory";
 
 const FORM_ID = "inspection-target-form";
 
-/** 대상 하나의 상태·점검일·메모 + 이 프로젝트의 점검 이력 */
+/** 대상 하나의 상태·점검일·메모 */
 export default function InspectionTargetSheet({
-    teamId,
     inspectionName,
     projectName,
     target,
@@ -21,7 +19,6 @@ export default function InspectionTargetSheet({
     onRemove,
     onClose,
 }: {
-    teamId: string | null;
     inspectionName: string;
     projectName: string;
     target: InspectionTarget;
@@ -98,7 +95,6 @@ export default function InspectionTargetSheet({
                     마지막 변경 {target.updated_at.slice(0, 10)} · {target.updated_by_name}
                 </p>
             )}
-            <ProjectInspectionHistory teamId={teamId} projectId={target.project_id} className="mt-6" />
         </BottomSheet>
     );
 }

@@ -5,7 +5,6 @@ import {
     deleteInspectionTargets,
     fetchInspections,
     fetchInspectionTargets,
-    fetchProjectInspectionLogs,
     insertInspection,
     insertInspectionTargets,
     setInspectionClosed,
@@ -16,8 +15,6 @@ import {
 const inspectionsKey = (teamId: string | null) => ["inspections", teamId] as const;
 const targetsKey = (teamId: string | null, inspectionId: number | null) =>
     ["inspections", teamId, "targets", inspectionId] as const;
-// 이력은 대상 변경마다 트리거가 쌓으므로 대상 mutation 에서 함께 무효화
-const logsKeyPrefix = (teamId: string | null) => ["inspections", teamId, "logs"] as const;
 
 export function useInspectionsQuery(teamId: string | null) {
     return useQuery({
@@ -32,14 +29,6 @@ export function useInspectionTargetsQuery(teamId: string | null, inspectionId: n
         queryKey: targetsKey(teamId, inspectionId),
         queryFn: () => fetchInspectionTargets(teamId!, inspectionId!),
         enabled: Boolean(teamId && inspectionId),
-    });
-}
-
-export function useProjectInspectionLogsQuery(teamId: string | null, projectId: number) {
-    return useQuery({
-        queryKey: [...logsKeyPrefix(teamId), projectId] as const,
-        queryFn: () => fetchProjectInspectionLogs(teamId!, projectId),
-        enabled: Boolean(teamId),
     });
 }
 
@@ -62,11 +51,7 @@ export function useCloseInspectionMutation(teamId: string | null) {
 /** 대상 추가·상태 변경·삭제 */
 export function useInspectionTargetMutations(teamId: string | null) {
     const queryClient = useQueryClient();
-    const invalidate = () =>
-        Promise.all([
-            queryClient.invalidateQueries({ queryKey: ["inspections", teamId, "targets"] }),
-            queryClient.invalidateQueries({ queryKey: logsKeyPrefix(teamId) }),
-        ]);
+    const invalidate = () => queryClient.invalidateQueries({ queryKey: ["inspections", teamId, "targets"] });
 
     const add = useMutation({
         mutationFn: ({ inspectionId: id, projectIds }: { inspectionId: number; projectIds: number[] }) =>

@@ -2,6 +2,7 @@ import { supabase } from "@/infrastructure/supabase/client";
 import type { InspectionStatus } from "@/features/inspections/inspectionStatus";
 
 // 쓰기 주체·팀·시각은 DB 트리거가 채운다 (db/V93) — 여기서 보내지 않는다
+// 변경 이력(project_inspection_logs)도 트리거가 기록한다. 화면에서는 읽지 않는다
 
 export type Inspection = {
     id: number;
@@ -25,19 +26,6 @@ export type InspectionTarget = {
     updated_at: string;
 };
 
-export type InspectionLog = {
-    id: number;
-    inspection_id: number;
-    project_id: number;
-    from_status: InspectionStatus | null;
-    to_status: InspectionStatus;
-    checked_at: string | null;
-    note: string | null;
-    changed_by_name: string | null;
-    changed_at: string;
-    project_inspections: { name: string } | null;
-};
-
 /** 팀 점검 항목 (최신순) */
 export async function fetchInspections(teamId: string): Promise<Inspection[]> {
     const { data, error } = await supabase
@@ -57,19 +45,6 @@ export async function fetchInspectionTargets(teamId: string, inspectionId: numbe
         .eq("inspection_id", inspectionId);
     if (error) throw error;
     return (data as InspectionTarget[]) ?? [];
-}
-
-/** 프로젝트 점검 이력 (최신순) */
-export async function fetchProjectInspectionLogs(teamId: string, projectId: number): Promise<InspectionLog[]> {
-    const { data, error } = await supabase
-        .from("project_inspection_logs")
-        .select("*, project_inspections(name)")
-        .eq("team_id", teamId)
-        .eq("project_id", projectId)
-        .order("changed_at", { ascending: false })
-        .limit(50);
-    if (error) throw error;
-    return (data as InspectionLog[]) ?? [];
 }
 
 export async function insertInspection(teamId: string, name: string): Promise<Inspection> {
