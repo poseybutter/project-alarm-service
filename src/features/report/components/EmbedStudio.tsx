@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/shared/api/client";
@@ -33,9 +33,25 @@ export default function EmbedStudio({ teamId, onClose }: { teamId: string; onClo
         // 편집 중 창 전환으로 다시 불러와 작업이 덮이지 않게
         refetchOnWindowFocus: false,
     });
+    // 바깥 클릭으로 닫기 — 편집 중이면 Editor 가 저장 확인이 붙은 닫기로 바꿔 둔다
+    const closeRef = useRef(onClose);
+    // 글자를 드래그하다 바깥에서 손을 뗀 경우는 닫지 않는다 (누른 곳·뗀 곳 모두 바깥일 때만)
+    const pressedOutside = useRef(false);
 
     return createPortal(
-        <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/40 sm:p-4" role="dialog" aria-modal="true" aria-label="임베드">
+        <div
+            className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/40 sm:p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="임베드"
+            onMouseDown={(e) => {
+                pressedOutside.current = e.target === e.currentTarget;
+            }}
+            onClick={(e) => {
+                if (pressedOutside.current && e.target === e.currentTarget) closeRef.current();
+                pressedOutside.current = false;
+            }}
+        >
             <div className="flex w-full max-w-6xl flex-col overflow-hidden bg-white sm:rounded-2xl" style={{ fontFamily: '"Pretendard Variable", Pretendard, "SUIT Variable", system-ui, sans-serif' }}>
                 {isLoading ? (
                     <Shell title="임베드" onClose={onClose}>
@@ -52,7 +68,7 @@ export default function EmbedStudio({ teamId, onClose }: { teamId: string; onClo
                     </Shell>
                 ) : (
                     // 다시 불러오면(충돌 후) 편집 상태를 새 값으로 초기화
-                    <Editor key={data.updatedAt ?? "new"} teamId={teamId} data={data} onClose={onClose} onReload={() => void refetch()} />
+                    <Editor key={data.updatedAt ?? "new"} teamId={teamId} data={data} onClose={onClose} onReload={() => void refetch()} closeRef={closeRef} />
                 )}
             </div>
         </div>,
@@ -65,11 +81,14 @@ function Editor({
     data,
     onClose,
     onReload,
+    closeRef,
 }: {
     teamId: string;
     data: EmbedStudioData;
     onClose: () => void;
     onReload: () => void;
+    /** 바깥 클릭 닫기에 저장 확인을 붙인다 */
+    closeRef: MutableRefObject<() => void>;
 }) {
     const queryClient = useQueryClient();
     // 꾸밈 + 실행 취소 목록 (embedHistory)
@@ -86,6 +105,13 @@ function Editor({
         if (dirty && !window.confirm("저장하지 않은 꾸밈이 있어요. 닫을까요?")) return;
         onClose();
     }
+
+    useEffect(() => {
+        closeRef.current = requestClose;
+        return () => {
+            closeRef.current = onClose;
+        };
+    });
 
     useEffect(() => {
         function onKey(e: KeyboardEvent) {
