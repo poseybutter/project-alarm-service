@@ -53,6 +53,8 @@ import InspectionSelectionBar from "@/features/inspections/components/Inspection
 import InspectionTargetBadge from "@/features/inspections/components/InspectionTargetBadge";
 import InspectionTargetSheet from "@/features/inspections/components/InspectionTargetSheet";
 import ProjectInspectionHistory from "@/features/inspections/components/ProjectInspectionHistory";
+import SheetExportButton from "@/features/projectExport/components/SheetExportButton";
+import { buildExportSheets } from "@/features/projectExport/projectSheetExport";
 import {
     useProjectFields,
     ProjectFieldsApiError,
@@ -1776,6 +1778,14 @@ export default function ManagePage() {
                                     보관함{!showArchived && ` ${projects.filter((p) => p.is_archived).length}`}
                                 </button>
                                 <span className="text-xs text-stone-400 ml-auto">{filteredProjects.length}개</span>
+                                <SheetExportButton
+                                    buildSheets={() =>
+                                        buildExportSheets(filteredProjects, selectedInspection ? targetByProject : undefined)
+                                    }
+                                    inspectionName={selectedInspection?.name ?? null}
+                                    today={inspectionToday}
+                                    disabled={filteredProjects.length === 0}
+                                />
                                 {/* 더보기 */}
                                 {teamId === LEGACY_MAINTENANCE_TEAM_ID && (
                                     <div className="relative">
