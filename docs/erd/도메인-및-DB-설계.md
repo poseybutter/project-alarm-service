@@ -1,9 +1,9 @@
 # 도메인 및 DB 설계
 
-> 버전 : v0.1.7\
+> 버전 : v0.1.8\
 > 수정일 : 2026.12.11
 
-운영 DB `public` 스키마를 2026.11.02 에 조회한 결과에, 이후 운영에 적용한 V75~V94 를 마이그레이션 파일 기준으로 반영했습니다. V75 이후 운영 DB 를 다시 조회하지는 않았습니다. 대상은 컬럼·제약·인덱스·RLS·정책·함수 시그니처이며, 함수 본문과 뷰·트리거 연결은 조회하지 않았습니다.
+운영 DB `public` 스키마를 2026.11.02 에 조회한 결과에, 이후 운영에 적용한 V75~V95 를 마이그레이션 파일 기준으로 반영했습니다. V75 이후 운영 DB 를 다시 조회하지는 않았습니다. 대상은 컬럼·제약·인덱스·RLS·정책·함수 시그니처이며, 함수 본문과 뷰·트리거 연결은 조회하지 않았습니다.
 `db/` 는 V11 부터 있어 초기 테이블의 `CREATE TABLE` 이 없으므로 현재 구조는 이 문서를 먼저 봅니다. `src/shared/server/db-docs-sync.test.ts` 가 `db/` 에서 만든 테이블이 3장 목록에 있는지 검사합니다.
 
 ## 1. 공통 규칙
@@ -70,6 +70,8 @@ erDiagram
     profiles |o--o{ report_embed_tokens : issues
     teams ||--o{ report_embed_styles : decorates
     profiles |o--o{ report_embed_styles : edits
+    teams ||--o{ report_embed_snapshots : freezes
+    profiles |o--o{ report_embed_snapshots : retakes
     teams ||--o{ project_inspections : scopes
     project_inspections ||--o{ project_inspection_targets : targets
     projects ||--o{ project_inspection_targets : inspected
@@ -127,6 +129,7 @@ erDiagram
 | `briefing_tasks` | 업무·보고 | 7 | 주간 보고에 넣은 업무별 편집본. V88 부터 앱이 쓰지 않음 |
 | `report_embed_tokens` | 업무·보고 | 9 | 노션 임베드용 팀 리포트 토큰(해시). 주별 링크(기간). V91·V94 |
 | `report_embed_styles` | 업무·보고 | 5 | 노션 임베드 꾸밈(팀 × 리포트 기간, 그 주 저장분이 없으면 앞선 주를 이어받음). V92 |
+| `report_embed_snapshots` | 업무·보고 | 6 | 노션 임베드 끝난 기간 저장본(팀 × 리포트 기간 업무 카드). V95 |
 | `project_inspections` | 업무·보고 | 7 | 프로젝트 점검 항목(일회성). V93 |
 | `project_inspection_targets` | 업무·보고 | 9 | 점검 항목별 대상 프로젝트와 상태·점검일. V93 |
 | `project_inspection_logs` | 업무·보고 | 11 | 점검 상태·점검일·메모 변경 이력(트리거 기록). V93 |
@@ -653,7 +656,7 @@ erDiagram
 - FK: `team_id` → `teams.id` (CASCADE) · `created_by` → `profiles.id` (SET NULL)
 - UNIQUE: `token_hash` · `team_id` WHERE `revoked_at IS NULL AND period_start IS NULL` (자동 링크 팀당 1개) · `(team_id, period_start)` WHERE `revoked_at IS NULL AND period_start IS NOT NULL` (주별 링크 팀 × 주당 1개) — V94 가 V91 의 팀당 1개 인덱스를 바꿈
 - CHECK: `token_hash` 는 SHA-256 hex 64자 · 기간은 둘 다 비거나 둘 다 있고 `period_start ≤ period_end`, 14일 이내
-- 비고: 원문 토큰은 저장하지 않습니다. 발급·폐기·`last_used_at` 기록은 서버가 service role 로 합니다. 리포트 모듈 가드는 없고 임베드 페이지가 모듈을 확인합니다. 기간이 있는 링크는 그 주에 고정되어 열 때마다 그 주의 최신 업무를 보여 주고, 기간이 없는 행은 V94 이전에 만든 "이번 기간(자동)" 링크입니다. 새 발급은 주별로만 합니다
+- 비고: 원문 토큰은 저장하지 않습니다. 발급·폐기·`last_used_at` 기록은 서버가 service role 로 합니다. 리포트 모듈 가드는 없고 임베드 페이지가 모듈을 확인합니다. 기간이 있는 링크는 그 주에 고정되어, 진행 중인 주는 열 때마다 그 주의 최신 업무를, 회의날이 지난 주는 저장본(`report_embed_snapshots`, V95)을 보여 주고, 기간이 없는 행은 V94 이전에 만든 "이번 기간(자동)" 링크입니다. 새 발급은 주별로만 합니다
 
 #### report_embed_styles — 노션 임베드 꾸밈 (V92)
 
@@ -669,6 +672,22 @@ erDiagram
 - FK: `team_id` → `teams.id` (CASCADE) · `updated_by` → `profiles.id` (SET NULL)
 - CHECK: `styles` 는 JSON 객체, 64KB 이하
 - 비고: 팀 관리자가 리포트 화면 모달에서 꾸민 배지·굵게·이모지·토글입니다. 노션 임베드에만 보이고 업무 원본은 바꾸지 않습니다. 형식은 앱 서버가 검사하고 저장은 서버가 service role 로 합니다
+
+#### report_embed_snapshots — 노션 임베드 끝난 기간 저장본 (V95)
+
+| 컬럼 | 타입 | NULL | 기본값 |
+| --- | --- | --- | --- |
+| team_id | text | N |  |
+| period_start | date | N |  |
+| period_end | date | N |  |
+| tasks | jsonb | N | `[]` |
+| taken_by | uuid | Y |  |
+| taken_at | timestamptz | N | `now()` |
+
+- PK: `team_id` · `period_start`
+- FK: `team_id` → `teams.id` (CASCADE) · `taken_by` → `profiles.id` (SET NULL)
+- CHECK: `period_start ≤ period_end`, 14일 이내 · `tasks` 는 JSON 배열, 2MB 이하
+- 비고: 업무 상태 이력이 없어서, 회의날이 지난 기간의 임베드 업무 카드를 저장해 둡니다. 크론(매일 00:05 KST)이 가장 최근에 끝난 기간을 없을 때만 저장하고(`taken_by` null), 팀 관리자가 「지금 상태로 다시 저장」으로 덮어씁니다. 저장은 서버가 service role 로 합니다. 리포트 모듈 가드는 없고 임베드 페이지가 모듈을 확인합니다
 
 #### project_inspections — 프로젝트 점검 항목 (V93)
 
@@ -1180,6 +1199,7 @@ V87 이 `agent_*` 테이블 10개(`agent_team_webhooks` 제외)의 `team_id` 기
 | `briefing_tasks` | 활성 팀원 | 정책 없음 (V88 이 삭제. V76 이 `team_id = 'ud2'` 레거시 정책 제거) |
 | `report_embed_tokens` | 팀 관리자 (V91) | 정책 없음 (service role API 경유) |
 | `report_embed_styles` | 팀 관리자 (V92) | 정책 없음 (service role API 경유) |
+| `report_embed_snapshots` | 팀 관리자 (V95) | 정책 없음 (service role 크론·API 경유) |
 | `project_inspections` | 활성 팀원 (V93) | 팀 writer (추가·수정). 삭제 권한 없음 (종료로 대체) |
 | `project_inspection_targets` | 활성 팀원 (V93) | 팀 writer (추가·수정·삭제) |
 | `project_inspection_logs` | 활성 팀원 (V93) | 정책 없음 (트리거 기록) |

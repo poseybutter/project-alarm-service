@@ -1,6 +1,6 @@
 # API 명세서
 
-> 버전 : v0.1.6\
+> 버전 : v0.1.7\
 > 수정일 : 2026.12.11
 
 `src/app/api/**/route.ts` 기준 현재 동작입니다. 라우트를 바꾸면 같은 PR 에서 고칩니다. `api-docs-sync.test.ts` 가 총괄표·상세 절을 실제 핸들러와 대조합니다.
@@ -49,6 +49,7 @@
 | `/api/seasons/close` | `59 14 * * *` | 매일 23:59 |
 | `/api/players/reset-exp?type=monthly` | `1 15 * * *` | 매일 00:01 |
 | `/api/players/reset-exp?type=weekly` | `1 15 * * *` | 매일 00:01 |
+| `/api/report-embed/snapshots` | `5 15 * * *` | 매일 00:05 |
 
 - 아침 브리핑의 `run` 쿼리는 크론 항목을 구분하는 값이며 핸들러는 읽지 않습니다. 재시도 실행도 같은 처리를 하므로 발송 시각이 지났는데 아직 받지 못한 멤버(앞선 실행이 시간 예산으로 건너뛴 멤버 포함)에게 보내고, 이미 보낸 멤버는 발송 이력으로 건너뜁니다.
 - 크론 표현식(UTC)으로는 KST 날짜를 지정할 수 없어 `reset-exp` 는 매일 호출됩니다. 핸들러가 `monthly` 는 KST 1일, `weekly` 는 KST 일요일(`CALENDAR_WEEK_START_DOW`)에만 초기화하고, 그 밖의 날은 `200` + `skipped: true` 로 끝냅니다.
@@ -116,6 +117,7 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 | GET | `/api/team-context` | 현재 팀 컨텍스트 조회 | 로그인 세션 `getServerUser`, 활성 프로필과 활성 팀 소속 필요 | 팀·프로젝트 업무 |
 | PUT | `/api/team-context` | 현재 팀 전환 | 로그인 세션 `getServerUser`, 활성 프로필과 대상 팀의 활성 소속 필요 | 팀·프로젝트 업무 |
 | GET | `/api/players/reset-exp` | 월간·주간 EXP 초기화 (크론) | `Authorization: Bearer <크론 시크릿>` `isCronAuthorized`. 시크릿 미… | 크론 배치 |
+| GET | `/api/report-embed/snapshots` | 끝난 리포트 기간 임베드 저장본 저장 (크론) | `Authorization: Bearer <크론 시크릿>` `isCronAuthorized`. 시크릿 미… | 크론 배치 |
 | GET | `/api/seasons/close` | 활성 시즌 종료 (크론) | `Authorization: Bearer <크론 시크릿>` `isCronAuthorized`. 시크릿 미… | 크론 배치 |
 | POST | `/api/seasons/close` | 활성 시즌 종료 | `Authorization: Bearer <크론 시크릿>` `isCronAuthorized`. 시크릿 미… | 크론 배치 |
 | GET | `/api/admin/bootstrap` | 관리자 세션 정보 조회 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "admin.read")`. … | 관리자 |
@@ -126,6 +128,7 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 | POST | `/api/admin/members` | 다른 팀에 구성원 소속 추가 | 쿠키 세션 + 관리자 세션 `requireAdminSession(teamId, "members.manag… | 관리자 |
 | PATCH | `/api/admin/members` | 구성원 순서·계정 상태·소속 변경 | 쿠키 세션 + 모드별 관리자 세션. | 관리자 |
 | DELETE | `/api/admin/members` | 팀 소속 제거 | 쿠키 세션 + 관리자 세션 `requireAdminSession(teamId, "members.manag… | 관리자 |
+| POST | `/api/admin/report-embed-snapshot` | 리포트 노션 임베드 저장본 다시 저장 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")… | 관리자 |
 | GET | `/api/admin/report-embed-styles` | 리포트 노션 임베드 꾸밈 조회 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")… | 관리자 |
 | PUT | `/api/admin/report-embed-styles` | 리포트 노션 임베드 꾸밈 저장 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")… | 관리자 |
 | GET | `/api/admin/report-embed-token` | 리포트 노션 임베드 주별 링크 목록 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")… | 관리자 |
@@ -908,6 +911,24 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 
 - 관련 테이블·RPC: `teams`, `players`, `reset_team_week_exp`, `consume_rate_limit`
 
+### GET /api/report-embed/snapshots — 끝난 리포트 기간 임베드 저장본 저장 (크론)
+
+- 인증: `Authorization: Bearer <크론 시크릿>` `isCronAuthorized`. 시크릿 미설정 시 개발 환경에서만 통과, 프로덕션은 거부
+- 레이트리밋: 라우트 전체 5회/5분, 공유 카운터. 카운터 장애 시 통과
+- 설명: 크론이 매일 00:05(KST) 호출합니다(0.4 참고). 활성 팀마다 **가장 최근에 끝난 리포트 기간**(offset -1, 회의날이 어제 이전인 기간)의 임베드 업무 카드를 지금 상태로 `report_embed_snapshots`(db/V95)에 저장합니다. 이미 저장본이 있으면 건드리지 않아서 여러 번 돌아도 처음 저장본이 남고, 하루 빠지면 다음 날 채웁니다. 보관된 팀·리포트 모듈 꺼진 팀은 건너뜁니다. 한 팀이 실패해도 나머지 팀은 계속 저장하고, 실패한 팀이 있으면 `500` 으로 응답합니다. 기준은 [ADR](../adr/리포트-노션-임베드.md).
+- 요청 본문: 없음
+- 성공 응답: `200` + `{ results: { [teamId]: "saved:<기간 시작>" | "exists:<기간 시작>" | "unavailable" }, failed: [] }`
+- 오류:
+
+| HTTP | 조건 | message |
+| --- | --- | --- |
+| 401 | 크론 인증 실패 | `error: "Unauthorized"` |
+| 429 | 레이트리밋 초과 (`Retry-After` 헤더) | `요청이 너무 많습니다. 잠시 후 다시 시도해주세요.` |
+| 500 | 팀 목록 조회 실패 | `error: "팀 목록을 읽지 못했어요"` |
+| 500 | 일부 팀 저장 실패 (나머지 팀은 처리됨) | `{ results, failed: string[] }` |
+
+- 관련 테이블·RPC: `teams`, `team_modules`, `team_memberships`, `tasks`, `report_embed_snapshots`, `consume_rate_limit`
+
 ### GET /api/seasons/close — 활성 시즌 종료 (크론)
 
 - 인증: `Authorization: Bearer <크론 시크릿>` `isCronAuthorized`. 시크릿 미설정 시 개발 환경에서만 통과, 프로덕션은 거부
@@ -1211,6 +1232,35 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 
 - 관련 테이블·RPC: profiles, team_memberships, roles, role_permissions, organization_admins, teams, admin_remove_team_membership
 
+### POST /api/admin/report-embed-snapshot — 리포트 노션 임베드 저장본 다시 저장
+
+- 인증: 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")`. `team` 필수.
+- 설명: 회의날이 지난 `offset` 주의 임베드 저장본(`report_embed_snapshots`, db/V95)을 지금 업무 상태로 덮어쓴다. 저장본이 없으면 새로 만든다. 회의 뒤 정정할 게 있을 때 리포트 화면 「임베드」 모달에서 쓴다. 진행 중인 기간(회의날 당일 포함)은 저장하지 않는다. 노션 회의록에 보이는 내용이 바뀌므로 감사 로그 `report_embed_snapshot.retaken` 을 남긴다. 꾸밈(`report_embed_styles`)은 바꾸지 않는다. 기준은 [ADR](../adr/리포트-노션-임베드.md).
+- 레이트리밋: 사용자 이메일 기준 1분 10회
+
+| Query | 필수 | 타입 | 의미 |
+| --- | --- | --- | --- |
+| team | 예 | string | 대상 팀 ID. 앞뒤 공백 제거 |
+| offset | 아니요 | integer | 이번 주 0, 지난주 -1 … (-52~4, 기본 0 — 이번 주는 진행 중이라 400) |
+
+- 요청 본문: 없음
+- 성공 응답: `201` + `{ takenAt: string, period: { from, to } }` (`Cache-Control: no-store`)
+- 오류: (413·429 외 모든 행 `{ message, requestId }`)
+
+| HTTP | 조건 | message |
+| --- | --- | --- |
+| 400 | `team` 없음 | `팀을 선택해 주세요.` |
+| 400 | `offset` 이 정수가 아니거나 범위 밖 | `주 선택이 올바르지 않습니다.` |
+| 400 | 진행 중인 기간 | `아직 진행 중인 기간이에요. 회의날이 지나면 저장돼요.` |
+| 401 | 세션이 없거나 사용자 이메일 없음 | `로그인이 필요합니다.` |
+| 403 | 관리자 세션·권한 (꾸밈 조회와 같음) | `GET /api/admin/report-embed-styles` 표 참고 |
+| 403 | 리포트 모듈 꺼짐 또는 보관된 팀 | `리포트 기능이 꺼져 있거나 보관된 팀이에요.` |
+| 413 | 업무 카드가 2MB 를 넘음 | `이 기간 업무가 너무 많아 저장본을 만들 수 없어요.` (`{ message }`) |
+| 429 | 레이트리밋 초과 (`Retry-After` 헤더) | `요청이 너무 많습니다. 잠시 후 다시 시도해주세요.` |
+| 500 | 그 외 예외 (DB 오류 등) | `관리자 요청을 처리하지 못했습니다.` |
+
+- 관련 테이블·RPC: profiles, team_memberships, roles, role_permissions, organization_admins, teams, team_modules, tasks, report_embed_snapshots, admin_audit_logs, consume_rate_limit
+
 ### GET /api/admin/report-embed-styles — 리포트 노션 임베드 꾸밈 조회
 
 - 인증: 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")`. `team` 필수.
@@ -1222,7 +1272,7 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 | offset | 아니요 | integer | 이번 주 0, 지난주 -1 … (-52~4, 기본 0) |
 
 - 요청 본문: 없음
-- 성공 응답: `200` + `{ teamName, period: { from, to }, tasks: BriefTask[], memberOrder: string[], styles, updatedAt: string | null, previous: { from, styles } | null }` (`Cache-Control: no-store`). `memberOrder` 는 담당자별 보기 순서(관리자 화면에서 저장한 팀원 순서, 이름만 — 임베드 페이지도 같은 순서). `updatedAt` 은 그 주에 저장한 시각(null 이면 이어받는 중). `previous` 는 앞선 주 중 가장 최근에 저장한 꾸밈(이어받기 원본)
+- 성공 응답: `200` + `{ teamName, period: { from, to }, tasks: BriefTask[], memberOrder: string[], ended: boolean, snapshotAt: string | null, styles, updatedAt: string | null, previous: { from, styles } | null }` (`Cache-Control: no-store`). `ended` 는 회의날(기간 끝)이 지났는지, `snapshotAt` 은 `tasks` 가 끝난 기간 저장본(db/V95)이면 그 저장 시각(null 이면 지금 업무). `memberOrder` 는 담당자별 보기 순서(관리자 화면에서 저장한 팀원 순서, 이름만 — 임베드 페이지도 같은 순서). `updatedAt` 은 그 주에 저장한 시각(null 이면 이어받는 중). `previous` 는 앞선 주 중 가장 최근에 저장한 꾸밈(이어받기 원본)
 - 오류: (모든 행 `{ message, requestId }`)
 
 | HTTP | 조건 | message |
@@ -1279,7 +1329,7 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 ### GET /api/admin/report-embed-token — 리포트 노션 임베드 주별 링크 목록
 
 - 인증: 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")`. `team` 필수.
-- 설명: 팀의 활성 링크(`revoked_at is null`) 목록과 `offset` 주의 기간을 돌려준다. 주별 링크(db/V94)는 그 주에 고정되고 열 때마다 그 주의 최신 업무를 보여 준다. `period` 가 null 인 링크는 V94 이전에 만든 "이번 기간(자동)" 링크다. 원문·해시는 내주지 않는다. 리포트 모듈이 꺼져도 링크를 관리할 수 있도록 모듈은 확인하지 않는다. 기준은 [ADR](../adr/리포트-노션-임베드.md).
+- 설명: 팀의 활성 링크(`revoked_at is null`) 목록과 `offset` 주의 기간을 돌려준다. 주별 링크(db/V94)는 그 주에 고정되고, 진행 중인 주는 열 때마다 그 주의 최신 업무를, 회의날이 지난 주는 저장본(db/V95)을 보여 준다. `period` 가 null 인 링크는 V94 이전에 만든 "이번 기간(자동)" 링크다. 원문·해시는 내주지 않는다. 리포트 모듈이 꺼져도 링크를 관리할 수 있도록 모듈은 확인하지 않는다. 기준은 [ADR](../adr/리포트-노션-임베드.md).
 
 | Query | 필수 | 타입 | 의미 |
 | --- | --- | --- | --- |

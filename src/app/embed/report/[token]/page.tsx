@@ -11,6 +11,7 @@ import { consumeSharedRateLimit } from "@/shared/server/rateLimit";
  * - 로그인 없이 주소의 토큰으로 팀을 찾는다. 토큰이 없거나 폐기·모듈 꺼짐이면 모두 같은 404
  * - iframe 이 아닌 요청(Sec-Fetch-Dest 가 iframe 이 아님)도 404 — 헤더가 없는 브라우저는 통과
  * - 실시간 구독 없음. 최신 내용은 노션에서 새로고침 (보기 전환만 EmbedReportView 가 브라우저에서 한다)
+ * - 회의날이 지난 기간은 저장본(db/V95)을 보여 준다 — 지난 회의록의 임베드가 이후 상태 변경을 따라가지 않게
  * - frame-ancestors(노션)·no-referrer·noindex 헤더는 src/proxy.ts·next.config.ts 가 붙인다
  */
 
@@ -44,6 +45,7 @@ export default async function EmbedReportPage(props: { params: Promise<{ token: 
     const report = await loadEmbedReport(token);
     if (!report) notFound();
 
+    // 끝난 기간은 저장본(db/V95) 시각, 진행 중인 기간은 지금 시각 기준
     const renderedAt = new Intl.DateTimeFormat("ko-KR", {
         timeZone: "Asia/Seoul",
         month: "numeric",
@@ -51,7 +53,7 @@ export default async function EmbedReportPage(props: { params: Promise<{ token: 
         hour: "2-digit",
         minute: "2-digit",
         hour12: false,
-    }).format(new Date());
+    }).format(report.snapshotAt ? new Date(report.snapshotAt) : new Date());
 
     return (
         <main className="mx-auto max-w-screen-2xl space-y-5 bg-white px-4 py-5 text-gray-900 antialiased" style={EMBED_FONT}>

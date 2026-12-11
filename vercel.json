@@ -24,6 +24,10 @@
     {
       "path": "/api/players/reset-exp?type=weekly",
       "schedule": "1 15 * * *"
+    },
+    {
+      "path": "/api/report-embed/snapshots",
+      "schedule": "5 15 * * *"
     }
   ]
 }
