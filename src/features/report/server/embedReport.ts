@@ -33,7 +33,7 @@ export type EmbedReport = {
     from: string;
     to: string;
     tasks: BriefTask[];
-    /** 이번 기간 꾸밈 (db/V92). 없거나 읽지 못하면 빈 꾸밈 */
+    /** 그 기간 꾸밈 (db/V92) — 그 주에 저장한 것이 없으면 앞선 주에서 이어받는다. 읽지 못하면 빈 꾸밈 */
     styles: EmbedStyles;
     /** 담당자별 보기 순서 — 관리자 화면에서 저장한 팀원 순서(이름만) */
     memberOrder: string[];
@@ -57,11 +57,20 @@ export function teamReportPeriod(team: Record<string, unknown>, offset = 0) {
     return { from: toLocalYmd(start), to: toLocalYmd(end) };
 }
 
+/** 팀의 offset 주 기간 — 링크 발급용 (모듈과 무관: 리포트가 꺼져도 링크를 관리할 수 있다). 팀이 없으면 null */
+export async function loadTeamWeekPeriod(teamId: string, offset: number) {
+    const service = createServiceSupabaseClient();
+    const { data: team, error } = await service.from("teams").select("*").eq("id", teamId).maybeSingle();
+    if (error) throw error;
+    return team ? teamReportPeriod(team, offset) : null;
+}
+
 /**
- * 팀의 이번 리포트 기간 업무 카드 (service role) — 임베드 페이지와 임베드 꾸미기 API 가 같이 쓴다.
+ * 팀의 리포트 기간 업무 카드 (service role) — 임베드 페이지와 임베드 꾸미기 API 가 같이 쓴다.
+ * 기간: period 를 주면 그 기간(주별 링크, db/V94), 아니면 offset 주(기본 이번 주)를 팀 리포트 요일로 계산한다.
  * 보관된 팀·리포트 모듈 꺼짐은 null. service role 은 RLS 모듈 가드(db/V78)를 거치지 않으므로 여기서 확인한다.
  */
-export async function loadTeamEmbedContext(teamId: string) {
+export async function loadTeamEmbedContext(teamId: string, options: { period?: { from: string; to: string }; offset?: number } = {}) {
     const service = createServiceSupabaseClient();
     const [{ data: team, error: teamError }, modules] = await Promise.all([
         // report_start_dow·report_end_dow(V88) 가 없는 환경에서도 실패하지 않도록 전체 컬럼
@@ -72,7 +81,7 @@ export async function loadTeamEmbedContext(teamId: string) {
     if (!team || (team.status ?? "active") !== "active") return null;
     if (!modules.has("report")) return null;
 
-    const { from, to } = teamReportPeriod(team);
+    const { from, to } = options.period ?? teamReportPeriod(team, options.offset ?? 0);
     const [{ data: tasks, error: tasksError }, memberOrder] = await Promise.all([
         service
             .from("tasks")
@@ -101,7 +110,7 @@ export async function loadTeamEmbedContext(teamId: string) {
 }
 
 /**
- * 토큰으로 팀의 이번 리포트 기간 업무 카드를 읽는다 (service role).
+ * 토큰으로 팀의 리포트 업무 카드를 읽는다 (service role). 주별 링크는 그 주, 자동 링크(기간 없음)는 이번 주.
  * 토큰 형식 오류·없음·폐기·보관된 팀·리포트 모듈 꺼짐은 모두 null — 호출부는 같은 404 로 응답한다.
  */
 export async function loadEmbedReport(token: string): Promise<EmbedReport | null> {
@@ -110,7 +119,7 @@ export async function loadEmbedReport(token: string): Promise<EmbedReport | null
     const service = createServiceSupabaseClient();
     const { data: row, error: tokenError } = await service
         .from("report_embed_tokens")
-        .select("id, team_id, last_used_at")
+        .select("id, team_id, last_used_at, period_start, period_end")
         .eq("token_hash", hashEmbedToken(token))
         .is("revoked_at", null)
         .maybeSingle();
@@ -118,7 +127,8 @@ export async function loadEmbedReport(token: string): Promise<EmbedReport | null
     if (!row) return null;
 
     const teamId = String(row.team_id);
-    const context = await loadTeamEmbedContext(teamId);
+    const period = row.period_start && row.period_end ? { from: String(row.period_start), to: String(row.period_end) } : undefined;
+    const context = await loadTeamEmbedContext(teamId, { period });
     if (!context) return null;
 
     const [styles] = await Promise.all([

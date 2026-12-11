@@ -2294,7 +2294,12 @@ export default function ReportPage() {
                     </div>
                 )}
                 {showEmbedStudio && isLeader && teamId && (
-                    <EmbedStudio teamId={teamId} onClose={() => setShowEmbedStudio(false)} />
+                    <EmbedStudio
+                        teamId={teamId}
+                        // 주간 보기에서 보고 있는 주 — 월간 보기에서는 이번 주
+                        offset={mode === "weekly" ? wOff : 0}
+                        onClose={() => setShowEmbedStudio(false)}
+                    />
                 )}
             </div>
         </AuthGuard>

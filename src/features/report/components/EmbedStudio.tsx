@@ -8,7 +8,8 @@ import { fetchEmbedStudio, putEmbedStyles, type EmbedStudioData } from "@/featur
 import {
     compactStyles,
     countStyledItems,
-    mergePreviousStyles,
+    collectStyleKeys,
+    keepStylesFor,
     type EmbedStyles,
 } from "@/features/report/embedStyles";
 import {
@@ -19,17 +20,19 @@ import {
     replacePresent,
     undo,
 } from "@/features/report/embedHistory";
+import { formatEmbedDay, formatEmbedPeriod } from "@/features/report/embedPeriod";
 import EmbedLinkSection from "./EmbedLinkSection";
 import { EmbedReportView } from "./EmbedReportView";
 
 /**
  * 임베드 모달 — 링크 관리 + 노션에 보일 화면을 그대로 미리 보며 그 자리에서 고친다 (docs/adr/리포트-노션-임베드.md).
- * 이번 리포트 기간만 저장한다. 꾸밈은 임베드에만 보이고 업무 원본·앱 리포트 화면은 바뀌지 않는다.
+ * 리포트 화면에서 보고 있는 주(offset)의 링크와 꾸밈을 다룬다 (db/V94). 꾸밈은 임베드에만 보이고 업무 원본·앱 리포트 화면은 바뀌지 않는다.
+ * 그 주에 저장한 꾸밈이 없으면 앞선 주 중 가장 최근 저장분을 이어받아 보여 주고, 저장하면 그 주 스냅숏이 된다.
  */
-export default function EmbedStudio({ teamId, onClose }: { teamId: string; onClose: () => void }) {
+export default function EmbedStudio({ teamId, offset, onClose }: { teamId: string; offset: number; onClose: () => void }) {
     const { data, isLoading, isError, error, refetch } = useQuery({
-        queryKey: ["report-embed-studio", teamId],
-        queryFn: () => fetchEmbedStudio(teamId),
+        queryKey: ["report-embed-studio", teamId, offset],
+        queryFn: () => fetchEmbedStudio(teamId, offset),
         // 편집 중 창 전환으로 다시 불러와 작업이 덮이지 않게
         refetchOnWindowFocus: false,
     });
@@ -68,7 +71,7 @@ export default function EmbedStudio({ teamId, onClose }: { teamId: string; onClo
                     </Shell>
                 ) : (
                     // 다시 불러오면(충돌 후) 편집 상태를 새 값으로 초기화
-                    <Editor key={data.updatedAt ?? "new"} teamId={teamId} data={data} onClose={onClose} onReload={() => void refetch()} closeRef={closeRef} />
+                    <Editor key={`${offset}:${data.updatedAt ?? "new"}`} teamId={teamId} offset={offset} data={data} onClose={onClose} onReload={() => void refetch()} closeRef={closeRef} />
                 )}
             </div>
         </div>,
@@ -78,12 +81,14 @@ export default function EmbedStudio({ teamId, onClose }: { teamId: string; onClo
 
 function Editor({
     teamId,
+    offset,
     data,
     onClose,
     onReload,
     closeRef,
 }: {
     teamId: string;
+    offset: number;
     data: EmbedStudioData;
     onClose: () => void;
     onReload: () => void;
@@ -138,11 +143,11 @@ function Editor({
         setSaving(true);
         setMessage(null);
         try {
-            const result = await putEmbedStyles(teamId, styles, updatedAt);
+            const result = await putEmbedStyles(teamId, offset, styles, updatedAt);
             setHistory((h) => replacePresent(h, result.styles));
             setSavedStyles(result.styles);
             setUpdatedAt(result.updatedAt);
-            queryClient.setQueryData<EmbedStudioData>(["report-embed-studio", teamId], (old) =>
+            queryClient.setQueryData<EmbedStudioData>(["report-embed-studio", teamId, offset], (old) =>
                 old ? { ...old, styles: result.styles, updatedAt: result.updatedAt } : old,
             );
             setMessage({ tone: "ok", text: "저장했어요. 노션에서 새로고침하면 보여요." });
@@ -158,11 +163,16 @@ function Editor({
         }
     }
 
-    function loadPrevious() {
+    /** 이 주에서 고친 것을 버리고 앞선 주 꾸밈을 다시 이어받는다 (저장해야 반영) */
+    function resetToPrevious() {
         if (!data.previous) return;
-        update((s) => mergePreviousStyles(s, data.previous!.styles, data.tasks));
-        setMessage({ tone: "ok", text: `${data.previous.from} 기간 꾸밈을 불러왔어요. 저장해야 반영돼요.` });
+        const previous = data.previous;
+        update(() => keepStylesFor(previous.styles, collectStyleKeys(data.tasks)));
+        setMessage({ tone: "ok", text: `${previous.from} 주 꾸밈으로 되돌렸어요. 저장해야 반영돼요. (Ctrl/⌘+Z 로 취소)` });
     }
+
+    // 이어받는 중: 이 주에 저장한 적이 없음
+    const inheriting = !updatedAt && Boolean(data.previous);
 
     function clearAll() {
         if (!countStyledItems(styles)) return;
@@ -173,7 +183,7 @@ function Editor({
     return (
         <Shell
             title="임베드"
-            subtitle={`${data.teamName} · ${data.period.from} ~ ${data.period.to}`}
+            subtitle={`${data.teamName} · ${formatEmbedPeriod(data.period.from, data.period.to)}`}
             onClose={requestClose}
             footer={
                 <div className="space-y-3">
@@ -190,12 +200,12 @@ function Editor({
                     <div className="flex flex-wrap items-center gap-2">
                         <button
                             type="button"
-                            disabled={!data.previous}
-                            onClick={loadPrevious}
-                            title={data.previous ? undefined : "지난 기간에 저장한 꾸밈이 없어요"}
+                            disabled={!data.previous || (inheriting && !dirty)}
+                            onClick={resetToPrevious}
+                            title={data.previous ? undefined : "앞선 주에 저장한 꾸밈이 없어요"}
                             className="h-10 rounded-xl bg-gray-100 px-4 text-[15px] font-semibold text-gray-700 hover:bg-gray-200 disabled:opacity-40"
                         >
-                            지난 기간 꾸밈 불러오기
+                            지난주 꾸밈으로 되돌리기
                         </button>
                         <button
                             type="button"
@@ -244,11 +254,20 @@ function Editor({
             }
         >
             <div className="space-y-5">
-                <EmbedLinkSection teamId={teamId} />
+                <EmbedLinkSection teamId={teamId} offset={offset} />
                 <div>
-                    <p className="mb-3 text-[15px] font-semibold text-gray-900">미리보기</p>
+                    <div className="mb-3 flex flex-wrap items-center gap-2">
+                        <p className="text-[15px] font-semibold text-gray-900">미리보기</p>
+                        {inheriting ? (
+                            <span className="rounded-lg bg-blue-50 px-2 py-1 text-[13px] font-medium text-blue-700">
+                                {formatEmbedDay(data.previous!.from)} 주 꾸밈을 이어받는 중 · 저장하면 이 주 꾸밈으로 따로 저장돼요
+                            </span>
+                        ) : updatedAt ? (
+                            <span className="rounded-lg bg-gray-100 px-2 py-1 text-[13px] font-medium text-gray-600">이 주 꾸밈 · {formatSaved(updatedAt)} 저장</span>
+                        ) : null}
+                    </div>
                     {data.tasks.length === 0 ? (
-                        <p className="rounded-2xl bg-gray-50 py-12 text-center text-[15px] text-gray-400">이번 기간 업무가 없어요</p>
+                        <p className="rounded-2xl bg-gray-50 py-12 text-center text-[15px] text-gray-400">이 주 업무가 없어요</p>
                     ) : (
                         <EmbedReportView tasks={data.tasks} memberOrder={data.memberOrder} styles={styles} edit={{ update }} />
                     )}
@@ -286,4 +305,8 @@ function Shell({
             {footer && <div className="max-h-[55dvh] overflow-y-auto border-t border-gray-100 px-5 py-4">{footer}</div>}
         </>
     );
+}
+
+function formatSaved(value: string) {
+    return new Intl.DateTimeFormat("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
 }

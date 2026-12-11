@@ -1,7 +1,7 @@
 # API 명세서
 
-> 버전 : v0.1.5\
-> 수정일 : 2026.12.10
+> 버전 : v0.1.6\
+> 수정일 : 2026.12.11
 
 `src/app/api/**/route.ts` 기준 현재 동작입니다. 라우트를 바꾸면 같은 PR 에서 고칩니다. `api-docs-sync.test.ts` 가 총괄표·상세 절을 실제 핸들러와 대조합니다.
 
@@ -128,9 +128,9 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 | DELETE | `/api/admin/members` | 팀 소속 제거 | 쿠키 세션 + 관리자 세션 `requireAdminSession(teamId, "members.manag… | 관리자 |
 | GET | `/api/admin/report-embed-styles` | 리포트 노션 임베드 꾸밈 조회 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")… | 관리자 |
 | PUT | `/api/admin/report-embed-styles` | 리포트 노션 임베드 꾸밈 저장 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")… | 관리자 |
-| GET | `/api/admin/report-embed-token` | 리포트 노션 임베드 토큰 상태 조회 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")… | 관리자 |
-| POST | `/api/admin/report-embed-token` | 리포트 노션 임베드 토큰 발급·재발급 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")… | 관리자 |
-| DELETE | `/api/admin/report-embed-token` | 리포트 노션 임베드 토큰 폐기 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")… | 관리자 |
+| GET | `/api/admin/report-embed-token` | 리포트 노션 임베드 주별 링크 목록 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")… | 관리자 |
+| POST | `/api/admin/report-embed-token` | 리포트 노션 임베드 주별 링크 발급·재발급 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")… | 관리자 |
+| DELETE | `/api/admin/report-embed-token` | 리포트 노션 임베드 링크 폐기 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")… | 관리자 |
 | GET | `/api/admin/requests` | 접근 요청 조회 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "requests.review… | 관리자 |
 | PATCH | `/api/admin/requests` | 접근 요청 승인·거절 | 쿠키 세션 + 관리자 세션 `requireAdminSession(승인이면 teamId, 거절이면 null… | 관리자 |
 | GET | `/api/admin/roles` | 역할·권한 카탈로그 조회 | 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "roles.read")`. … | 관리자 |
@@ -1214,19 +1214,21 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 ### GET /api/admin/report-embed-styles — 리포트 노션 임베드 꾸밈 조회
 
 - 인증: 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")`. `team` 필수.
-- 설명: 리포트 화면 「임베드」 모달용. 임베드 페이지와 같은 서버 로더(`loadTeamEmbedContext`)로 팀의 이번 리포트 기간 업무 카드와, 이번·지난 기간 꾸밈(`report_embed_styles`)을 돌려준다. 기간은 팀 리포트 요일(V88)로 서버가 계산한다. 저장된 꾸밈은 `parseEmbedStyles` 로 다시 검사해 형식이 깨진 행은 빈 꾸밈으로 본다. 기준은 [ADR](../adr/리포트-노션-임베드.md).
+- 설명: 리포트 화면 「임베드」 모달용. 임베드 페이지와 같은 서버 로더(`loadTeamEmbedContext`)로 팀의 `offset` 주 업무 카드와 그 주 꾸밈(`report_embed_styles`)을 돌려준다. 기간은 팀 리포트 요일(V88)로 서버가 계산한다. **꾸밈 이어받기**: 그 주에 저장한 행이 없으면 그보다 앞선 주 중 가장 최근에 저장한 행을 이어받아 `styles` 로 준다(`updatedAt` 은 null). 저장된 꾸밈은 `parseEmbedStyles` 로 다시 검사해 형식이 깨진 행은 빈 꾸밈으로 보고, 지금 업무 카드에 없는 항목의 꾸밈은 뺀다. 기준은 [ADR](../adr/리포트-노션-임베드.md).
 
 | Query | 필수 | 타입 | 의미 |
 | --- | --- | --- | --- |
 | team | 예 | string | 대상 팀 ID. 앞뒤 공백 제거 |
+| offset | 아니요 | integer | 이번 주 0, 지난주 -1 … (-52~4, 기본 0) |
 
 - 요청 본문: 없음
-- 성공 응답: `200` + `{ teamName, period: { from, to }, tasks: BriefTask[], memberOrder: string[], styles, updatedAt: string | null, previous: { from, styles } | null }` (`Cache-Control: no-store`). `memberOrder` 는 담당자별 보기 순서(관리자 화면에서 저장한 팀원 순서, 이름만 — 임베드 페이지도 같은 순서). `previous` 는 지난 기간에 저장한 행이 있을 때만
+- 성공 응답: `200` + `{ teamName, period: { from, to }, tasks: BriefTask[], memberOrder: string[], styles, updatedAt: string | null, previous: { from, styles } | null }` (`Cache-Control: no-store`). `memberOrder` 는 담당자별 보기 순서(관리자 화면에서 저장한 팀원 순서, 이름만 — 임베드 페이지도 같은 순서). `updatedAt` 은 그 주에 저장한 시각(null 이면 이어받는 중). `previous` 는 앞선 주 중 가장 최근에 저장한 꾸밈(이어받기 원본)
 - 오류: (모든 행 `{ message, requestId }`)
 
 | HTTP | 조건 | message |
 | --- | --- | --- |
 | 400 | `team` 없음 | `팀을 선택해 주세요.` |
+| 400 | `offset` 이 정수가 아니거나 범위 밖 | `주 선택이 올바르지 않습니다.` |
 | 401 | 세션이 없거나 사용자 이메일 없음 | `로그인이 필요합니다.` |
 | 403 | 활성 소속 없음 (조직 관리자도 동일) | `활성화된 소속이 없습니다.` |
 | 403 | 조직 관리자가 아니고 `admin.read` 보유 소속 없음 | `관리자 권한이 없습니다.` |
@@ -1240,12 +1242,13 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 ### PUT /api/admin/report-embed-styles — 리포트 노션 임베드 꾸밈 저장
 
 - 인증: 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")`. `team` 필수.
-- 설명: 이번 리포트 기간 꾸밈을 service role 로 저장한다 (브라우저는 `report_embed_styles` 쓰기 권한 없음). 기간은 서버가 계산하므로 지난 기간·다른 기간에는 쓸 수 없다. `parseEmbedStyles` 로 검사한 뒤, 지금 업무 카드에 없는 항목(지워진 업무·바뀐 줄)의 꾸밈은 빼고 저장한다. `expectedUpdatedAt` 으로 동시 저장을 막는다 (null 이면 새 행만, 값이 있으면 그 시각 그대로인 행만). 꾸밈·숨긴 줄·추가한 줄은 노션 임베드에만 보이고 업무 원본은 바꾸지 않는다. 감사 로그는 남기지 않는다.
+- 설명: `offset` 주 꾸밈을 service role 로 저장한다 (브라우저는 `report_embed_styles` 쓰기 권한 없음). 기간은 서버가 `offset` 과 팀 리포트 요일로 계산한다. 팀 × 주당 한 행이고 같은 주를 다시 저장하면 그 행을 덮어쓴다(이력 없음). 이어받는 중인 주를 처음 저장하면 그 주 스냅숏이 생기고, 다른 주에는 영향이 없다. `parseEmbedStyles` 로 검사한 뒤, 지금 업무 카드에 없는 항목(지워진 업무·바뀐 줄)의 꾸밈은 빼고 저장한다. `expectedUpdatedAt` 으로 동시 저장을 막는다 (null 이면 새 행만, 값이 있으면 그 시각 그대로인 행만). 꾸밈·숨긴 줄·추가한 줄은 노션 임베드에만 보이고 업무 원본은 바꾸지 않는다. 감사 로그는 남기지 않는다.
 - 레이트리밋: 사용자 이메일 기준 1분 30회
 
 | Query | 필수 | 타입 | 의미 |
 | --- | --- | --- | --- |
 | team | 예 | string | 대상 팀 ID. 앞뒤 공백 제거 |
+| offset | 아니요 | integer | 이번 주 0, 지난주 -1 … (-52~4, 기본 0) |
 
 - 요청 본문: `{ styles: { projects?, lines?, sections? }, expectedUpdatedAt: string | null }`
   - 글자 조각 `TextRun = { t: string, b?: true, i?: true, u?: true, s?: true, h?: true }` — 굵게·기울임·밑줄·취소선·숨김(임베드에서 뺌). 한 줄 조각 50개·글자 합 300자 이하. 줄바꿈은 공백으로, 같은 서식의 이웃 조각은 합치고 줄 앞뒤 공백은 다듬는다
@@ -1260,6 +1263,7 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 | HTTP | 조건 | message |
 | --- | --- | --- |
 | 400 | `team` 없음 | `팀을 선택해 주세요.` |
+| 400 | `offset` 이 정수가 아니거나 범위 밖 | `주 선택이 올바르지 않습니다.` |
 | 400 | 본문이 JSON 객체가 아님 | `요청 본문이 올바른 JSON이 아닙니다.` · `요청 본문 형식이 올바르지 않습니다.` |
 | 400 | `expectedUpdatedAt` 이 문자열·null 이 아님 | `expectedUpdatedAt 형식이 올바르지 않습니다.` |
 | 400 | 꾸밈 형식 오류 | `parseEmbedStyles` 오류 문구 (예: `projects.<키>: 배지는 New·Update 만 쓸 수 있어요`) |
@@ -1272,22 +1276,24 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 
 - 관련 테이블·RPC: profiles, team_memberships, roles, role_permissions, organization_admins, teams, team_modules, tasks, report_embed_styles, consume_rate_limit
 
-### GET /api/admin/report-embed-token — 리포트 노션 임베드 토큰 상태 조회
+### GET /api/admin/report-embed-token — 리포트 노션 임베드 주별 링크 목록
 
 - 인증: 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")`. `team` 필수.
-- 설명: 팀의 활성 임베드 토큰(`revoked_at is null`) 발급 시각과 마지막 조회 시각을 돌려준다. 원문·해시는 내주지 않는다. 기준은 [ADR](../adr/리포트-노션-임베드.md).
+- 설명: 팀의 활성 링크(`revoked_at is null`) 목록과 `offset` 주의 기간을 돌려준다. 주별 링크(db/V94)는 그 주에 고정되고 열 때마다 그 주의 최신 업무를 보여 준다. `period` 가 null 인 링크는 V94 이전에 만든 "이번 기간(자동)" 링크다. 원문·해시는 내주지 않는다. 리포트 모듈이 꺼져도 링크를 관리할 수 있도록 모듈은 확인하지 않는다. 기준은 [ADR](../adr/리포트-노션-임베드.md).
 
 | Query | 필수 | 타입 | 의미 |
 | --- | --- | --- | --- |
 | team | 예 | string | 대상 팀 ID. 앞뒤 공백 제거 |
+| offset | 아니요 | integer | `period` 로 돌려줄 주 — 이번 주 0, 지난주 -1 … (-52~4, 기본 0) |
 
 - 요청 본문: 없음
-- 성공 응답: `200` + `{ token: { createdAt: string, lastUsedAt: string | null } | null }`
+- 성공 응답: `200` + `{ tokens: { id: number, period: { from, to } | null, createdAt: string, lastUsedAt: string | null }[], period: { from, to } | null }` (`Cache-Control: no-store`). 목록은 자동 링크 먼저, 그다음 최근 주부터
 - 오류: (모든 행 `{ message, requestId }`)
 
 | HTTP | 조건 | message |
 | --- | --- | --- |
 | 400 | `team` 없음 | `팀을 선택해 주세요.` |
+| 400 | `offset` 이 정수가 아니거나 범위 밖 | `주 선택이 올바르지 않습니다.` |
 | 401 | 세션이 없거나 사용자 이메일 없음 | `로그인이 필요합니다.` |
 | 403 | 활성 소속 없음 (조직 관리자도 동일) | `활성화된 소속이 없습니다.` |
 | 403 | 조직 관리자가 아니고 `admin.read` 보유 소속 없음 | `관리자 권한이 없습니다.` |
@@ -1297,23 +1303,25 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 
 - 관련 테이블·RPC: profiles, team_memberships, roles, role_permissions, organization_admins, teams, report_embed_tokens
 
-### POST /api/admin/report-embed-token — 리포트 노션 임베드 토큰 발급·재발급
+### POST /api/admin/report-embed-token — 리포트 노션 임베드 주별 링크 발급·재발급
 
 - 인증: 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")`. `team` 필수.
-- 설명: 기존 활성 토큰을 폐기하고 새 토큰(32바이트 난수 base64url 43자)을 만든다. DB 에는 SHA-256 해시만 저장하고, 원문은 이 응답에서만 내준다. 임베드 주소는 `/embed/report/{token}`. 동시 발급으로 팀당 활성 1개 인덱스에 걸리면(`23505`) 한 번 더 폐기 후 넣는다. 감사 로그 `report_embed_token.issued`·`report_embed_token.reissued` 를 남긴다.
+- 설명: `offset` 주에 고정된 링크를 만든다. 기간(`period_start`·`period_end`, db/V94)은 서버가 팀 리포트 요일로 계산해 넣는다. 그 주의 기존 활성 링크는 폐기된다(다른 주 링크·자동 링크는 그대로). 새 발급은 주별로만 한다. 토큰은 32바이트 난수 base64url 43자이고 DB 에는 SHA-256 해시만 저장하며, 원문은 이 응답에서만 내준다. 임베드 주소는 `/embed/report/{token}`. 동시 발급으로 팀 × 기간당 활성 1개 인덱스에 걸리면(`23505`) 한 번 더 폐기 후 넣는다. 감사 로그 `report_embed_token.issued`·`report_embed_token.reissued` 를 남긴다.
 - 레이트리밋: 사용자 이메일 기준 1분 10회 (`consumeSharedRateLimit`)
 
 | Query | 필수 | 타입 | 의미 |
 | --- | --- | --- | --- |
 | team | 예 | string | 대상 팀 ID. 앞뒤 공백 제거 |
 
-- 요청 본문: 없음
-- 성공 응답: `201` + `{ token: string, createdAt: string }`, `Cache-Control: no-store`
+- 요청 본문: `{ offset?: integer }` — 이번 주 0, 지난주 -1 … (-52~4, 기본 0)
+- 성공 응답: `201` + `{ token: string, id: number, createdAt: string, period: { from, to } }`, `Cache-Control: no-store`
 - 오류: (429 외 모든 행 `{ message, requestId }`)
 
 | HTTP | 조건 | message |
 | --- | --- | --- |
 | 400 | `team` 없음 | `팀을 선택해 주세요.` |
+| 400 | 본문이 JSON 객체가 아님 | `요청 본문이 올바른 JSON이 아닙니다.` · `요청 본문 형식이 올바르지 않습니다.` |
+| 400 | `offset` 이 정수가 아니거나 범위 밖 | `주 선택이 올바르지 않습니다.` |
 | 401 | 세션이 없거나 사용자 이메일 없음 | `로그인이 필요합니다.` |
 | 403 | 활성 소속 없음 (조직 관리자도 동일) | `활성화된 소속이 없습니다.` |
 | 403 | 조직 관리자가 아니고 `admin.read` 보유 소속 없음 | `관리자 권한이 없습니다.` |
@@ -1324,23 +1332,25 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 
 - 관련 테이블·RPC: profiles, team_memberships, roles, role_permissions, organization_admins, teams, report_embed_tokens, admin_audit_logs, consume_rate_limit
 
-### DELETE /api/admin/report-embed-token — 리포트 노션 임베드 토큰 폐기
+### DELETE /api/admin/report-embed-token — 리포트 노션 임베드 링크 폐기
 
 - 인증: 쿠키 세션 + 관리자 세션 `requireAdminSession(team, "integrations.manage")`. `team` 필수.
-- 설명: 팀의 활성 토큰에 `revoked_at` 을 기록한다. 노션에 넣은 임베드는 바로 404 가 된다. 폐기한 행이 있을 때만 감사 로그 `report_embed_token.revoked` 를 남긴다.
+- 설명: 팀의 활성 링크 하나(`id`)에 `revoked_at` 을 기록한다. 그 링크를 넣은 노션 임베드는 바로 404 가 된다. 다른 팀의 링크 id 는 바뀌지 않는다(팀 범위로 거름). 폐기한 행이 있을 때만 감사 로그 `report_embed_token.revoked` 를 남긴다.
 - 레이트리밋: 사용자 이메일 기준 1분 10회 (POST 와 같은 카운터)
 
 | Query | 필수 | 타입 | 의미 |
 | --- | --- | --- | --- |
 | team | 예 | string | 대상 팀 ID. 앞뒤 공백 제거 |
+| id | 예 | integer | 폐기할 링크 id (GET 목록의 `id`) |
 
 - 요청 본문: 없음
-- 성공 응답: `200` + `{ revoked: boolean }` (활성 토큰이 없었으면 `false`)
+- 성공 응답: `200` + `{ revoked: boolean }` (그 id 의 활성 링크가 없었으면 `false`)
 - 오류: (429 외 모든 행 `{ message, requestId }`)
 
 | HTTP | 조건 | message |
 | --- | --- | --- |
 | 400 | `team` 없음 | `팀을 선택해 주세요.` |
+| 400 | `id` 가 양의 정수가 아님 | `폐기할 링크를 선택해 주세요.` |
 | 401 | 세션이 없거나 사용자 이메일 없음 | `로그인이 필요합니다.` |
 | 403 | 활성 소속 없음 (조직 관리자도 동일) | `활성화된 소속이 없습니다.` |
 | 403 | 조직 관리자가 아니고 `admin.read` 보유 소속 없음 | `관리자 권한이 없습니다.` |
