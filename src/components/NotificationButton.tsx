@@ -2,128 +2,199 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useInbox } from "@/hooks/useInbox";
 import { useNotifications } from "@/hooks/useNotifications";
+import type { InboxItem } from "@/shared/inboxRules";
 import { timeAgo } from "@/shared/utils/utils";
 
+type Tab = "todo" | "updates";
+
+/**
+ * 헤더 벨 — 「확인할 일」(규칙: src/shared/inboxRules.ts)과 「업데이트」 두 탭.
+ * 점·숫자는 확인할 일 개수만 센다. 확인할 일은 읽어서 없어지지 않고 상태가 바뀌어야 사라진다.
+ * 업데이트(배포 기록)는 점을 띄우지 않고, 탭을 열면 읽음 처리한다.
+ */
 export default function NotificationButton({ dropUp }: { dropUp?: boolean }) {
     const router = useRouter();
-    const { notifications, unreadCount, readIds, markAllRead } =
-        useNotifications();
+    const { items, isAdmin } = useInbox();
+    const { notifications, unreadCount, readIds, markAllRead } = useNotifications();
 
     const [open, setOpen] = useState(false);
-    // 팝업 열린 시점의 "읽지 않음" 스냅샷 — markAllRead 후에도 amber 점을 유지하기 위함
-    const [unreadSnapshot, setUnreadSnapshot] = useState<Set<number>>(
-        new Set(),
-    );
+    const [tab, setTab] = useState<Tab>("todo");
+    // 업데이트 탭을 연 시점의 "읽지 않음" — 읽음 처리 뒤에도 강조를 유지한다
+    const [unreadSnapshot, setUnreadSnapshot] = useState<Set<number>>(new Set());
     const ref = useRef<HTMLDivElement>(null);
 
-    // 바깥 클릭 시 닫기
     useEffect(() => {
         function handleClick(e: MouseEvent) {
-            if (ref.current && !ref.current.contains(e.target as Node)) {
-                setOpen(false);
-            }
+            if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
         }
         document.addEventListener("mousedown", handleClick);
         return () => document.removeEventListener("mousedown", handleClick);
     }, []);
 
+    function openUpdates() {
+        setTab("updates");
+        setUnreadSnapshot(new Set(notifications.filter((n) => !readIds.has(n.id)).map((n) => n.id)));
+        void markAllRead();
+    }
+
     function toggleOpen() {
         setOpen((prev) => {
-            const next = !prev;
-            if (next) {
-                // 열 때: 읽지 않은 알림 스냅샷 저장 후 읽음 처리
-                setUnreadSnapshot(
-                    new Set(
-                        notifications
-                            .filter((n) => !readIds.has(n.id))
-                            .map((n) => n.id),
-                    ),
-                );
-                void markAllRead();
-            }
-            return next;
+            if (!prev) setTab("todo");
+            return !prev;
         });
     }
 
+    function go(href: string) {
+        setOpen(false);
+        router.push(href);
+    }
+
+    const count = items.length;
+    const hasUrgent = items.some((item) => item.urgent);
+    const mine = items.filter((item) => item.scope === "mine");
+    const team = items.filter((item) => item.scope === "team");
     const preview = notifications.slice(0, 5);
 
     return (
         <div className="relative" ref={ref}>
-            {/* 벨 버튼 */}
             <button
                 onClick={toggleOpen}
                 className="relative w-8 h-8 flex items-center justify-center"
-                aria-label="업데이트 소식"
+                aria-label={count > 0 ? `확인할 일 ${count}건` : "알림"}
             >
                 <span className="text-xl text-stone-400">🔔</span>
-                {unreadCount > 0 && (
-                    <span className="absolute top-0.5 right-0.5 w-2 h-2 bg-red-500 rounded-full" />
+                {count > 0 && (
+                    <span
+                        className={`absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full text-[10px] font-bold leading-4 text-white text-center ${hasUrgent ? "bg-red-500" : "bg-amber-500"}`}
+                    >
+                        {count > 9 ? "9+" : count}
+                    </span>
                 )}
             </button>
 
-            {/* 드롭다운 팝업 */}
             {open && (
-                <div className={`absolute w-80 bg-white rounded-lg border-2 border-stone-200 shadow-xl z-50 overflow-hidden ${dropUp ? "bottom-full left-0 mb-2" : "right-0 top-10"}`}>
-                    {/* 헤더 */}
-                    <div className="flex items-center gap-2 px-4 py-3 border-b border-stone-100">
-                        <span className="text-base">🔔</span>
-                        <h2 className="text-sm font-bold text-stone-800">
-                            업데이트 소식
-                        </h2>
+                <div
+                    className={`absolute w-80 max-w-[calc(100vw-1rem)] bg-white rounded-lg border-2 border-stone-200 shadow-xl z-50 overflow-hidden ${dropUp ? "bottom-full left-0 mb-2" : "right-0 top-10"}`}
+                >
+                    <div className="flex border-b border-stone-100" role="tablist">
+                        <TabButton active={tab === "todo"} onClick={() => setTab("todo")}>
+                            확인할 일{count > 0 && <span className="ml-1 text-amber-600">{count}</span>}
+                        </TabButton>
+                        <TabButton active={tab === "updates"} onClick={openUpdates}>
+                            업데이트
+                            {unreadCount > 0 && tab !== "updates" && (
+                                <span className="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-stone-400 align-middle" />
+                            )}
+                        </TabButton>
                     </div>
 
-                    {/* 본문 */}
-                    {preview.length === 0 ? (
-                        <div className="py-10 text-center">
-                            <p className="text-sm text-stone-500 font-medium">
-                                새 업데이트가 없어요 🎮
-                            </p>
-                        </div>
+                    {tab === "todo" ? (
+                        count === 0 ? (
+                            <div className="py-10 text-center">
+                                <p className="text-sm text-stone-500 font-medium">지금 챙길 일이 없어요 🎉</p>
+                            </div>
+                        ) : (
+                            <div className="max-h-[60vh] overflow-y-auto py-1">
+                                {isAdmin && team.length > 0 && mine.length > 0 && <SectionLabel>내 것</SectionLabel>}
+                                {mine.map((item) => (
+                                    <InboxRow key={item.key} item={item} onClick={() => go(item.href)} />
+                                ))}
+                                {team.length > 0 && <SectionLabel>팀</SectionLabel>}
+                                {team.map((item) => (
+                                    <InboxRow key={item.key} item={item} onClick={() => go(item.href)} />
+                                ))}
+                            </div>
+                        )
                     ) : (
-                        <div className="max-h-[60vh] overflow-y-auto py-1">
-                            {preview.map((n) => {
-                                const isUnread = unreadSnapshot.has(n.id);
-                                return (
-                                    <button
-                                        key={n.id}
-                                        onClick={() => {
-                                            setOpen(false);
-                                            router.push("/changelog");
-                                        }}
-                                        className={`w-full flex items-start gap-2.5 px-4 py-2.5 text-left transition-colors ${isUnread ? "bg-amber-50 hover:bg-amber-100/70" : "hover:bg-stone-50"}`}
-                                    >
-                                        <div className="min-w-0 flex-1">
-                                            <div className="flex items-center gap-1.5 mb-0.5">
-                                                <span className="text-[10px] px-1.5 py-0.5 bg-amber-100 text-amber-700 rounded-full font-bold leading-none">
-                                                    {n.version}
-                                                </span>
-                                                <span className="text-[11px] text-stone-400 shrink-0">
-                                                    {timeAgo(n.created_at)}
-                                                </span>
+                        <>
+                            {preview.length === 0 ? (
+                                <div className="py-10 text-center">
+                                    <p className="text-sm text-stone-500 font-medium">새 업데이트가 없어요 🎮</p>
+                                </div>
+                            ) : (
+                                <div className="max-h-[60vh] overflow-y-auto py-1">
+                                    {preview.map((n) => (
+                                        <button
+                                            key={n.id}
+                                            onClick={() => go("/changelog")}
+                                            className={`w-full flex items-start gap-2.5 px-4 py-2.5 text-left transition-colors ${unreadSnapshot.has(n.id) ? "bg-amber-50 hover:bg-amber-100/70" : "hover:bg-stone-50"}`}
+                                        >
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex items-center gap-1.5 mb-0.5">
+                                                    <span className="text-[10px] px-1.5 py-0.5 bg-amber-100 text-amber-700 rounded-full font-bold leading-none">
+                                                        {n.version}
+                                                    </span>
+                                                    <span className="text-[11px] text-stone-400 shrink-0">
+                                                        {timeAgo(n.created_at)}
+                                                    </span>
+                                                </div>
+                                                <p className="text-xs font-medium text-stone-800 truncate">{n.title}</p>
                                             </div>
-                                            <p className="text-xs font-medium text-stone-800 truncate">
-                                                {n.title}
-                                            </p>
-                                        </div>
-                                    </button>
-                                );
-                            })}
-                        </div>
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                            <button
+                                onClick={() => go("/changelog")}
+                                className="w-full px-4 py-2.5 border-t border-stone-100 text-xs font-bold text-amber-600 hover:bg-amber-50 transition-colors"
+                            >
+                                모두 보기 →
+                            </button>
+                        </>
                     )}
-
-                    {/* 하단: 모두 보기 */}
-                    <button
-                        onClick={() => {
-                            setOpen(false);
-                            router.push("/changelog");
-                        }}
-                        className="w-full px-4 py-2.5 border-t border-stone-100 text-xs font-bold text-amber-600 hover:bg-amber-50 transition-colors"
-                    >
-                        모두 보기 →
-                    </button>
                 </div>
             )}
         </div>
     );
+}
+
+function TabButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+    return (
+        <button
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={onClick}
+            className={`flex-1 px-4 py-2.5 text-sm font-bold transition-colors ${active ? "text-stone-800 border-b-2 border-amber-500 -mb-px" : "text-stone-400 hover:text-stone-600"}`}
+        >
+            {children}
+        </button>
+    );
+}
+
+function SectionLabel({ children }: { children: React.ReactNode }) {
+    return <p className="px-4 pt-2 pb-1 text-[11px] font-bold text-stone-400">{children}</p>;
+}
+
+function InboxRow({ item, onClick }: { item: InboxItem; onClick: () => void }) {
+    const badgeClass = item.urgent ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700";
+    const detail =
+        item.type === "accessibility"
+            ? `${item.row.proj}${item.scope === "team" ? ` · ${item.row.member}` : ""} · ${item.row.inspection_status}`
+            : `${fmt(item.periodStart)} ~ ${fmt(item.periodEnd)} 업무 정리`;
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            className="w-full flex items-start gap-2.5 px-4 py-2.5 text-left hover:bg-stone-50 transition-colors"
+        >
+            <span className="text-base leading-5 shrink-0">{item.type === "accessibility" ? "♿" : "📝"}</span>
+            <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 mb-0.5">
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold leading-none ${badgeClass}`}>
+                        {item.badge}
+                    </span>
+                </div>
+                <p className="text-xs font-bold text-stone-800">{item.title}</p>
+                <p className="text-[11px] text-stone-500 truncate">{detail}</p>
+            </div>
+        </button>
+    );
+}
+
+function fmt(date: Date) {
+    const dow = ["일", "월", "화", "수", "목", "금", "토"][date.getDay()];
+    return `${date.getMonth() + 1}/${date.getDate()}(${dow})`;
 }

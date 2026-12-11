@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import Avatar from "@/components/Avatar";
 import { useAuth } from "@/components/AuthProvider";
 import { supabase } from "@/infrastructure/supabase/client";
+import { isUrgentDiff } from "@/shared/inboxRules";
 import { getDiff } from "@/shared/utils/utils";
 import type { Accessibility } from "@/shared/types";
 
@@ -247,6 +248,8 @@ export default function AccessibilityMissionPopup() {
             items
                 .map(buildAccMissionPrompt)
                 .filter((item): item is AccMissionPrompt => Boolean(item))
+                // 팝업은 급한 것(기한 초과·D-7 이내)만 — 나머지는 헤더 벨 「확인할 일」에 남는다
+                .filter((item) => isUrgentDiff(getDiff(item.row.end_date)))
                 .filter((item) => {
                     const key = missionKey(
                         item.row,
