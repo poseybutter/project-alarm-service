@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import { createServiceSupabaseClient } from "@/infrastructure/supabase/server";
+import { listActiveTeamMembers } from "@/features/identity/server/identityRepository";
 import { loadEnabledTeamModules } from "@/features/team-context/server/teamModules";
 import { isWeeklyReportTask, type BriefTask } from "@/features/report/briefCards";
 import type { EmbedStyles } from "@/features/report/embedStyles";
@@ -34,7 +35,19 @@ export type EmbedReport = {
     tasks: BriefTask[];
     /** 이번 기간 꾸밈 (db/V92). 없거나 읽지 못하면 빈 꾸밈 */
     styles: EmbedStyles;
+    /** 담당자별 보기 순서 — 관리자 화면에서 저장한 팀원 순서(이름만) */
+    memberOrder: string[];
 };
+
+/** 팀원 이름 순서 (team_memberships.sort_order) — 못 읽으면 빈 목록(가나다순으로 보인다) */
+async function loadMemberOrder(service: ReturnType<typeof createServiceSupabaseClient>, teamId: string): Promise<string[]> {
+    try {
+        return (await listActiveTeamMembers(service, teamId)).map((m) => m.name);
+    } catch (error) {
+        console.error("[report-embed] 팀원 순서 조회 실패", { code: (error as { code?: string })?.code });
+        return [];
+    }
+}
 
 /** 팀의 이번(offset 0)·지난(-1) 리포트 기간 — 팀 리포트 요일(V88) 기준 */
 export function teamReportPeriod(team: Record<string, unknown>, offset = 0) {
@@ -60,18 +73,21 @@ export async function loadTeamEmbedContext(teamId: string) {
     if (!modules.has("report")) return null;
 
     const { from, to } = teamReportPeriod(team);
-    const { data: tasks, error: tasksError } = await service
-        .from("tasks")
-        .select(EMBED_TASK_COLUMNS)
-        .eq("team_id", teamId)
-        // ReportPage loadTasks 와 같은 조건 — 규칙은 isWeeklyReportTask
-        .or(
-            [
-                `and(work_start.lte.${to},work_end.gte.${from})`,
-                "and(is_plan.eq.true,or(status.is.null,status.neq.완료))",
-            ].join(","),
-        )
-        .order("created_at", { ascending: false });
+    const [{ data: tasks, error: tasksError }, memberOrder] = await Promise.all([
+        service
+            .from("tasks")
+            .select(EMBED_TASK_COLUMNS)
+            .eq("team_id", teamId)
+            // ReportPage loadTasks 와 같은 조건 — 규칙은 isWeeklyReportTask
+            .or(
+                [
+                    `and(work_start.lte.${to},work_end.gte.${from})`,
+                    "and(is_plan.eq.true,or(status.is.null,status.neq.완료))",
+                ].join(","),
+            )
+            .order("created_at", { ascending: false }),
+        loadMemberOrder(service, teamId),
+    ]);
     if (tasksError) throw tasksError;
 
     return {
@@ -80,6 +96,7 @@ export async function loadTeamEmbedContext(teamId: string) {
         from,
         to,
         tasks: ((tasks ?? []) as BriefTask[]).filter((t) => isWeeklyReportTask(t, from, to)),
+        memberOrder,
     };
 }
 
@@ -109,7 +126,7 @@ export async function loadEmbedReport(token: string): Promise<EmbedReport | null
         touchLastUsed(row.id, row.last_used_at),
     ]);
 
-    return { teamName: context.teamName, from: context.from, to: context.to, tasks: context.tasks, styles };
+    return { teamName: context.teamName, from: context.from, to: context.to, tasks: context.tasks, styles, memberOrder: context.memberOrder };
 }
 
 /** 유출 의심 판단용 사용 기록 — 실패해도 페이지는 보여 준다 */

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/shared/api/client";
@@ -9,17 +9,21 @@ import {
     compactStyles,
     countStyledItems,
     mergePreviousStyles,
-    setStyleEntry,
     type EmbedStyles,
 } from "@/features/report/embedStyles";
+import {
+    applyChange,
+    createHistory,
+    historyShortcut,
+    redo,
+    replacePresent,
+    undo,
+} from "@/features/report/embedHistory";
 import EmbedLinkSection from "./EmbedLinkSection";
-import { EmbedReportView, type StyleTarget } from "./EmbedReportView";
-import EmbedStyleInspector from "./EmbedStyleInspector";
-
-const KIND_TO_MAP = { project: "projects", line: "lines", section: "sections" } as const;
+import { EmbedReportView } from "./EmbedReportView";
 
 /**
- * 임베드 모달 — 링크 관리 + 노션에 보일 화면을 그대로 미리 보며 꾸민다 (docs/adr/리포트-노션-임베드.md).
+ * 임베드 모달 — 링크 관리 + 노션에 보일 화면을 그대로 미리 보며 그 자리에서 고친다 (docs/adr/리포트-노션-임베드.md).
  * 이번 리포트 기간만 저장한다. 꾸밈은 임베드에만 보이고 업무 원본·앱 리포트 화면은 바뀌지 않는다.
  */
 export default function EmbedStudio({ teamId, onClose }: { teamId: string; onClose: () => void }) {
@@ -29,9 +33,25 @@ export default function EmbedStudio({ teamId, onClose }: { teamId: string; onClo
         // 편집 중 창 전환으로 다시 불러와 작업이 덮이지 않게
         refetchOnWindowFocus: false,
     });
+    // 바깥 클릭으로 닫기 — 편집 중이면 Editor 가 저장 확인이 붙은 닫기로 바꿔 둔다
+    const closeRef = useRef(onClose);
+    // 글자를 드래그하다 바깥에서 손을 뗀 경우는 닫지 않는다 (누른 곳·뗀 곳 모두 바깥일 때만)
+    const pressedOutside = useRef(false);
 
     return createPortal(
-        <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/40 sm:p-4" role="dialog" aria-modal="true" aria-label="임베드">
+        <div
+            className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/40 sm:p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="임베드"
+            onMouseDown={(e) => {
+                pressedOutside.current = e.target === e.currentTarget;
+            }}
+            onClick={(e) => {
+                if (pressedOutside.current && e.target === e.currentTarget) closeRef.current();
+                pressedOutside.current = false;
+            }}
+        >
             <div className="flex w-full max-w-6xl flex-col overflow-hidden bg-white sm:rounded-2xl" style={{ fontFamily: '"Pretendard Variable", Pretendard, "SUIT Variable", system-ui, sans-serif' }}>
                 {isLoading ? (
                     <Shell title="임베드" onClose={onClose}>
@@ -48,7 +68,7 @@ export default function EmbedStudio({ teamId, onClose }: { teamId: string; onClo
                     </Shell>
                 ) : (
                     // 다시 불러오면(충돌 후) 편집 상태를 새 값으로 초기화
-                    <Editor key={data.updatedAt ?? "new"} teamId={teamId} data={data} onClose={onClose} onReload={() => void refetch()} />
+                    <Editor key={data.updatedAt ?? "new"} teamId={teamId} data={data} onClose={onClose} onReload={() => void refetch()} closeRef={closeRef} />
                 )}
             </div>
         </div>,
@@ -61,17 +81,22 @@ function Editor({
     data,
     onClose,
     onReload,
+    closeRef,
 }: {
     teamId: string;
     data: EmbedStudioData;
     onClose: () => void;
     onReload: () => void;
+    /** 바깥 클릭 닫기에 저장 확인을 붙인다 */
+    closeRef: MutableRefObject<() => void>;
 }) {
     const queryClient = useQueryClient();
-    const [styles, setStyles] = useState<EmbedStyles>(data.styles);
+    // 꾸밈 + 실행 취소 목록 (embedHistory)
+    const [history, setHistory] = useState(() => createHistory(data.styles));
+    const styles = history.present;
+    const update = useCallback((change: (s: EmbedStyles) => EmbedStyles) => setHistory((h) => applyChange(h, change)), []);
     const [savedStyles, setSavedStyles] = useState<EmbedStyles>(data.styles);
     const [updatedAt, setUpdatedAt] = useState<string | null>(data.updatedAt);
-    const [target, setTarget] = useState<StyleTarget | null>(null);
     const [saving, setSaving] = useState(false);
     const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string; conflict?: boolean } | null>(null);
     const dirty = JSON.stringify(compactStyles(styles)) !== JSON.stringify(compactStyles(savedStyles));
@@ -82,8 +107,28 @@ function Editor({
     }
 
     useEffect(() => {
+        closeRef.current = requestClose;
+        return () => {
+            closeRef.current = onClose;
+        };
+    });
+
+    useEffect(() => {
         function onKey(e: KeyboardEvent) {
-            if (e.key === "Escape") requestClose();
+            if (e.defaultPrevented) return;
+            // 실행 취소·다시 실행 — 줄 에디터·입력칸 안에서는 그쪽의 글자 단위 되돌리기가 쓴다
+            const shortcut = historyShortcut(e);
+            if (shortcut) {
+                const el = document.activeElement;
+                if (el?.closest(".ProseMirror") || el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return;
+                e.preventDefault();
+                setHistory((h) => (shortcut === "undo" ? undo(h) : redo(h)));
+                return;
+            }
+            // 줄을 고치는 중이거나 ⋮⋮ 메뉴가 열려 있으면 Esc 는 그쪽이 쓴다
+            if (e.key !== "Escape") return;
+            if (document.activeElement?.closest(".ProseMirror") || document.querySelector("[role=menu]")) return;
+            requestClose();
         }
         document.addEventListener("keydown", onKey);
         return () => document.removeEventListener("keydown", onKey);
@@ -94,7 +139,7 @@ function Editor({
         setMessage(null);
         try {
             const result = await putEmbedStyles(teamId, styles, updatedAt);
-            setStyles(result.styles);
+            setHistory((h) => replacePresent(h, result.styles));
             setSavedStyles(result.styles);
             setUpdatedAt(result.updatedAt);
             queryClient.setQueryData<EmbedStudioData>(["report-embed-studio", teamId], (old) =>
@@ -115,18 +160,15 @@ function Editor({
 
     function loadPrevious() {
         if (!data.previous) return;
-        setStyles((s) => mergePreviousStyles(s, data.previous!.styles, data.tasks));
+        update((s) => mergePreviousStyles(s, data.previous!.styles, data.tasks));
         setMessage({ tone: "ok", text: `${data.previous.from} 기간 꾸밈을 불러왔어요. 저장해야 반영돼요.` });
     }
 
     function clearAll() {
         if (!countStyledItems(styles)) return;
-        if (!window.confirm("이번 기간 꾸밈을 모두 지울까요? 저장해야 반영돼요.")) return;
-        setStyles({});
-        setTarget(null);
+        if (!window.confirm("이번 기간 꾸밈을 모두 지울까요? 저장해야 반영돼요. (Ctrl/⌘+Z 로 되돌릴 수 있어요)")) return;
+        update(() => ({}));
     }
-
-    const selectedKey = target ? `${target.kind}:${target.key}` : null;
 
     return (
         <Shell
@@ -135,17 +177,6 @@ function Editor({
             onClose={requestClose}
             footer={
                 <div className="space-y-3">
-                    {target && (
-                        <div className="rounded-2xl border border-blue-100 bg-blue-50/40 p-4">
-                            <EmbedStyleInspector
-                                key={selectedKey}
-                                target={target}
-                                styles={styles}
-                                onClose={() => setTarget(null)}
-                                onChange={(value) => setStyles((s) => setStyleEntry(s, KIND_TO_MAP[target.kind], target.key, value))}
-                            />
-                        </div>
-                    )}
                     {message && (
                         <p className={`flex flex-wrap items-center gap-2 text-sm font-medium ${message.tone === "ok" ? "text-emerald-700" : "text-red-600"}`} role="status">
                             {message.text}
@@ -174,6 +205,28 @@ function Editor({
                         >
                             모두 지우기
                         </button>
+                        <div className="flex items-center gap-0.5">
+                            <button
+                                type="button"
+                                disabled={!history.past.length}
+                                onClick={() => setHistory(undo)}
+                                title="실행 취소 (Ctrl/⌘+Z)"
+                                aria-label="실행 취소 (Ctrl/⌘+Z)"
+                                className="grid h-10 w-10 place-items-center rounded-xl text-lg text-gray-600 hover:bg-gray-100 disabled:opacity-30"
+                            >
+                                <i className="ri-arrow-go-back-line" aria-hidden />
+                            </button>
+                            <button
+                                type="button"
+                                disabled={!history.future.length}
+                                onClick={() => setHistory(redo)}
+                                title="다시 실행 (Ctrl/⌘+Shift+Z)"
+                                aria-label="다시 실행 (Ctrl/⌘+Shift+Z)"
+                                className="grid h-10 w-10 place-items-center rounded-xl text-lg text-gray-600 hover:bg-gray-100 disabled:opacity-30"
+                            >
+                                <i className="ri-arrow-go-forward-line" aria-hidden />
+                            </button>
+                        </div>
                         <span className="ml-auto text-sm text-gray-500">
                             꾸민 항목 <span className="font-semibold tabular-nums text-gray-800">{countStyledItems(styles)}</span>
                             {dirty && <span className="ml-1.5 font-semibold text-amber-600">· 저장 안 됨</span>}
@@ -197,7 +250,7 @@ function Editor({
                     {data.tasks.length === 0 ? (
                         <p className="rounded-2xl bg-gray-50 py-12 text-center text-[15px] text-gray-400">이번 기간 업무가 없어요</p>
                     ) : (
-                        <EmbedReportView tasks={data.tasks} styles={styles} edit={{ selectedKey, onSelect: setTarget }} />
+                        <EmbedReportView tasks={data.tasks} memberOrder={data.memberOrder} styles={styles} edit={{ update }} />
                     )}
                 </div>
             </div>

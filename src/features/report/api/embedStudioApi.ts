@@ -8,6 +8,8 @@ export type EmbedStudioData = {
     teamName: string;
     period: { from: string; to: string };
     tasks: BriefTask[];
+    /** 담당자별 보기 순서 (관리자 화면 팀원 순서) */
+    memberOrder: string[];
     styles: EmbedStyles;
     updatedAt: string | null;
     previous: { from: string; styles: EmbedStyles } | null;

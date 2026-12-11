@@ -14,12 +14,25 @@ import {
  */
 
 export type ProjectBadge = "new" | "update";
-/** 팀장이 직접 넣은 줄 — 업무 원본에는 없고 임베드에만 보인다 */
-export type ExtraLine = { text: string; bold?: true };
+/**
+ * 글자 조각 — 한 줄을 서식이 같은 조각으로 나눈 것 (편집기 드래그 툴바·단축키 결과).
+ * b 굵게 · i 기울임 · u 밑줄 · s 취소선 · h 숨김(노션에서 뺌, 편집기에만 흐리게)
+ */
+export type TextRun = { t: string; b?: true; i?: true; u?: true; s?: true; h?: true };
+export const RUN_FLAGS = ["b", "i", "u", "s", "h"] as const;
+export type RunFlag = (typeof RUN_FLAGS)[number];
+/**
+ * 팀장이 직접 넣은 줄 — 업무 원본에는 없고 임베드에만 보인다.
+ * after: 이 줄 뒤에 붙는다 (업무 줄 키 또는 `x:<추가 줄 id>`). 없거나 사라진 줄이면 프로젝트 맨 끝
+ */
+export type ExtraLine = { id: string; runs: TextRun[]; after?: string; emoji?: string };
 /** bold: 프로젝트명 굵게 (기본은 보통 굵기) */
 export type ProjectStyle = { badge?: ProjectBadge; emoji?: string; bold?: true; toggle?: true; extra?: ExtraLine[] };
-/** hidden: 노션 임베드에서 이 줄을 뺀다 · text: 노션에만 보일 글자로 바꾼다 (업무 원본은 그대로) */
-export type LineStyle = { bold?: true; emoji?: string; hidden?: true; text?: string };
+/**
+ * hidden: 노션 임베드에서 이 줄을 뺀다 · runs: 노션에만 보일 글자·서식으로 바꾼다 (업무 원본은 그대로)
+ * bold: 줄 전체 굵게 (runs 와 함께 쓸 수 있다)
+ */
+export type LineStyle = { bold?: true; emoji?: string; hidden?: true; runs?: TextRun[] };
 export type SectionStyle = { toggle?: true };
 export type EmbedStyles = {
     projects?: Record<string, ProjectStyle>;
@@ -37,6 +50,8 @@ const KEY_MAX = 200;
 const EMOJI_MAX_LENGTH = 16;
 export const EXTRA_LINES_MAX = 20;
 export const EXTRA_LINE_MAX_LENGTH = 300;
+const RUNS_MAX = 50;
+const EXTRA_ID = /^[a-z0-9]{1,16}$/;
 
 /** 프로젝트 키 — 카테고리|프로젝트명. 담당자별 보기에서도 같은 키 */
 export function projectStyleKey(p: { type: string | null; proj: string }): string {
@@ -108,31 +123,161 @@ function parseFlag(value: unknown): true | undefined | false {
     return value === true ? true : false;
 }
 
-/** 한 줄 글자 — 줄바꿈·제어 문자는 공백으로, 앞뒤 공백 정리. 글자가 아니거나 너무 길면 false */
-function parseLineText(value: unknown): string | false {
-    if (typeof value !== "string") return false;
-    const text = value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
-    return text.length > EXTRA_LINE_MAX_LENGTH ? false : text;
+/** 줄바꿈·제어 문자는 공백으로 — 한 줄 불릿에 맞게 */
+function cleanText(text: string): string {
+    return text.replace(/[\u0000-\u001f\u007f]+/g, " ");
 }
 
-/** 직접 넣은 줄 — 글자만(화면은 텍스트로 그림), 앞뒤 공백 정리, 빈 줄은 뺀다 */
+/** `**굵게**` 가 섞인 옛 글자(V92 첫 형식) → 글자 조각 */
+export function textToRuns(text: string): TextRun[] {
+    return normalizeRuns(
+        cleanText(text)
+            .split(/\*\*([\s\S]+?)\*\*/g)
+            .map((t, i) => (i % 2 === 1 ? { t, b: true as const } : { t })),
+    );
+}
+
+export function runsToPlain(runs: TextRun[]): string {
+    return runs.map((r) => r.t).join("");
+}
+
+/** 노션에 보일 글자 (숨김 조각 뺌) */
+export function visibleRuns(runs: TextRun[]): TextRun[] {
+    return runs.filter((r) => !r.h);
+}
+
+/**
+ * 조각 정리 — 빈 조각을 빼고, 서식이 같은 이웃 조각을 합치고, 줄 앞뒤 공백을 다듬는다.
+ * 남는 글자가 없으면 빈 배열
+ */
+export function normalizeRuns(runs: TextRun[]): TextRun[] {
+    const merged: TextRun[] = [];
+    for (const run of runs) {
+        const t = cleanText(run.t);
+        if (!t) continue;
+        const flags = Object.fromEntries(RUN_FLAGS.filter((f) => run[f]).map((f) => [f, true])) as Omit<TextRun, "t">;
+        const last = merged[merged.length - 1];
+        if (last && RUN_FLAGS.every((f) => Boolean(last[f]) === Boolean(flags[f]))) last.t += t;
+        else merged.push({ t, ...flags });
+    }
+    if (merged.length) {
+        merged[0].t = merged[0].t.replace(/^\s+/, "");
+        merged[merged.length - 1].t = merged[merged.length - 1].t.replace(/\s+$/, "");
+    }
+    return merged.filter((r) => r.t);
+}
+
+/** 조각 검사 — 형식이 틀리면 오류 문구 */
+function parseRuns(value: unknown): TextRun[] | string {
+    if (!Array.isArray(value)) return "글자 형식이 올바르지 않아요";
+    if (value.length > RUNS_MAX) return "서식이 너무 잘게 나뉘었어요";
+    const runs: TextRun[] = [];
+    for (const raw of value) {
+        if (!isPlainObject(raw)) return "글자 형식이 올바르지 않아요";
+        const bad = onlyKeys(raw, ["t", ...RUN_FLAGS]);
+        if (bad) return bad;
+        if (typeof raw.t !== "string") return "글자 형식이 올바르지 않아요";
+        const run: TextRun = { t: raw.t };
+        for (const f of RUN_FLAGS) {
+            const flag = parseFlag(raw[f]);
+            if (flag === false) return "서식 값이 올바르지 않아요";
+            if (flag) run[f] = flag;
+        }
+        runs.push(run);
+    }
+    const normalized = normalizeRuns(runs);
+    if (runsToPlain(normalized).length > EXTRA_LINE_MAX_LENGTH) return `한 줄은 ${EXTRA_LINE_MAX_LENGTH}자까지 쓸 수 있어요`;
+    return normalized;
+}
+
+/** 줄 글자 — 새 형식(runs) 또는 옛 형식(text) */
+function parseLineRuns(item: Record<string, unknown>): TextRun[] | undefined | string {
+    if (item.runs !== undefined && item.runs !== null) return parseRuns(item.runs);
+    if (item.text !== undefined && item.text !== null) {
+        if (typeof item.text !== "string") return "글자 형식이 올바르지 않아요";
+        const runs = textToRuns(item.text);
+        if (runsToPlain(runs).length > EXTRA_LINE_MAX_LENGTH) return `한 줄은 ${EXTRA_LINE_MAX_LENGTH}자까지 쓸 수 있어요`;
+        return runs;
+    }
+    return undefined;
+}
+
+/** 직접 넣은 줄 — 옛 형식({ text, bold })도 받는다. 글자가 없는 줄은 뺀다 */
 function parseExtraLines(value: unknown): ExtraLine[] | string {
     if (value === undefined || value === null) return [];
     if (!Array.isArray(value)) return "추가 줄 형식이 올바르지 않아요";
     if (value.length > EXTRA_LINES_MAX) return `추가 줄은 ${EXTRA_LINES_MAX}개까지 넣을 수 있어요`;
     const out: ExtraLine[] = [];
-    for (const raw of value) {
+    const ids = new Set<string>();
+    for (const [index, raw] of value.entries()) {
         if (!isPlainObject(raw)) return "추가 줄 형식이 올바르지 않아요";
-        const bad = onlyKeys(raw, ["text", "bold"]);
+        const bad = onlyKeys(raw, ["id", "runs", "after", "emoji", "text", "bold"]);
         if (bad) return bad;
-        if (typeof raw.text !== "string") return "추가 줄 글자가 올바르지 않아요";
-        const text = parseLineText(raw.text);
-        if (text === false) return `추가 줄은 ${EXTRA_LINE_MAX_LENGTH}자까지 쓸 수 있어요`;
+
+        let runs = parseLineRuns(raw);
+        if (typeof runs === "string") return `추가 줄: ${runs}`;
         const bold = parseFlag(raw.bold);
         if (bold === false) return "굵게 값이 올바르지 않아요";
-        if (!text) continue;
-        out.push(bold ? { text, bold } : { text });
+        // 옛 형식의 줄 전체 굵게 → 모든 조각 굵게
+        if (bold && runs) runs = runs.map((r) => ({ ...r, b: true }));
+        if (!runs?.length) continue;
+
+        // 옛 형식에는 id 가 없다 — 순서로 만든다
+        const id = raw.id === undefined ? `l${index}` : raw.id;
+        if (typeof id !== "string" || !EXTRA_ID.test(id) || ids.has(id)) return "추가 줄 id 가 올바르지 않아요";
+        ids.add(id);
+        const line: ExtraLine = { id, runs };
+        if (raw.after !== undefined && raw.after !== null) {
+            if (typeof raw.after !== "string" || !raw.after || raw.after.length > KEY_MAX) return "추가 줄 위치가 올바르지 않아요";
+            line.after = raw.after;
+        }
+        const emoji = parseEmoji(raw.emoji);
+        if (emoji === false) return "이모지는 한 글자만 쓸 수 있어요";
+        if (emoji) line.emoji = emoji;
+        out.push(line);
     }
+    return out;
+}
+
+/** 새 추가 줄 id — 식별용 (보안 용도 아님) */
+export function newExtraLineId(): string {
+    return Math.random().toString(36).slice(2, 10) || "x";
+}
+
+export const extraAnchor = (id: string) => `x:${id}`;
+
+/**
+ * 추가 줄 배치 — 업무 줄 키(baseKeys) 순서대로, 각 줄 뒤에 붙는 추가 줄(이어 붙은 추가 줄 포함)을 모은다.
+ * 위치가 없거나 사라진 줄을 가리키는 추가 줄은 END 에 모은다.
+ */
+export const END_ANCHOR = "__end";
+export function arrangeExtraLines(baseKeys: string[], extras: ExtraLine[]): Map<string, ExtraLine[]> {
+    const ids = new Set(extras.map((e) => e.id));
+    const base = new Set(baseKeys);
+    const children = new Map<string, ExtraLine[]>();
+    for (const e of extras) {
+        const anchor =
+            e.after && (base.has(e.after) || (e.after.startsWith("x:") && ids.has(e.after.slice(2)) && e.after !== extraAnchor(e.id)))
+                ? e.after
+                : END_ANCHOR;
+        children.set(anchor, [...(children.get(anchor) ?? []), e]);
+    }
+    const placed = new Set<string>();
+    const expand = (anchor: string): ExtraLine[] =>
+        (children.get(anchor) ?? []).flatMap((e) => {
+            if (placed.has(e.id)) return [];
+            placed.add(e.id);
+            return [e, ...expand(extraAnchor(e.id))];
+        });
+    const out = new Map<string, ExtraLine[]>();
+    for (const key of baseKeys) {
+        const list = expand(key);
+        if (list.length) out.set(key, list);
+    }
+    const end = expand(END_ANCHOR);
+    // 서로를 가리키는 고리처럼 어디에도 못 붙은 줄은 끝에
+    const stray = extras.filter((e) => !placed.has(e.id));
+    if (end.length || stray.length) out.set(END_ANCHOR, [...end, ...stray]);
     return out;
 }
 
@@ -167,7 +312,7 @@ export function parseEmbedStyles(input: unknown): ParseResult {
     if (typeof projects === "string") return { ok: false, error: projects };
 
     const lines = parseMap<LineStyle>("lines", input.lines, (item) => {
-        const bad = onlyKeys(item, ["bold", "emoji", "hidden", "text"]);
+        const bad = onlyKeys(item, ["bold", "emoji", "hidden", "runs", "text"]);
         if (bad) return bad;
         const out: LineStyle = {};
         const bold = parseFlag(item.bold);
@@ -179,11 +324,9 @@ export function parseEmbedStyles(input: unknown): ParseResult {
         const hidden = parseFlag(item.hidden);
         if (hidden === false) return "숨기기 값이 올바르지 않아요";
         if (hidden) out.hidden = hidden;
-        if (item.text !== undefined && item.text !== null) {
-            const text = parseLineText(item.text);
-            if (text === false) return `줄 글자는 ${EXTRA_LINE_MAX_LENGTH}자까지 쓸 수 있어요`;
-            if (text) out.text = text;
-        }
+        const runs = parseLineRuns(item);
+        if (typeof runs === "string") return runs;
+        if (runs?.length) out.runs = runs;
         return out;
     });
     if (typeof lines === "string") return { ok: false, error: lines };
@@ -260,37 +403,6 @@ export function setStyleEntry<K extends keyof EmbedStyles>(
     if (Object.keys(cleaned).length) map[key] = cleaned;
     else delete map[key];
     return compactStyles({ ...styles, [kind]: map });
-}
-
-/**
- * 입력칸에서 고른 글자를 `**굵게**` 로 감싼다 (특정 단어만 굵게). 고른 글자가 없으면 null.
- * 고른 범위가 이미 굵은 부분에 조금이라도 걸치면(별표까지 고른 경우·일부만 고른 경우 포함) 그 굵게를 푼다.
- * 반환 start·end 는 바뀐 글자 기준 선택 범위.
- */
-export function toggleBoldSelection(value: string, start: number, end: number): { value: string; start: number; end: number } | null {
-    if (start === end) return null;
-    const ranges = [...value.matchAll(/\*\*([\s\S]+?)\*\*/g)].map((m) => ({ from: m.index, to: m.index + m[0].length }));
-    const hits = ranges.filter((r) => start < r.to && end > r.from);
-
-    if (hits.length === 0) {
-        return { value: `${value.slice(0, start)}**${value.slice(start, end)}**${value.slice(end)}`, start: start + 2, end: end + 2 };
-    }
-
-    // 걸친 굵게 구간의 앞뒤 별표(각 2자)를 지운다 — 뒤에서부터 지워 앞 위치가 밀리지 않게
-    let out = value;
-    for (const r of [...hits].reverse()) {
-        out = out.slice(0, r.from) + out.slice(r.from + 2, r.to - 2) + out.slice(r.to);
-    }
-    // 지운 별표만큼 선택 위치를 당긴다
-    const shift = (pos: number) =>
-        pos -
-        hits.reduce(
-            (sum, r) => sum + Math.min(Math.max(pos - r.from, 0), 2) + Math.min(Math.max(pos - (r.to - 2), 0), 2),
-            0,
-        );
-    const newStart = shift(start);
-    const newEnd = Math.max(newStart, shift(end));
-    return { value: out, start: newStart, end: newEnd };
 }
 
 export function countStyledItems(styles: EmbedStyles): number {

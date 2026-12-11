@@ -1,6 +1,6 @@
 # API 명세서
 
-> 버전 : v0.1.4\
+> 버전 : v0.1.5\
 > 수정일 : 2026.12.10
 
 `src/app/api/**/route.ts` 기준 현재 동작입니다. 라우트를 바꾸면 같은 PR 에서 고칩니다. `api-docs-sync.test.ts` 가 총괄표·상세 절을 실제 핸들러와 대조합니다.
@@ -1221,7 +1221,7 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 | team | 예 | string | 대상 팀 ID. 앞뒤 공백 제거 |
 
 - 요청 본문: 없음
-- 성공 응답: `200` + `{ teamName, period: { from, to }, tasks: BriefTask[], styles, updatedAt: string | null, previous: { from, styles } | null }` (`Cache-Control: no-store`). `previous` 는 지난 기간에 저장한 행이 있을 때만
+- 성공 응답: `200` + `{ teamName, period: { from, to }, tasks: BriefTask[], memberOrder: string[], styles, updatedAt: string | null, previous: { from, styles } | null }` (`Cache-Control: no-store`). `memberOrder` 는 담당자별 보기 순서(관리자 화면에서 저장한 팀원 순서, 이름만 — 임베드 페이지도 같은 순서). `previous` 는 지난 기간에 저장한 행이 있을 때만
 - 오류: (모든 행 `{ message, requestId }`)
 
 | HTTP | 조건 | message |
@@ -1248,9 +1248,10 @@ service_role 클라이언트는 RLS 모듈 가드(db/V78·V80·V83)를 거치지
 | team | 예 | string | 대상 팀 ID. 앞뒤 공백 제거 |
 
 - 요청 본문: `{ styles: { projects?, lines?, sections? }, expectedUpdatedAt: string | null }`
-  - `projects["<카테고리>|<프로젝트명>"]`: `{ badge?: "new" | "update", emoji?: 이모지 1글자, bold?: true, toggle?: true, extra?: { text: string, bold?: true }[] }` (최대 500개. `extra` 는 직접 넣은 줄 20개·각 300자 이하, 줄바꿈은 공백으로 바꾸고 빈 줄은 뺀다)
-  - `lines["<업무 id>:<줄 해시>"]`: `{ bold?: true, emoji?: 이모지 1글자, hidden?: true, text?: string }` (최대 2000개. `hidden` 은 임베드에서 그 줄을 뺀다. `text` 는 임베드에만 보일 글자로 300자 이하, 줄바꿈은 공백으로)
-  - 줄 글자(`extra[].text`·`lines[].text`)의 `**단어**` 는 임베드에서 그 부분만 굵게 보인다
+  - 글자 조각 `TextRun = { t: string, b?: true, i?: true, u?: true, s?: true, h?: true }` — 굵게·기울임·밑줄·취소선·숨김(임베드에서 뺌). 한 줄 조각 50개·글자 합 300자 이하. 줄바꿈은 공백으로, 같은 서식의 이웃 조각은 합치고 줄 앞뒤 공백은 다듬는다
+  - `projects["<카테고리>|<프로젝트명>"]`: `{ badge?: "new" | "update", emoji?: 이모지 1글자, bold?: true, toggle?: true, extra?: { id: string, runs: TextRun[], after?: string, emoji?: 이모지 1글자 }[] }` (최대 500개. `extra` 는 직접 넣은 줄 20개, `id` 는 `[a-z0-9]` 1~16자로 프로젝트 안에서 겹치지 않음, `after` 는 그 줄이 붙을 업무 줄 키 또는 `x:<id>` — 없거나 사라진 줄이면 프로젝트 끝. 글자가 없는 줄은 뺀다)
+  - `lines["<업무 id>:<줄 해시>"]`: `{ bold?: true, emoji?: 이모지 1글자, hidden?: true, runs?: TextRun[] }` (최대 2000개. `hidden` 은 임베드에서 그 줄을 뺀다. `runs` 는 임베드에만 보일 글자·서식)
+  - 옛 형식(`extra[].text`·`extra[].bold`·`lines[].text` 의 `**굵게**`)도 받아 `runs` 로 바꿔 저장한다 (옛 추가 줄 id 는 `l<순서>`)
   - `sections["type:<구분>" | "member:<이름>" | "status:<상태>"]`: `{ toggle?: true }` (최대 50개)
   - 키 200자 이하, 알 수 없는 키 거부, 전체 64KB 이하. 빈 꾸밈은 지운다
 - 성공 응답: `200` + `{ styles, updatedAt }` (`Cache-Control: no-store`) — 저장한(정리된) 꾸밈
