@@ -38,8 +38,10 @@ export default function EmbedStudio({ teamId, offset, onClose }: { teamId: strin
     const { data, isLoading, isError, error, refetch } = useQuery({
         queryKey: ["report-embed-studio", teamId, offset],
         queryFn: () => fetchEmbedStudio(teamId, offset),
-        // 편집 중 창 전환으로 다시 불러와 작업이 덮이지 않게
+        // 편집 중 창 전환·네트워크 재연결로 다시 불러와 작업이 덮이지 않게
+        // (값이 바뀌면 Editor key 가 바뀌어 저장하지 않은 꾸밈이 사라진다). 다시 불러오기는 사용자 동작에서만
         refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
     });
     // 바깥 클릭으로 닫기 — 편집 중이면 Editor 가 저장 확인이 붙은 닫기로 바꿔 둔다
     const closeRef = useRef(onClose);
