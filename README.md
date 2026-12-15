@@ -18,12 +18,12 @@
 
 ## 설계 결정
 
-상세한 맥락·결과는 [docs/adr/](docs/adr/)에 ADR로 기록합니다.
+상세는 [설계 결정](docs/설계-결정.md)에 있습니다.
 
-**클라이언트 직접 쿼리와 서버 경계 분리** ([ADR](docs/adr/점수-쓰기-RPC-단일화.md))  
+**클라이언트 직접 쿼리와 서버 경계 분리** ([D1](docs/설계-결정.md#d1-점수-쓰기는-security-definer-rpc-로만))  
 일반 업무 데이터는 클라이언트가 Supabase를 직접 조회합니다. 단, 점수(EXP·레벨·출석) 쓰기는 `SECURITY DEFINER` RPC를 통해서만 처리하며 클라이언트의 직접 쓰기는 차단합니다. 관리자 변경은 Next.js Route Handler를 서버 경계로 처리합니다.
 
-**단계적 DB 정규화** ([ADR](docs/adr/단계적-DB-정규화.md))  
+**단계적 DB 정규화** ([D2](docs/설계-결정.md#d2-players-호환을-유지하는-단계적-정규화))  
 기존 `players` 테이블 의존성을 유지하면서 `profiles`, `team_memberships`, `access_requests`를 호환 트리거로 동기화합니다. 업무·리포트 조회가 안정화된 뒤 레거시 컬럼을 순서대로 제거합니다.
 
 **Spring Boot 이전 준비**  
@@ -70,13 +70,14 @@ npm run dev
 
 ## 문서
 
-저장소 문서와 읽는 순서는 [docs/README.md](docs/README.md) 한 곳에 정리돼 있습니다.
+전체 문서 목록은 [docs/README.md](docs/README.md)에 있습니다.
 
 - [CONTRIBUTING.md](CONTRIBUTING.md) — 작업 규칙 (Git·코드·DB·검증)
 - [AGENTS.md](AGENTS.md) — AI 작업 규칙 (`CLAUDE.md`는 이 파일을 불러옴)
-- [docs/adr/](docs/adr/) — 설계 결정 기록
+- [docs/아키텍처.md](docs/아키텍처.md) — 시스템 구성·인증·데이터 접근
+- [docs/설계-결정.md](docs/설계-결정.md) — 설계 결정
+- [docs/api/API-명세서.md](docs/api/API-명세서.md) · [docs/erd/도메인-및-DB-설계.md](docs/erd/도메인-및-DB-설계.md) — API·ERD
 
-아키텍처 상세, ERD, 인증 흐름 등 기존 문서는 [Wiki](../../wiki)에 있으며 순차적으로 `docs/`로 이전합니다.
 
 ---
 

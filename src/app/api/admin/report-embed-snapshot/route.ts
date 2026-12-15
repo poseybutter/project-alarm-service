@@ -12,7 +12,7 @@ import {
 } from "@/shared/server/rateLimit";
 
 /**
- * 끝난 기간 임베드 저장본 다시 저장 (db/V95, docs/adr/리포트-노션-임베드.md) — ?team=&offset=
+ * 끝난 기간 임베드 저장본 다시 저장 (db/V95, docs/설계-결정.md D8) — ?team=&offset=
  * 회의 뒤 정정할 게 있을 때 팀 관리자가 지금 업무 상태로 저장본을 덮어쓴다. 진행 중인 기간은 저장하지 않는다.
  * 토큰·꾸밈 관리와 같은 integrations.manage 권한. 노션 회의록에 보이는 내용이 바뀌므로 감사 로그를 남긴다.
  */

@@ -4,7 +4,7 @@ import { createServiceSupabaseClient } from "@/infrastructure/supabase/server";
 import type { BriefTask } from "@/features/report/briefCards";
 
 /**
- * 끝난 리포트 기간의 임베드 저장본 (db/V95, docs/adr/리포트-노션-임베드.md)
+ * 끝난 리포트 기간의 임베드 저장본 (db/V95, docs/설계-결정.md D8)
  * 업무 상태 이력이 없어서 지난 상태를 다시 계산할 수 없다 — 기간이 끝나면 그때 업무 카드를 저장해 둔다.
  * report_embed_snapshots 는 브라우저 쓰기 권한이 없어 service role 로 쓴다.
  */

@@ -11,7 +11,7 @@ export const CSP_HEADER = "Content-Security-Policy";
 export const CSP_REPORT_PATH = "/api/csp-report";
 
 /**
- * 노션 임베드 경로 (docs/adr/리포트-노션-임베드.md) — 이 경로만 iframe 으로 띄울 수 있다.
+ * 노션 임베드 경로 (docs/설계-결정.md D8) — 이 경로만 iframe 으로 띄울 수 있다.
  * next.config.ts 의 X-Frame-Options 제외 경로와 같아야 한다.
  */
 export const EMBED_PATH_PREFIX = "/embed/";
@@ -20,7 +20,7 @@ export const EMBED_PATH_PREFIX = "/embed/";
 export const EMBED_FRAME_ANCESTORS = "https://app.notion.com";
 
 /**
- * 구글 시트 내보내기 (docs/adr/구글-시트-내보내기.md).
+ * 구글 시트 내보내기 (docs/설계-결정.md D9).
  * GIS 스크립트는 nonce 번들이 동적으로 넣으므로 strict-dynamic 으로 허용되고, script-src 에 따로 두지 않는다.
  * GIS 가 쓰는 연결·iframe 은 /gsi/ 경로만, Sheets API 는 origin 만 연다.
  */

@@ -4,7 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createServiceSupabaseClient } from "@/infrastructure/supabase/server";
 
 /**
- * 주간 리포트 노션 임베드 토큰 (db/V91 report_embed_tokens, docs/adr/리포트-노션-임베드.md)
+ * 주간 리포트 노션 임베드 토큰 (db/V91 report_embed_tokens, docs/설계-결정.md D8)
  * - 원문은 발급 응답에서 한 번만 내주고, DB 에는 SHA-256 해시(hex)만 둔다
  * - 팀 × 주당 활성 링크 1개 (V94 부분 유니크 인덱스). 재발급 = 그 주 기존 폐기 + 새 행
  * - 브라우저에는 쓰기 권한이 없어 발급·폐기·사용 기록은 service role 로 한다 — 호출 전에 권한을 확인할 것

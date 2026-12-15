@@ -300,7 +300,7 @@ function ProjectDetailTabs({
     // 잠금 상태에서 정의만 받아 둔 경우, 인증 직후 재조회 때는 값만 다시 받는다
     const defsCacheRef = useRef<{ projectId: number; defs: FieldDef[] } | null>(null);
 
-    // 세팅 정보는 팀 설정과 무관하게 항상 TOTP 필수 (docs/adr/세팅-정보-TOTP-필수.md)
+    // 세팅 정보는 팀 설정과 무관하게 항상 TOTP 필수 (docs/설계-결정.md D4)
     const needsAuth = !totpVerified;
 
     // TOTP 인증이 만료되면 열려 있던 세팅 탭을 닫는다 (노출된 secret 도 언마운트로 함께 초기화)

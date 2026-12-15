@@ -29,7 +29,7 @@ const securityHeaders = [
 ];
 
 /**
- * iframe 임베드 차단 — 노션 임베드 경로(EMBED_PATH_PREFIX)만 뺀다 (docs/adr/리포트-노션-임베드.md).
+ * iframe 임베드 차단 — 노션 임베드 경로(EMBED_PATH_PREFIX)만 뺀다 (docs/설계-결정.md D8).
  * X-Frame-Options 는 허용 출처 목록을 지원하지 않아, 임베드 경로는 CSP frame-ancestors(src/proxy.ts)로만 제한한다.
  */
 /** "/embed/" → "embed" */

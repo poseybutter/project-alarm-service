@@ -457,7 +457,7 @@ export default function HomePage() {
                     taskCount: number;
                 } | null = null;
 
-                // 활성 구성원만 후보 — 판정 원본은 활성 멤버십 (docs/adr/팀-사용자-판정-기준.md)
+                // 활성 구성원만 후보 — 판정 원본은 활성 멤버십 (docs/설계-결정.md D3)
                 const activeMembers = new Set(members);
                 for (const pl of players) {
                     const name = pl.name as string;

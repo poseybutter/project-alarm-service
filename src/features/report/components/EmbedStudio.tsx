@@ -30,7 +30,7 @@ import EmbedLinkSection from "./EmbedLinkSection";
 import { EmbedReportView } from "./EmbedReportView";
 
 /**
- * 임베드 모달 — 링크 관리 + 노션에 보일 화면을 그대로 미리 보며 그 자리에서 고친다 (docs/adr/리포트-노션-임베드.md).
+ * 임베드 모달 — 링크 관리 + 노션에 보일 화면을 그대로 미리 보며 그 자리에서 고친다 (docs/설계-결정.md D8).
  * 리포트 화면에서 보고 있는 주(offset)의 링크와 꾸밈을 다룬다 (db/V94). 꾸밈은 임베드에만 보이고 업무 원본·앱 리포트 화면은 바뀌지 않는다.
  * 그 주에 저장한 꾸밈이 없으면 앞선 주 중 가장 최근 저장분을 이어받아 보여 주고, 저장하면 그 주 스냅숏이 된다.
  */

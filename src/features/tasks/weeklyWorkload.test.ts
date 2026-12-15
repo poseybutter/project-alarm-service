@@ -4,7 +4,7 @@ import { taskWorkRange, weekCandidateFilter, workloadInRange } from "./weeklyWor
 import type { Task } from "@/shared/types";
 
 /**
- * 프로필 "이번 주 팀원별 공수" 집계 — 공수 달력과 같은 근무일 배분 규칙 (docs/adr/공수-날짜-귀속-규칙.md).
+ * 프로필 "이번 주 팀원별 공수" 집계 — 공수 달력과 같은 근무일 배분 규칙 (docs/설계-결정.md D5).
  * 주: 2026-11-09(월) ~ 2026-11-16(다음 주 월, 미포함). 이 기간에 공휴일 없음.
  */
 

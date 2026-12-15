@@ -42,7 +42,7 @@ import ProgressOverview, { SectionProgress } from "./ProgressOverview";
 import { STATUS_DOT_COLOR } from "./StatusFilterChips";
 
 /**
- * 노션 임베드 업무 카드 화면 (docs/adr/리포트-노션-임베드.md)
+ * 노션 임베드 업무 카드 화면 (docs/설계-결정.md D8)
  * - 맨 위 상태별 업무 막대 — 색 조각을 누르면 툴팁, 툴팁에서 그 상태만 본다
  * - 카테고리별·담당자별·상태별 전환과 상태 필터는 브라우저 안에서만 한다 (요청·레이트리밋 없음)
  * - iframe 폭(노션 블록 폭)이 넓으면 칸을 나란히, 좁으면 한 줄로 떨어뜨린다

@@ -9,7 +9,7 @@ export const TOTP_TOKEN_HEADER = "x-totp-token";
 
 /**
  * 세팅 정보 조회 API 에서 요청의 TOTP verify 토큰을 서버에서 검증한다.
- * 팀 설정과 무관하게 항상 요구한다 (docs/adr/세팅-정보-TOTP-필수.md).
+ * 팀 설정과 무관하게 항상 요구한다 (docs/설계-결정.md D4).
  * 클라이언트 화면 잠금만으로는 API 직접 호출을 막을 수 없으므로 조회 API 에서도 확인한다.
  *
  * profileId 는 getServerUserRole 이 권한 판정과 함께 돌려준 값을 넘긴다 (신원 재조회 방지).
