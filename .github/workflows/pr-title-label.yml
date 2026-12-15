@@ -1,7 +1,10 @@
 name: Validate PR Title and AutoLabel
 
+# pull_request_target 은 공개 저장소에서 GitHub 기본 Actions 정책에 막혀 시작하지 못한다 (startup_failure).
+# 코드를 체크아웃하지 않고 API 만 쓰므로 pull_request 로 충분하다.
+# 단 Dependabot·포크 PR 은 읽기 전용 토큰을 받아 라벨을 못 붙인다 — 제목 검사만 한다.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize]
 
 # 연속 edited 실행 경합 방지 — PR 단위 직렬화
@@ -22,10 +25,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
+          READ_ONLY_TOKEN: ${{ github.actor == 'dependabot[bot]' || github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
           set -euo pipefail
 
-          # GitHub API 만 사용 — 포크 PR 포함, 코드 체크아웃·실행 없음
+          # GitHub API 만 사용 — 코드 체크아웃·실행 없음
           # 이벤트 페이로드 제목은 구버전 가능 — 실행 시점 조회
           if ! PR_TITLE=$(gh pr view "$PR_NUMBER" \
             --repo "$REPO" \
@@ -43,6 +47,11 @@ jobs:
             echo "PR 제목은 'type: 작업 요약' 형식이어야 합니다." >&2
             echo "지원 타입: feat, fix, refactor, test, docs, ci, chore (CONTRIBUTING.md 참고)" >&2
             exit 1
+          fi
+
+          if [ "$READ_ONLY_TOKEN" = "true" ]; then
+            echo "제목 확인: $TYPE (읽기 전용 토큰이라 라벨은 건너뜀)"
+            exit 0
           fi
 
           if ! EXISTING_LABELS=$(gh label list \
