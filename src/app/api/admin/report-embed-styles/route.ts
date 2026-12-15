@@ -45,6 +45,9 @@ export async function GET(request: NextRequest) {
                 period: { from: context.from, to: context.to },
                 tasks: context.tasks,
                 memberOrder: context.memberOrder,
+                // 끝난 기간이면 저장본(db/V95) 업무 — snapshotAt 이 null 이면 아직 저장본이 없어 지금 업무
+                ended: context.ended,
+                snapshotAt: context.snapshotAt,
                 styles: keepStylesFor(resolved.styles, collectStyleKeys(context.tasks)),
                 // null 이면 그 주는 아직 저장 전 — previous 에서 이어받는 중
                 updatedAt: resolved.updatedAt,

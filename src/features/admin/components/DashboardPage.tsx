@@ -435,6 +435,7 @@ export function activityLabel(action: string) {
     "report_embed_token.issued": "리포트 임베드 발급",
     "report_embed_token.reissued": "리포트 임베드 재발급",
     "report_embed_token.revoked": "리포트 임베드 폐기",
+    "report_embed_snapshot.retaken": "리포트 임베드 저장본 다시 저장",
   };
   return labels[action] ?? action;
 }

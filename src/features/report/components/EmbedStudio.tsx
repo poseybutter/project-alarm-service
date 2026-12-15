@@ -4,7 +4,12 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/shared/api/client";
-import { fetchEmbedStudio, putEmbedStyles, type EmbedStudioData } from "@/features/report/api/embedStudioApi";
+import {
+    fetchEmbedStudio,
+    putEmbedStyles,
+    retakeEmbedSnapshot,
+    type EmbedStudioData,
+} from "@/features/report/api/embedStudioApi";
 import {
     compactStyles,
     countStyledItems,
@@ -33,8 +38,10 @@ export default function EmbedStudio({ teamId, offset, onClose }: { teamId: strin
     const { data, isLoading, isError, error, refetch } = useQuery({
         queryKey: ["report-embed-studio", teamId, offset],
         queryFn: () => fetchEmbedStudio(teamId, offset),
-        // 편집 중 창 전환으로 다시 불러와 작업이 덮이지 않게
+        // 편집 중 창 전환·네트워크 재연결로 다시 불러와 작업이 덮이지 않게
+        // (값이 바뀌면 Editor key 가 바뀌어 저장하지 않은 꾸밈이 사라진다). 다시 불러오기는 사용자 동작에서만
         refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
     });
     // 바깥 클릭으로 닫기 — 편집 중이면 Editor 가 저장 확인이 붙은 닫기로 바꿔 둔다
     const closeRef = useRef(onClose);
@@ -70,8 +77,9 @@ export default function EmbedStudio({ teamId, offset, onClose }: { teamId: strin
                         </div>
                     </Shell>
                 ) : (
-                    // 다시 불러오면(충돌 후) 편집 상태를 새 값으로 초기화
-                    <Editor key={`${offset}:${data.updatedAt ?? "new"}`} teamId={teamId} offset={offset} data={data} onClose={onClose} onReload={() => void refetch()} closeRef={closeRef} />
+                    // 다시 불러오면(충돌 후·저장본 다시 저장 후) 편집 상태를 새 값으로 초기화
+                    // 저장본이 바뀌면 이어받는 꾸밈도 달라질 수 있어 snapshotAt 도 key 에 넣는다
+                    <Editor key={`${offset}:${data.updatedAt ?? "new"}:${data.snapshotAt ?? "live"}`} teamId={teamId} offset={offset} data={data} onClose={onClose} onReload={() => void refetch()} closeRef={closeRef} />
                 )}
             </div>
         </div>,
@@ -266,6 +274,7 @@ function Editor({
                             <span className="rounded-lg bg-gray-100 px-2 py-1 text-[13px] font-medium text-gray-600">이 주 꾸밈 · {formatSaved(updatedAt)} 저장</span>
                         ) : null}
                     </div>
+                    <SnapshotNotice teamId={teamId} offset={offset} data={data} dirty={dirty} onReload={onReload} />
                     {data.tasks.length === 0 ? (
                         <p className="rounded-2xl bg-gray-50 py-12 text-center text-[15px] text-gray-400">이 주 업무가 없어요</p>
                     ) : (
@@ -274,6 +283,72 @@ function Editor({
                 </div>
             </div>
         </Shell>
+    );
+}
+
+/**
+ * 끝난 기간 저장본 안내 (db/V95) — 회의날이 지나면 그 주 업무가 저장본으로 고정된다.
+ * 회의 뒤 정정할 게 있으면 지금 업무 상태로 다시 저장한다 (노션 회의록 임베드가 바뀜).
+ */
+function SnapshotNotice({
+    teamId,
+    offset,
+    data,
+    dirty,
+    onReload,
+}: {
+    teamId: string;
+    offset: number;
+    data: EmbedStudioData;
+    /** 저장하지 않은 꾸밈 — 다시 저장하면 편집 상태를 새로 불러오므로 사라진다 */
+    dirty: boolean;
+    onReload: () => void;
+}) {
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState("");
+
+    async function retake() {
+        const question = data.snapshotAt
+            ? "지금 업무 상태로 저장본을 다시 저장할까요? 이 주 노션 임베드가 지금 상태로 바뀌어요."
+            : "지금 업무 상태로 이 주 저장본을 만들까요? 이후에 업무를 고쳐도 이 주 임베드는 바뀌지 않아요.";
+        if (!window.confirm(dirty ? `${question}
+저장하지 않은 꾸밈은 사라져요.` : question)) return;
+        setSaving(true);
+        setError("");
+        try {
+            await retakeEmbedSnapshot(teamId, offset, data.period);
+            onReload();
+        } catch (err) {
+            setError(err instanceof ApiError ? err.message : "저장본을 저장하지 못했어요");
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    if (!data.ended) {
+        return (
+            <p className="mb-3 rounded-lg bg-gray-50 px-3 py-2 text-[13px] text-gray-500">
+                진행 중인 기간이라 지금 업무 상태로 보여요 · 회의날 다음 날 0시에 이 주 모습으로 저장돼요
+            </p>
+        );
+    }
+    return (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-800">
+            <span className="min-w-0 flex-1">
+                {data.snapshotAt
+                    ? `${formatSaved(data.snapshotAt)} 저장본 · 업무를 고쳐도 이 주 임베드는 바뀌지 않아요`
+                    : "아직 저장본이 없어 지금 업무 상태로 보여요"}
+            </span>
+            <button
+                type="button"
+                disabled={saving}
+                onClick={() => void retake()}
+                className="h-8 rounded-lg bg-white px-3 text-[13px] font-semibold text-amber-900 shadow-sm disabled:opacity-50"
+            >
+                {saving ? "저장 중…" : data.snapshotAt ? "지금 상태로 다시 저장" : "지금 상태로 저장"}
+            </button>
+            {error && <span className="w-full text-red-600" role="alert">{error}</span>}
+        </div>
     );
 }
 
@@ -308,5 +383,5 @@ function Shell({
 }
 
 function formatSaved(value: string) {
-    return new Intl.DateTimeFormat("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
+    return new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
 }

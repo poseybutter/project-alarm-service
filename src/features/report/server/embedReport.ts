@@ -9,6 +9,7 @@ import type { EmbedStyles } from "@/features/report/embedStyles";
 import { DEFAULT_REPORT_END_DOW, DEFAULT_REPORT_START_DOW, normalizeDow } from "@/shared/constants";
 import { getReportPeriod, seoulToday } from "@/shared/reportPeriod";
 import { toLocalYmd } from "@/shared/utils/toLocalYmd";
+import { loadEmbedSnapshot, saveEmbedSnapshot } from "./embedSnapshotRepository";
 import { loadEmbedStylesForDisplay } from "./embedStylesRepository";
 import { hashEmbedToken, isEmbedTokenFormat } from "./embedToken";
 
@@ -37,6 +38,8 @@ export type EmbedReport = {
     styles: EmbedStyles;
     /** 담당자별 보기 순서 — 관리자 화면에서 저장한 팀원 순서(이름만) */
     memberOrder: string[];
+    /** 끝난 기간 저장본(db/V95)을 보여 주면 그 저장 시각, 최신 업무면 null */
+    snapshotAt: string | null;
 };
 
 /** 팀원 이름 순서 (team_memberships.sort_order) — 못 읽으면 빈 목록(가나다순으로 보인다) */
@@ -70,7 +73,11 @@ export async function loadTeamWeekPeriod(teamId: string, offset: number) {
  * 기간: period 를 주면 그 기간(주별 링크, db/V94), 아니면 offset 주(기본 이번 주)를 팀 리포트 요일로 계산한다.
  * 보관된 팀·리포트 모듈 꺼짐은 null. service role 은 RLS 모듈 가드(db/V78)를 거치지 않으므로 여기서 확인한다.
  */
-export async function loadTeamEmbedContext(teamId: string, options: { period?: { from: string; to: string }; offset?: number } = {}) {
+export async function loadTeamEmbedContext(
+    teamId: string,
+    /** live: 저장본을 보지 않고 지금 업무를 읽는다 (저장본을 만들 때) */
+    options: { period?: { from: string; to: string }; offset?: number; live?: boolean } = {},
+) {
     const service = createServiceSupabaseClient();
     const [{ data: team, error: teamError }, modules] = await Promise.all([
         // report_start_dow·report_end_dow(V88) 가 없는 환경에서도 실패하지 않도록 전체 컬럼
@@ -82,31 +89,56 @@ export async function loadTeamEmbedContext(teamId: string, options: { period?: {
     if (!modules.has("report")) return null;
 
     const { from, to } = options.period ?? teamReportPeriod(team, options.offset ?? 0);
-    const [{ data: tasks, error: tasksError }, memberOrder] = await Promise.all([
-        service
-            .from("tasks")
-            .select(EMBED_TASK_COLUMNS)
-            .eq("team_id", teamId)
-            // ReportPage loadTasks 와 같은 조건 — 규칙은 isWeeklyReportTask
-            .or(
-                [
-                    `and(work_start.lte.${to},work_end.gte.${from})`,
-                    "and(is_plan.eq.true,or(status.is.null,status.neq.완료))",
-                ].join(","),
-            )
-            .order("created_at", { ascending: false }),
+    const ended = isPeriodEnded(to);
+    // 끝난 기간은 저장본(db/V95)을 보여 준다 — 저장본이 없으면(V95 이전 기간·크론 전) 최신 업무
+    const [snapshot, memberOrder] = await Promise.all([
+        ended && !options.live ? loadEmbedSnapshot(teamId, { from, to }) : Promise.resolve(null),
         loadMemberOrder(service, teamId),
     ]);
-    if (tasksError) throw tasksError;
+    const tasks = snapshot ? snapshot.tasks : await loadLiveTasks(service, teamId, from, to);
 
     return {
         team: team as Record<string, unknown>,
         teamName: String(team.name ?? teamId),
         from,
         to,
-        tasks: ((tasks ?? []) as BriefTask[]).filter((t) => isWeeklyReportTask(t, from, to)),
+        tasks,
         memberOrder,
+        /** 기간 끝 요일(회의날)이 지났는가 */
+        ended,
+        /** 저장본을 보여 주는 중이면 그 저장 시각 */
+        snapshotAt: snapshot?.takenAt ?? null,
     };
+}
+
+/** 오늘(KST)이 기간 끝날(회의날)보다 뒤인가 — 회의날 당일까지는 진행 중 */
+export function isPeriodEnded(to: string, now: Date = new Date()) {
+    const t = seoulToday(now);
+    const today = `${t.year}-${String(t.month + 1).padStart(2, "0")}-${String(t.day).padStart(2, "0")}`;
+    return to < today;
+}
+
+/** 그 기간 업무 카드 (지금 상태) */
+async function loadLiveTasks(
+    service: ReturnType<typeof createServiceSupabaseClient>,
+    teamId: string,
+    from: string,
+    to: string,
+): Promise<BriefTask[]> {
+    const { data, error } = await service
+        .from("tasks")
+        .select(EMBED_TASK_COLUMNS)
+        .eq("team_id", teamId)
+        // ReportPage loadTasks 와 같은 조건 — 규칙은 isWeeklyReportTask
+        .or(
+            [
+                `and(work_start.lte.${to},work_end.gte.${from})`,
+                "and(is_plan.eq.true,or(status.is.null,status.neq.완료))",
+            ].join(","),
+        )
+        .order("created_at", { ascending: false });
+    if (error) throw error;
+    return ((data ?? []) as BriefTask[]).filter((t) => isWeeklyReportTask(t, from, to));
 }
 
 /**
@@ -136,7 +168,15 @@ export async function loadEmbedReport(token: string): Promise<EmbedReport | null
         touchLastUsed(row.id, row.last_used_at),
     ]);
 
-    return { teamName: context.teamName, from: context.from, to: context.to, tasks: context.tasks, styles, memberOrder: context.memberOrder };
+    return {
+        teamName: context.teamName,
+        from: context.from,
+        to: context.to,
+        tasks: context.tasks,
+        styles,
+        memberOrder: context.memberOrder,
+        snapshotAt: context.snapshotAt,
+    };
 }
 
 /** 유출 의심 판단용 사용 기록 — 실패해도 페이지는 보여 준다 */
@@ -150,4 +190,41 @@ async function touchLastUsed(id: number, lastUsedAt: string | null) {
         .eq("id", id)
         .is("revoked_at", null);
     if (error) console.error("[report-embed] last_used_at 갱신 실패", { code: error.code });
+}
+
+export type SnapshotResult =
+    | { status: "saved"; period: { from: string; to: string }; takenAt: string }
+    | { status: "exists"; period: { from: string; to: string } }
+    | { status: "not_ended"; period: { from: string; to: string } }
+    | { status: "period_changed"; period: { from: string; to: string } }
+    | { status: "unavailable" };
+
+/**
+ * offset 주의 지금 업무를 저장본(db/V95)으로 저장한다 — 끝난 기간만.
+ * overwrite 가 false 면(크론) 이미 있는 저장본은 그대로 둔다. 보관된 팀·리포트 모듈 꺼짐은 unavailable.
+ */
+export async function snapshotTeamPeriod(
+    teamId: string,
+    offset: number,
+    options: {
+        takenBy: string | null;
+        overwrite: boolean;
+        /** 화면에서 본 기간 — 그 사이 날짜가 바뀌어 offset 이 가리키는 기간이 달라졌으면 저장하지 않는다 */
+        expectedPeriod?: { from: string; to: string };
+    },
+): Promise<SnapshotResult> {
+    const context = await loadTeamEmbedContext(teamId, { offset, live: true });
+    if (!context) return { status: "unavailable" };
+    const period = { from: context.from, to: context.to };
+    const expected = options.expectedPeriod;
+    if (expected && (expected.from !== period.from || expected.to !== period.to)) return { status: "period_changed", period };
+    if (!context.ended) return { status: "not_ended", period };
+    const takenAt = await saveEmbedSnapshot({
+        teamId,
+        period,
+        tasks: context.tasks,
+        takenBy: options.takenBy,
+        overwrite: options.overwrite,
+    });
+    return takenAt ? { status: "saved", period, takenAt } : { status: "exists", period };
 }
