@@ -7,7 +7,7 @@
 
 | 항목 | 내용 |
 | --- | --- |
-| 기준 | 운영 DB 조회(2026.11.02) + 이후 적용한 V75~V95 마이그레이션 파일 |
+| 기준 | 운영 DB 조회(2026.11.02) + 이후 적용한 V75~V96 마이그레이션 파일 |
 | 조회 범위 | 컬럼·제약·인덱스·RLS 정책·함수 시그니처. 함수 본문·뷰·트리거 연결은 제외 |
 | 초기 스키마 | `db/` 는 V11 부터라 초기 테이블의 `CREATE TABLE` 이 없다. 현재 구조는 이 문서가 기준 |
 | 검증 | `src/shared/server/db-docs-sync.test.ts` 가 `db/` 에서 만든 테이블이 3장 목록에 있는지 검사 |
@@ -889,7 +889,7 @@ erDiagram
 | taken_by | uuid | Y |  |
 | taken_at | timestamptz | N | `now()` |
 
-- PK: `team_id` · `period_start`
+- PK: `team_id` · `period_start` · `period_end` (V96)
 - FK: `team_id` → `teams.id` (CASCADE) · `taken_by` → `profiles.id` (SET NULL)
 - CHECK: `period_start ≤ period_end`, 14일 이내 · `tasks` 는 JSON 배열, 2MB 이하
 - 비고: 업무 상태 이력이 없어서, 회의날이 지난 기간의 임베드 업무 카드를 저장해 둔다. 크론(매일 00:05 KST)이 가장 최근에 끝난 기간을 없을 때만 저장하고(`taken_by` null), 팀 관리자가 「지금 상태로 다시 저장」으로 덮어쓴다. 저장은 서버가 service role 로 한다. 리포트 모듈 가드는 없고 임베드 페이지가 모듈을 확인한다
