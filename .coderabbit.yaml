@@ -24,7 +24,7 @@ reviews:
   path_instructions:
     - path: "**/*"
       instructions: |
-        CONTRIBUTING.md의 작업 규칙과 docs/adr/의 설계 결정을 기준으로 검토한다.
+        CONTRIBUTING.md의 작업 규칙과 docs/설계-결정.md 의 설계 결정을 기준으로 검토한다.
         명확한 버그, 보안 문제, 계약 위반과 유지보수 위험에 집중하고,
         취향 차이이거나 포매터가 처리하는 형식만으로는 리뷰를 남기지 않는다.
     - path: "src/app/api/**/*.ts"

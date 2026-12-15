@@ -108,7 +108,7 @@ export async function POST(req: NextRequest) {
     if (!rl.value.allowed) return rateLimitResponse(rl.value.retryAfterSeconds);
 
     try {
-        // TOTP 토큰 검증 — 팀 설정과 무관하게 항상 요구한다 (docs/adr/세팅-정보-TOTP-필수.md)
+        // TOTP 토큰 검증 — 팀 설정과 무관하게 항상 요구한다 (docs/설계-결정.md D4)
         if (tokenRes.status === "rejected") throw tokenRes.reason;
         if (!tokenRes.value) {
             return NextResponse.json(

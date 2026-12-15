@@ -172,7 +172,7 @@ function DateTag({ startDate, endDate, onChange }: {
                 className="rounded-xl border border-stone-200 bg-white p-3 shadow-2xl"
                 onClick={(e) => e.stopPropagation()}
             >
-                {/* 업무 기간(마감·팀 캘린더)과 구분 — 공수 귀속 기준 (docs/adr/공수-날짜-귀속-규칙.md) */}
+                {/* 업무 기간(마감·팀 캘린더)과 구분 — 공수 귀속 기준 (docs/설계-결정.md D5) */}
                 <div className="mb-2 max-w-[17rem] px-1">
                     <p className="text-sm font-bold text-stone-800">작업 기간</p>
                     <p className="mt-0.5 text-[11px] leading-relaxed text-stone-500">

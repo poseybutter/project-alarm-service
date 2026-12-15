@@ -20,7 +20,7 @@ import {
 } from "@/shared/server/rateLimit";
 
 /**
- * 주간 리포트 노션 임베드 주별 링크 관리 (db/V91·V94, docs/adr/리포트-노션-임베드.md)
+ * 주간 리포트 노션 임베드 주별 링크 관리 (db/V91·V94, docs/설계-결정.md D8)
  * 팀 단위 연동이라 integrations.manage 권한(팀 관리자·조직 관리자)으로 판정한다.
  * report_embed_tokens 는 브라우저 쓰기 권한이 없어 권한 확인 뒤 service role 로 쓴다.
  * 새 발급은 주별로만 한다 — 기간은 서버가 offset(이번 주 0, 지난주 -1 …)과 팀 리포트 요일로 계산한다.

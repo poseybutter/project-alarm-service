@@ -8,7 +8,7 @@ import {
 } from "@/features/report/briefCards";
 
 /**
- * 노션 임베드 꾸밈 (db/V92 report_embed_styles.styles, docs/adr/리포트-노션-임베드.md)
+ * 노션 임베드 꾸밈 (db/V92 report_embed_styles.styles, docs/설계-결정.md D8)
  * 브라우저(편집기)·서버(검증·임베드 표시)가 같이 쓴다 — DOM·Node 전용 API 없음.
  * 꾸밈은 임베드에만 보이고 업무 원본은 바꾸지 않는다.
  */

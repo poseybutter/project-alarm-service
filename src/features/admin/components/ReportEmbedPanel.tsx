@@ -5,7 +5,7 @@ import { useAdmin } from "@/features/admin/components/AdminShell";
 import EmbedLinkSection from "@/features/report/components/EmbedLinkSection";
 
 /**
- * 주간 리포트 노션 임베드 주별 링크 (docs/adr/리포트-노션-임베드.md, db/V94)
+ * 주간 리포트 노션 임베드 주별 링크 (docs/설계-결정.md D8, db/V94)
  * 관리자 화면에서는 이번 주 링크를 다룬다. 다른 주는 리포트 화면에서 그 주로 넘긴 뒤 「임베드」에서 발급한다.
  * 원문 토큰은 발급 응답에서만 받으므로 주소는 발급 직후에만 보여 준다.
  */

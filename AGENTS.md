@@ -16,7 +16,7 @@ AI 작업자(Claude Code·Codex·Cursor 등) 공통 규칙의 원본입니다.
 
 | 단계 | 할 일 | 멈추고 확인받을 때 |
 | --- | --- | --- |
-| 시작 | `git status`·브랜치 확인, 관련 [ADR](docs/adr/) 읽기 | 기존 변경이 있거나 브랜치가 맞지 않을 때 |
+| 시작 | `git status`·브랜치 확인, 관련 [설계 결정](docs/설계-결정.md) 읽기 | 기존 변경이 있거나 브랜치가 맞지 않을 때 |
 | 계획 | DB 스키마·인증·권한·API 계약 변경은 구현 전에 계획 제시 | 항상 (승인 후 구현) |
 | 구현 | 요청 범위 안의 파일만 수정, 범위 밖 문제는 보고만 | 범위가 커지거나 전제가 틀렸을 때 |
 | 검증 | `npm run check` + [리뷰 체크리스트](docs/ai/리뷰-체크리스트.md) | 실패하거나 `미확인` 항목이 남을 때 |
@@ -26,7 +26,7 @@ AI 작업자(Claude Code·Codex·Cursor 등) 공통 규칙의 원본입니다.
 
 | 작업 | 문서 |
 | --- | --- |
-| 모든 작업 | [docs/adr/](docs/adr/) — 이미 정한 설계 결정 |
+| 모든 작업 | [docs/설계-결정.md](docs/설계-결정.md) — 이미 정한 설계 결정, [docs/아키텍처.md](docs/아키텍처.md) — 구조 |
 | 코드 작성·폴더·네이밍 | [CONTRIBUTING.md](CONTRIBUTING.md) > 3. 폴더 구조, 4. 코드 작성 규칙 |
 | 브랜치·커밋·PR·Stack | [CONTRIBUTING.md](CONTRIBUTING.md) > 2. Git과 GitHub |
 | DB·RLS·RPC | [CONTRIBUTING.md](CONTRIBUTING.md) > 4 > Supabase 와 보안, DB 마이그레이션 |

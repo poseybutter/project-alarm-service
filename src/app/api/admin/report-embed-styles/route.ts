@@ -17,7 +17,7 @@ import {
 } from "@/shared/server/rateLimit";
 
 /**
- * 주간 리포트 노션 임베드 꾸밈 (db/V92, docs/adr/리포트-노션-임베드.md)
+ * 주간 리포트 노션 임베드 꾸밈 (db/V92, docs/설계-결정.md D8)
  * 토큰 관리와 같은 integrations.manage 권한. 주는 offset(이번 주 0, 지난주 -1 …, db/V94)으로 고르고 기간은 서버가 팀 리포트 요일로 계산한다.
  * 그 주에 저장한 꾸밈이 없으면 앞선 주 중 가장 최근 저장분을 이어받아 보여 주고, 저장하면 그 주 스냅숏이 된다.
  * report_embed_styles 는 브라우저 쓰기 권한이 없어 권한 확인 뒤 service role 로 쓴다. 감사 로그는 남기지 않는다 (모양만 바뀜).

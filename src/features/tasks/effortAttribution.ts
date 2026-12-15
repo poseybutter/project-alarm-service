@@ -3,7 +3,7 @@ import { addDaysYmd, isWorkingDay } from "@/shared/utils/holidays";
 import { formatMinutes } from "@/shared/utils/utils";
 
 /**
- * 공수 날짜 귀속 규칙 — docs/adr/공수-날짜-귀속-규칙.md
+ * 공수 날짜 귀속 규칙 — docs/설계-결정.md D5
  * 1. 세부 항목 개별 일정 우선, 없으면 업무 일정
  * 2. 여러 날이면 근무일(주말·공휴일 제외)에 분 단위 균등 배분, 나머지는 앞쪽 날부터 1분씩 (합계 = 원래 공수)
  * 3. 근무일이 없는 기간(주말만 등)은 기간 전체 날짜에 배분

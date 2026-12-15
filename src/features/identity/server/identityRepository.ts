@@ -64,7 +64,7 @@ export async function resolveTeamMember(
     // 의도적 active 필터: 정지된 멤버의 API 접근을 차단 (기존 일부 players 쿼리는 필터 없었으나 정규화)
     .eq("status", "active")
     // 계정 정지(V70)는 멤버십을 그대로 두고 profiles 만 바꾼다 — 활성 구성원 = 활성 멤버십 + 활성 계정
-    // (docs/adr/팀-사용자-판정-기준.md)
+    // (docs/설계-결정.md D3)
     .eq("profiles.account_status", "active")
     .eq("profiles.email", email.toLowerCase())
     .maybeSingle();

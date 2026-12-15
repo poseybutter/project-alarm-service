@@ -5,7 +5,7 @@ vi.mock("server-only", () => ({}));
 import { listActiveTeamMembers, resolveTeamMember } from "./identityRepository";
 
 /**
- * 활성 구성원 = 활성 멤버십 + 활성 계정 (docs/adr/팀-사용자-판정-기준.md).
+ * 활성 구성원 = 활성 멤버십 + 활성 계정 (docs/설계-결정.md D3).
  * 계정 정지(V70)는 멤버십을 그대로 두므로, 멤버십 상태만 보면 정지된 사용자에게 아침 브리핑이 계속 간다.
  */
 

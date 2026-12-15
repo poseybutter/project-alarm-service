@@ -1,27 +1,33 @@
 # 도메인 및 DB 설계
 
-> 버전 : v0.1.8\
+> 버전 : v0.2.0\
 > 수정일 : 2026.12.15
 
-운영 DB `public` 스키마를 2026.11.02 에 조회한 결과에, 이후 운영에 적용한 V75~V96 을 마이그레이션 파일 기준으로 반영했습니다. V75 이후 운영 DB 를 다시 조회하지는 않았습니다. 대상은 컬럼·제약·인덱스·RLS·정책·함수 시그니처이며, 함수 본문과 뷰·트리거 연결은 조회하지 않았습니다.
-`db/` 는 V11 부터 있어 초기 테이블의 `CREATE TABLE` 이 없으므로 현재 구조는 이 문서를 먼저 봅니다. `src/shared/server/db-docs-sync.test.ts` 가 `db/` 에서 만든 테이블이 3장 목록에 있는지 검사합니다.
+`public` 스키마의 테이블·관계·RLS·함수를 정리한다. 설계 배경은 [설계 결정](../설계-결정.md), 접근 경로는 [아키텍처](../아키텍처.md)에 있다.
+
+| 항목 | 내용 |
+| --- | --- |
+| 기준 | 운영 DB 조회(2026.11.02) + 이후 적용한 V75~V96 마이그레이션 파일 |
+| 조회 범위 | 컬럼·제약·인덱스·RLS 정책·함수 시그니처. 함수 본문·뷰·트리거 연결은 제외 |
+| 초기 스키마 | `db/` 는 V11 부터라 초기 테이블의 `CREATE TABLE` 이 없다. 현재 구조는 이 문서가 기준 |
+| 검증 | `src/shared/server/db-docs-sync.test.ts` 가 `db/` 에서 만든 테이블이 3장 목록에 있는지 검사 |
 
 ## 1. 공통 규칙
 
 | 항목 | 규칙 |
 | --- | --- |
 | DB | Supabase PostgreSQL. 앱 테이블은 `public` 스키마 |
-| 변경 | `db/V<번호>_<설명>.sql` 로만 합니다. 스키마를 바꾸면 같은 PR 에서 이 문서를 고칩니다 |
-| 팀 구분 | `team_id`(text). `teams` FK 가 있는 테이블과 없는 테이블이 섞여 있습니다 |
-| 사용자 참조 | 신규 기준은 `profile_id`. 레거시 업무 테이블은 `player_id` 와 이름 사본 `member` 를 함께 둡니다 ([ADR](../adr/단계적-DB-정규화.md), [ADR](../adr/팀-사용자-판정-기준.md)) |
-| 암호문 | `encrypted_*` 컬럼은 서버에서 암호화한 값입니다 |
-| RLS | 모든 테이블에서 켜져 있습니다. 정책이 없는 테이블은 service role 로만 접근합니다 |
-| 표기 | NULL 칸의 N 은 NOT NULL, Y 는 NULL 허용입니다. 타입은 PostgreSQL 내부 이름이며 `_text` 는 `text[]` 입니다 |
-| 미확인 | 기본값이 빈 `id` 의 identity 여부는 조회 항목에 없었습니다 |
+| 변경 | `db/V<번호>_<설명>.sql` 로만 한다. 스키마를 바꾸면 같은 PR 에서 이 문서를 고친다 |
+| 팀 구분 | `team_id`(text). `teams` FK 가 있는 테이블과 없는 테이블이 섞여 있다 |
+| 사용자 참조 | 신규 기준은 `profile_id`. 레거시 업무 테이블은 `player_id` 와 이름 사본 `member` 를 함께 둔다 ([D2](../설계-결정.md#d2-players-호환을-유지하는-단계적-정규화), [D3](../설계-결정.md#d3-팀-안의-사용자-판정은-활성-멤버십)) |
+| 암호문 | `encrypted_*` 컬럼은 서버에서 암호화한 값이다 |
+| RLS | 모든 테이블에서 켜져 있다. 정책이 없는 테이블은 service role 로만 접근한다 |
+| 표기 | NULL 칸의 N 은 NOT NULL, Y 는 NULL 허용이다. 타입은 PostgreSQL 내부 이름이며 `_text` 는 `text[]` 이다 |
+| 미확인 | 기본값이 빈 `id` 의 identity 여부는 조회 항목에 없었다 |
 
-## 2. 도메인 관계
+## 2. ERD
 
-실제 FK 만 그립니다. 이름 사본과 FK 없는 `team_id` 는 뺐습니다.
+관계선은 실제 FK 만 그린다. 속성은 `id`·키 컬럼·`team_id` 만 적는다 (전체 컬럼은 4장). `team_id` 는 FK 가 없는 테이블도 있다.
 
 ### 2.1 식별·권한
 
@@ -44,6 +50,60 @@ erDiagram
     teams |o--o{ invitations : invites
     teams |o--o{ admin_audit_logs : records
     organization_admins ||--o| app_masters : promotes
+    profiles {
+        uuid id
+        uuid auth_user_id FK,UK
+        text email UK
+        int8 legacy_primary_player_id UK
+    }
+    team_memberships {
+        uuid id
+        uuid profile_id FK
+        text team_id FK
+        int8 legacy_player_id UK
+        uuid role_id FK
+    }
+    teams {
+        text id
+    }
+    roles {
+        uuid id
+        text team_id FK
+    }
+    role_permissions {
+        uuid role_id FK
+        text permission_key FK
+    }
+    access_requests {
+        uuid id
+        uuid profile_id FK
+        text assigned_team_id FK
+    }
+    totp_secrets {
+        int8 id
+        uuid profile_id FK
+        text team_id FK
+    }
+    member_credentials {
+        int8 id
+        text team_id FK
+        uuid profile_id FK
+    }
+    team_modules {
+        text team_id FK
+    }
+    invitations {
+        int8 id
+        text team_id FK
+        text code UK
+    }
+    admin_audit_logs {
+        uuid id
+        text team_id FK
+    }
+    app_masters {
+        text email PK,FK
+    }
 ```
 
 ### 2.2 업무·보고
@@ -76,6 +136,101 @@ erDiagram
     project_inspections ||--o{ project_inspection_targets : targets
     projects ||--o{ project_inspection_targets : inspected
     project_inspection_targets |o--o{ project_inspection_logs : records
+    players {
+        int8 id
+        text team_id
+    }
+    tasks {
+        int8 id
+        text team_id
+        int8 player_id FK
+        int8 project_id FK
+    }
+    projects {
+        int8 id
+        text team_id
+    }
+    quests {
+        int8 id
+        int4 task_id FK
+        text team_id
+        int8 player_id FK
+        int8 project_id FK
+    }
+    attendance {
+        int4 id
+        text team_id
+        int8 player_id FK
+    }
+    accessibility {
+        int8 id
+        text team_id
+        int8 project_id FK
+        int8 player_id FK
+    }
+    briefings {
+        int8 id
+        text team_id
+    }
+    briefing_tasks {
+        int8 id
+        int8 briefing_id FK
+        int8 task_id FK
+        text team_id FK
+    }
+    teams {
+        text id
+    }
+    project_field_definitions {
+        int8 id
+        text team_id FK
+        int8 project_id FK
+    }
+    project_field_values {
+        int8 id
+        text team_id FK
+        int8 project_id FK
+        int8 field_def_id FK
+    }
+    report_embed_tokens {
+        int8 id
+        text team_id FK,UK
+        text token_hash UK
+        uuid created_by FK
+    }
+    profiles {
+        uuid id
+        uuid auth_user_id FK,UK
+        text email UK
+        int8 legacy_primary_player_id UK
+    }
+    report_embed_styles {
+        text team_id PK,FK
+        date period_start PK
+        uuid updated_by FK
+    }
+    report_embed_snapshots {
+        text team_id PK,FK
+        date period_start PK
+        uuid taken_by FK
+    }
+    project_inspections {
+        int8 id
+        text team_id FK
+    }
+    project_inspection_targets {
+        int8 id
+        int8 inspection_id FK
+        int8 project_id FK
+        text team_id FK
+    }
+    project_inspection_logs {
+        int8 id
+        int8 target_id FK
+        int8 inspection_id FK
+        int8 project_id FK
+        text team_id FK
+    }
 ```
 
 ### 2.3 게임화·알림
@@ -94,9 +249,59 @@ erDiagram
     notifications |o--o{ notification_reads : read
     agent_suggestions |o--o{ agent_notification_deliveries : delivers
     players |o--o{ refresh_tokens : legacy
+    teams {
+        text id
+    }
+    seasons {
+        int4 id
+        text team_id FK
+    }
+    season_records {
+        int4 id
+        int4 season_id FK
+        text team_id FK
+        int8 player_id FK
+    }
+    season_awards {
+        int4 id
+        int4 season_id FK
+        text team_id FK
+        int8 player_id FK
+    }
+    players {
+        int8 id
+        text team_id
+    }
+    level_up_notification_events {
+        int8 id
+        text team_id
+        int8 player_id FK
+    }
+    notification_reads {
+        int8 id
+        int8 player_id FK
+        int8 notification_id FK
+    }
+    notifications {
+        int8 id
+    }
+    agent_suggestions {
+        int8 id
+        text team_id
+    }
+    agent_notification_deliveries {
+        int8 id
+        text team_id
+        int8 suggestion_id FK
+    }
+    refresh_tokens {
+        int8 id
+        int8 player_id FK
+        text token UK
+    }
 ```
 
-`agent_*` 테이블의 `team_id` 와 `member`·`email` 은 FK 가 없습니다.
+`agent_*` 테이블의 `team_id` 와 `member`·`email` 은 FK 가 없다.
 
 ## 3. 테이블 목록
 
@@ -205,7 +410,7 @@ erDiagram
 | report_end_dow | int2 | N | `4` |
 
 - CHECK: `week_start_dow`·`report_start_dow`·`report_end_dow` BETWEEN 0 AND 6 (0=일 … 6=토)
-- 비고: `week_start_dow`(V85)는 V88 부터 리포트 기간·편집 허용 판정에 쓰지 않고 롤백 대비로 남겨 둡니다. 리포트 기간은 `report_start_dow`·`report_end_dow`(V88)가 정합니다
+- 비고: `week_start_dow`(V85)는 V88 부터 리포트 기간·편집 허용 판정에 쓰지 않고 롤백 대비로 남겨 둔다. 리포트 기간은 `report_start_dow`·`report_end_dow`(V88)가 정한다
 
 #### team_memberships — 프로필의 팀 소속과 역할. 사용자 판정 기준
 
@@ -258,7 +463,7 @@ erDiagram
 
 - UNIQUE: `(team_id, lower(email)) WHERE team_id IS NOT NULL` · `(team_id, name)`
 - 인덱스: `(team_id, sort_order, id)`
-- 비고: `team_id` 에 FK 없음. `last_week_exp`(V87)는 주간 초기화 직전 `week_exp` 이며 점수 가드 대상입니다. `email` 은 service_role·JWT 없는 컨텍스트가 아니면 바꿀 수 없습니다(V87 `guard_player_foreign_profile_fields`)
+- 비고: `team_id` 에 FK 없음. `last_week_exp`(V87)는 주간 초기화 직전 `week_exp` 이며 점수 가드 대상이다. `email` 은 service_role·JWT 없는 컨텍스트가 아니면 바꿀 수 없습니다(V87 `guard_player_foreign_profile_fields`)
 
 #### organization_admins — 조직 관리자 이메일 목록
 
@@ -280,7 +485,7 @@ erDiagram
 - PK: `email`
 - FK: `email` → `organization_admins.email` (CASCADE)
 - CHECK: `email` 은 소문자
-- 비고: V89. anon·authenticated 권한을 회수했고 정책이 없습니다. 지정·해제는 SQL 로만 합니다
+- 비고: V89. anon·authenticated 권한을 회수했고 정책이 없다. 지정·해제는 SQL 로만 한다
 
 #### roles — 시스템·팀 역할
 
@@ -358,7 +563,7 @@ erDiagram
 
 - FK: `team_id` → `teams.id` (CASCADE)
 - CHECK: `module` IN (tasks, report, gamification, agent, manage, accessibility, setting_info, credentials) — `accessibility` 는 V78, `setting_info`·`credentials` 는 V83
-- 비고: 팀에 모듈 행이 하나도 없으면 모든 모듈이 켜진 것으로 봅니다. 행이 있으면 행이 없는 모듈은 꺼진 것으로 봅니다(`app_team_module_enabled`)
+- 비고: 팀에 모듈 행이 하나도 없으면 모든 모듈이 켜진 것으로 본다. 행이 있으면 행이 없는 모듈은 꺼진 것으로 봅니다(`app_team_module_enabled`)
 
 #### totp_secrets — 프로필·팀별 TOTP 시크릿(암호문)과 잠금 상태
 
@@ -518,7 +723,7 @@ erDiagram
 
 - FK: `player_id` → `players.id` · `project_id` → `projects.id` (SET NULL)
 - 인덱스: `player_id` (2개) · `project_id` · `(team_id, created_at DESC)` · `(team_id, member)` · `(team_id, player_id)` · `(team_id, project_id)` · `(team_id, team_calendar_event_id)` · `(team_id, work_start, work_end)`
-- 비고: `team_id` 에 FK 없음. `member`·`proj` 는 이름 사본. `work_start`·`work_end`(V84)는 `task_work_range_bound(start_date, end_date, content_items, …)` 로 계산하는 STORED 생성 컬럼으로, 업무 기간과 세부 업무 작업 기간을 합친 범위입니다. 쓰는 사용자가 식을 실행하므로 authenticated 실행권이 필요합니다(V86)
+- 비고: `team_id` 에 FK 없음. `member`·`proj` 는 이름 사본. `work_start`·`work_end`(V84)는 `task_work_range_bound(start_date, end_date, content_items, …)` 로 계산하는 STORED 생성 컬럼으로, 업무 기간과 세부 업무 작업 기간을 합친 범위이다. 쓰는 사용자가 식을 실행하므로 authenticated 실행권이 필요합니다(V86)
 
 #### quests — 개인 퀘스트
 
@@ -637,7 +842,7 @@ erDiagram
 - FK: `briefing_id` → `briefings.id` (CASCADE) · `task_id` → `tasks.id` (CASCADE) · `team_id` → `teams.id`
 - UNIQUE: `(briefing_id, task_id)`
 - 인덱스: `briefing_id` · `team_id`
-- 비고: V88 이 업무별 브리핑 편집을 없애 쓰기 정책을 지웠습니다. 기존 행과 읽기 정책은 남아 있고 앱은 읽지 않습니다
+- 비고: V88 이 업무별 브리핑 편집을 없애 쓰기 정책을 지웠다. 기존 행과 읽기 정책은 남아 있고 앱은 읽지 않는다
 
 #### report_embed_tokens — 노션 임베드용 팀 리포트 토큰 (V91, 주별 링크 V94)
 
@@ -656,7 +861,7 @@ erDiagram
 - FK: `team_id` → `teams.id` (CASCADE) · `created_by` → `profiles.id` (SET NULL)
 - UNIQUE: `token_hash` · `team_id` WHERE `revoked_at IS NULL AND period_start IS NULL` (자동 링크 팀당 1개) · `(team_id, period_start)` WHERE `revoked_at IS NULL AND period_start IS NOT NULL` (주별 링크 팀 × 주당 1개) — V94 가 V91 의 팀당 1개 인덱스를 바꿈
 - CHECK: `token_hash` 는 SHA-256 hex 64자 · 기간은 둘 다 비거나 둘 다 있고 `period_start ≤ period_end`, 14일 이내
-- 비고: 원문 토큰은 저장하지 않습니다. 발급·폐기·`last_used_at` 기록은 서버가 service role 로 합니다. 리포트 모듈 가드는 없고 임베드 페이지가 모듈을 확인합니다. 기간이 있는 링크는 그 주에 고정되어, 진행 중인 주는 열 때마다 그 주의 최신 업무를, 회의날이 지난 주는 저장본(`report_embed_snapshots`, V95)을 보여 주고, 기간이 없는 행은 V94 이전에 만든 "이번 기간(자동)" 링크입니다. 새 발급은 주별로만 합니다
+- 비고: 원문 토큰은 저장하지 않는다. 발급·폐기·`last_used_at` 기록은 서버가 service role 로 한다. 리포트 모듈 가드는 없고 임베드 페이지가 모듈을 확인한다. 기간이 있는 링크는 그 주에 고정되어, 진행 중인 주는 열 때마다 그 주의 최신 업무를, 회의날이 지난 주는 저장본(`report_embed_snapshots`, V95)을 보여 주고, 기간이 없는 행은 V94 이전에 만든 "이번 기간(자동)" 링크이다. 새 발급은 주별로만 한다
 
 #### report_embed_styles — 노션 임베드 꾸밈 (V92)
 
@@ -671,7 +876,7 @@ erDiagram
 - PK: `team_id` · `period_start`
 - FK: `team_id` → `teams.id` (CASCADE) · `updated_by` → `profiles.id` (SET NULL)
 - CHECK: `styles` 는 JSON 객체, 64KB 이하
-- 비고: 팀 관리자가 리포트 화면 모달에서 꾸민 배지·굵게·이모지·토글입니다. 노션 임베드에만 보이고 업무 원본은 바꾸지 않습니다. 형식은 앱 서버가 검사하고 저장은 서버가 service role 로 합니다
+- 비고: 팀 관리자가 리포트 화면 모달에서 꾸민 배지·굵게·이모지·토글이다. 노션 임베드에만 보이고 업무 원본은 바꾸지 않는다. 형식은 앱 서버가 검사하고 저장은 서버가 service role 로 한다
 
 #### report_embed_snapshots — 노션 임베드 끝난 기간 저장본 (V95)
 
@@ -687,7 +892,7 @@ erDiagram
 - PK: `team_id` · `period_start` · `period_end` (V96)
 - FK: `team_id` → `teams.id` (CASCADE) · `taken_by` → `profiles.id` (SET NULL)
 - CHECK: `period_start ≤ period_end`, 14일 이내 · `tasks` 는 JSON 배열, 2MB 이하
-- 비고: 업무 상태 이력이 없어서, 회의날이 지난 기간의 임베드 업무 카드를 저장해 둡니다. 크론(매일 00:05 KST)이 가장 최근에 끝난 기간을 없을 때만 저장하고(`taken_by` null), 팀 관리자가 「지금 상태로 다시 저장」으로 덮어씁니다. 저장은 서버가 service role 로 합니다. 리포트 모듈 가드는 없고 임베드 페이지가 모듈을 확인합니다
+- 비고: 업무 상태 이력이 없어서, 회의날이 지난 기간의 임베드 업무 카드를 저장해 둔다. 크론(매일 00:05 KST)이 가장 최근에 끝난 기간을 없을 때만 저장하고(`taken_by` null), 팀 관리자가 「지금 상태로 다시 저장」으로 덮어쓴다. 저장은 서버가 service role 로 한다. 리포트 모듈 가드는 없고 임베드 페이지가 모듈을 확인한다
 
 #### project_inspections — 프로젝트 점검 항목 (V93)
 
@@ -704,7 +909,7 @@ erDiagram
 - FK: `team_id` → `teams.id` (CASCADE)
 - UNIQUE: `(team_id, name)`
 - CHECK: `name` 1~50자 · `description` 500자 이하
-- 비고: 반복 점검이면 항목을 새로 만듭니다. 삭제 권한 없이 `closed_at` 으로 종료합니다. 작성자·팀·시각은 트리거가 고정합니다
+- 비고: 반복 점검이면 항목을 새로 만든다. 삭제 권한 없이 `closed_at` 으로 종료한다. 작성자·팀·시각은 트리거가 고정한다
 
 #### project_inspection_targets — 점검 대상 프로젝트 (V93)
 
@@ -724,7 +929,7 @@ erDiagram
 - UNIQUE: `(inspection_id, project_id)`
 - CHECK: `status` IN (시작 전, 진행중, 완료, 해당없음) · 완료면 `checked_at` 필수 · `note` 500자 이하
 - 인덱스: `team_id` · `project_id`
-- 비고: `team_id`·`updated_by_name`·`updated_at` 은 트리거가 채웁니다. 점검 항목과 다른 팀 프로젝트는 거부하고, 종료된 항목의 대상은 추가·수정·삭제를 막습니다 (FK cascade 삭제는 허용)
+- 비고: `team_id`·`updated_by_name`·`updated_at` 은 트리거가 채운다. 점검 항목과 다른 팀 프로젝트는 거부하고, 종료된 항목의 대상은 추가·수정·삭제를 막는다 (FK cascade 삭제는 허용)
 
 #### project_inspection_logs — 점검 변경 이력 (V93)
 
@@ -744,7 +949,7 @@ erDiagram
 
 - FK: `target_id` → `project_inspection_targets.id` (SET NULL) · `inspection_id` → `project_inspections.id` (CASCADE) · `project_id` → `projects.id` (CASCADE) · `team_id` → `teams.id` (CASCADE)
 - 인덱스: `(project_id, changed_at DESC)` · `inspection_id`
-- 비고: 대상 추가와 상태·점검일·메모 변경 시 트리거만 기록합니다. 대상을 빼도 이력은 남습니다
+- 비고: 대상 추가와 상태·점검일·메모 변경 시 트리거만 기록한다. 대상을 빼도 이력은 남는다
 
 #### project_field_definitions — 프로젝트 커스텀 필드 정의
 
@@ -898,7 +1103,7 @@ erDiagram
 
 ### 4.4 에이전트·알림
 
-V87 이 `agent_*` 테이블 10개(`agent_team_webhooks` 제외)의 `team_id` 기본값 `'ud2'` 를 지웠습니다. 앱은 `team_id` 를 직접 넣습니다.
+V87 이 `agent_*` 테이블 10개(`agent_team_webhooks` 제외)의 `team_id` 기본값 `'ud2'` 를 지웠다. 앱은 `team_id` 를 직접 넣는다.
 
 #### agent_suggestions — 에이전트 제안
 
@@ -1174,11 +1379,11 @@ V87 이 `agent_*` 테이블 10개(`agent_team_webhooks` 제외)의 `team_id` 기
 - UNIQUE: `(table_name, row_id, relation_type)`
 - CHECK: `table_name` IN (tasks, quests, attendance, accessibility) · `relation_type` IN (player, project)
 
-## 5. RLS 정책 요약
+## 5. RLS 정책
 
-`app_member_team_ids()` 는 활성 소속 팀, `app_writer_team_ids()` 는 viewer 를 뺀 쓰기 가능 팀, `app_admin_team_ids()` 는 관리 팀을 돌려줍니다. 정책의 대상 역할은 모두 `authenticated` 입니다.
+`app_member_team_ids()` 는 활성 소속 팀, `app_writer_team_ids()` 는 viewer 를 뺀 쓰기 가능 팀, `app_admin_team_ids()` 는 관리 팀을 돌려준다. 정책의 대상 역할은 모두 `authenticated` 이다.
 
-아래 표는 허용(PERMISSIVE) 정책입니다. 이와 별도로 RESTRICTIVE 모듈 가드 `<테이블>_module_guard`(FOR ALL)가 `app_team_module_enabled(team_id, 모듈)` 을 AND 로 더해, 모듈이 꺼진 팀의 행은 위 조건을 만족해도 읽고 쓸 수 없습니다. 앱 마스터는 본인이 속한 팀에서 꺼진 모듈도 통과합니다(V89).
+아래 표는 허용(PERMISSIVE) 정책이다. 이와 별도로 RESTRICTIVE 모듈 가드 `<테이블>_module_guard`(FOR ALL)가 `app_team_module_enabled(team_id, 모듈)` 을 AND 로 더해, 모듈이 꺼진 팀의 행은 위 조건을 만족해도 읽고 쓸 수 없다. 앱 마스터는 본인이 속한 팀에서 꺼진 모듈도 통과합니다(V89).
 
 | 모듈 | 가드가 걸린 테이블 |
 | --- | --- |
@@ -1187,7 +1392,7 @@ V87 이 `agent_*` 테이블 10개(`agent_team_webhooks` 제외)의 `team_id` 기
 | `tasks` (V80) | `tasks` |
 | `report` (V80) | `briefings`, `briefing_tasks`, `assignments` |
 
-`projects` 는 여러 모듈이 함께 쓰는 데이터라 가드가 없습니다. `setting_info`·`credentials`(V83) 데이터는 service role API 로만 다루고 서버가 모듈을 확인합니다.
+`projects` 는 여러 모듈이 함께 쓰는 데이터라 가드가 없다. `setting_info`·`credentials`(V83) 데이터는 service role API 로만 다루고 서버가 모듈을 확인한다.
 
 | 테이블 | 조회 | 쓰기 |
 | --- | --- | --- |
@@ -1220,13 +1425,13 @@ V87 이 `agent_*` 테이블 10개(`agent_team_webhooks` 제외)의 `team_id` 기
 | `audit_logs` | `ud2` 팀 관리자 | 추가: 본인 이메일 |
 | `admin_audit_logs` | 조직 관리자·해당 팀 관리자 | 정책 없음 |
 
-### 정책 없는 테이블 (service role 전용)
+### 5.1 정책 없는 테이블 (service_role 전용)
 
 `agent_calendar_connections`, `agent_calendar_events`, `agent_member_calendar_settings`, `agent_member_notification_settings`, `agent_member_webhooks`, `agent_notification_deliveries`, `agent_suggestions`, `agent_team_calendar_settings`, `agent_team_webhooks`, `app_masters`, `invitations`, `invite_attempts`, `level_up_notification_events`, `member_credential_audit_logs`, `member_credentials`, `project_field_audit_logs`, `project_field_history`, `project_field_values`, `rate_limit_counters`, `refresh_tokens`, `relation_migration_exceptions`, `totp_secrets`
 
 ## 6. 함수
 
-`*` 는 `SECURITY DEFINER` 입니다.
+`*` 는 `SECURITY DEFINER` 이다.
 
 | 분류 | 함수 |
 | --- | --- |
@@ -1238,7 +1443,7 @@ V87 이 `agent_*` 테이블 10개(`agent_team_webhooks` 제외)의 `team_id` 기
 | 트리거 | `_sync_member_id`\*, `_sync_member_proj_ids`\*, `_sync_project_id`\*, `assign_player_sort_order`\*, `assign_team_membership_sort_order`\*, `capture_level_up_notification_event`\*, `clear_default_membership_from_legacy_player`\*, `clear_level_up_events_on_level_drop`\*, `guard_direct_status_change_fn`, `guard_player_foreign_profile_fields`\*, `guard_player_sensitive_fields`\*, `normalize_audit_log_team_id`\*, `players_guard_score_columns_fn`, `prevent_referenced_player_team_change`\*, `prevent_referenced_project_team_change`\*, `propagate_player_reference_name`\*, `propagate_project_reference_name`\*, `record_project_fixed_field_history`\*, `seed_initial_team_season`\*, `set_identity_updated_at`, `sync_default_membership_to_legacy_player`\*, `sync_legacy_membership_role_binding`\*, `sync_legacy_player_identity_trigger`\*, `sync_player_reference`\*, `sync_project_reference`\*, `tasks_sync_content_items`, `validate_project_field_definition_scope`\*, `validate_project_field_value_scope`\* |
 | 마이그레이션 감사 | `audit_v31_identity_membership`\*, `audit_v32_roles_permissions`\*, `audit_v33_team_context`\*, `audit_v34_readiness`\*, `audit_v34_work_relations`\*, `audit_v38_server_only_agent_tables`\* |
 
-V76 이후 변경입니다.
+V76 이후 함수 변경:
 
 | 마이그레이션 | 함수 변경 |
 | --- | --- |
@@ -1257,9 +1462,9 @@ V76 이후 변경입니다.
 
 | 항목 | 내용 |
 | --- | --- |
-| 초기 테이블 | `players`, `tasks`, `projects`, `quests`, `attendance`, `accessibility`, `assignments`, `briefings`, `briefing_tasks`, `audit_logs`, `notifications`, `notification_reads` 의 `CREATE TABLE` 이 `db/` 에 없습니다 |
-| 레거시 정책 | `audit_logs insert own` 은 `db/` 에 없습니다. `briefing_tasks read team`, `briefing_tasks write team` 은 V76 이 지웠습니다 |
-| 함수 | `reset_week_exp` 는 `db/` 에 없습니다. 팀별 주간 초기화는 V87 `reset_team_week_exp` 입니다. `guard_player_self_privileged_columns`(V28)는 운영에 없고, 같은 컬럼을 `guard_player_sensitive_fields` 가 막습니다 |
-| 기본값 | `agent_member_notification_settings.morning_send_time` 은 운영 `09:00`, V19·V20 은 `08:30` 입니다 |
-| pg_cron | `reset-week-exp`(`0 0 * * 1`), `accessibility-auto-reset`(`0 0 * * *`)는 `db/` 에 없습니다. `purge-expired-agent-security-data`, `purge-rate-limit-counters` 는 `db/` 에 있습니다 |
-| 미사용 | `refresh_tokens` 는 `src` 에서 쓰지 않습니다 |
+| 초기 테이블 | `players`, `tasks`, `projects`, `quests`, `attendance`, `accessibility`, `assignments`, `briefings`, `briefing_tasks`, `audit_logs`, `notifications`, `notification_reads` 의 `CREATE TABLE` 이 `db/` 에 없다 |
+| 레거시 정책 | `audit_logs insert own` 은 `db/` 에 없다. `briefing_tasks read team`, `briefing_tasks write team` 은 V76 이 지웠다 |
+| 함수 | `reset_week_exp` 는 `db/` 에 없다. 팀별 주간 초기화는 V87 `reset_team_week_exp` 이다. `guard_player_self_privileged_columns`(V28)는 운영에 없고, 같은 컬럼을 `guard_player_sensitive_fields` 가 막는다 |
+| 기본값 | `agent_member_notification_settings.morning_send_time` 은 운영 `09:00`, V19·V20 은 `08:30` 이다 |
+| pg_cron | `reset-week-exp`(`0 0 * * 1`), `accessibility-auto-reset`(`0 0 * * *`)는 `db/` 에 없다. `purge-expired-agent-security-data`, `purge-rate-limit-counters` 는 `db/` 에 있다 |
+| 미사용 | `refresh_tokens` 는 `src` 에서 쓰지 않는다 |

@@ -15,7 +15,7 @@ export function taskWorkRange(task: Pick<Task, "start_date" | "end_date" | "work
 
 /**
  * 업무 하나가 [from, toExclusive) 기간에 귀속되는 공수(분)와 추정 포함 여부.
- * 공수 달력과 같은 근무일 균등 배분 규칙이다 — docs/adr/공수-날짜-귀속-규칙.md (계획 업무는 0).
+ * 공수 달력과 같은 근무일 균등 배분 규칙이다 — docs/설계-결정.md D5 (계획 업무는 0).
  * extraHolidays = 코드 목록 밖 공휴일 (useHolidays)
  */
 export function workloadInRange(task: Task, from: string, toExclusive: string, extraHolidays?: ReadonlySet<string>) {

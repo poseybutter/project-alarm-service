@@ -1,4 +1,4 @@
-// Google Sheets 내보내기 어댑터 (docs/adr/구글-시트-내보내기.md)
+// Google Sheets 내보내기 어댑터 (docs/설계-결정.md D9)
 // 브라우저에서 Google Identity Services 토큰 팝업으로 drive.file 권한만 받고 Sheets API 를 직접 부른다.
 // 캘린더 OAuth 와 분리 — 토큰은 메모리에만 두고 서버·DB 에 저장하지 않는다.
 
