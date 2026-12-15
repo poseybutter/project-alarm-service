@@ -92,7 +92,7 @@ export async function loadTeamEmbedContext(
     const ended = isPeriodEnded(to);
     // 끝난 기간은 저장본(db/V95)을 보여 준다 — 저장본이 없으면(V95 이전 기간·크론 전) 최신 업무
     const [snapshot, memberOrder] = await Promise.all([
-        ended && !options.live ? loadEmbedSnapshot(teamId, from) : Promise.resolve(null),
+        ended && !options.live ? loadEmbedSnapshot(teamId, { from, to }) : Promise.resolve(null),
         loadMemberOrder(service, teamId),
     ]);
     const tasks = snapshot ? snapshot.tasks : await loadLiveTasks(service, teamId, from, to);
@@ -196,6 +196,7 @@ export type SnapshotResult =
     | { status: "saved"; period: { from: string; to: string }; takenAt: string }
     | { status: "exists"; period: { from: string; to: string } }
     | { status: "not_ended"; period: { from: string; to: string } }
+    | { status: "period_changed"; period: { from: string; to: string } }
     | { status: "unavailable" };
 
 /**
@@ -205,11 +206,18 @@ export type SnapshotResult =
 export async function snapshotTeamPeriod(
     teamId: string,
     offset: number,
-    options: { takenBy: string | null; overwrite: boolean },
+    options: {
+        takenBy: string | null;
+        overwrite: boolean;
+        /** 화면에서 본 기간 — 그 사이 날짜가 바뀌어 offset 이 가리키는 기간이 달라졌으면 저장하지 않는다 */
+        expectedPeriod?: { from: string; to: string };
+    },
 ): Promise<SnapshotResult> {
     const context = await loadTeamEmbedContext(teamId, { offset, live: true });
     if (!context) return { status: "unavailable" };
     const period = { from: context.from, to: context.to };
+    const expected = options.expectedPeriod;
+    if (expected && (expected.from !== period.from || expected.to !== period.to)) return { status: "period_changed", period };
     if (!context.ended) return { status: "not_ended", period };
     const takenAt = await saveEmbedSnapshot({
         teamId,

@@ -80,7 +80,7 @@ describe("loadTeamEmbedContext", () => {
         const saved = { ...liveTask, status: "진행중" };
         mockLoadSnapshot.mockResolvedValue({ tasks: [saved], takenAt: "2026-12-10T15:05:00Z" });
         const context = await loadTeamEmbedContext("t1", { offset: -1 });
-        expect(mockLoadSnapshot).toHaveBeenCalledWith("t1", "2026-12-03");
+        expect(mockLoadSnapshot).toHaveBeenCalledWith("t1", { from: "2026-12-03", to: "2026-12-10" });
         expect(context).toMatchObject({ from: "2026-12-03", to: "2026-12-10", ended: true, snapshotAt: "2026-12-10T15:05:00Z" });
         expect(context?.tasks.map((t) => t.status)).toEqual(["진행중"]);
     });
@@ -117,6 +117,26 @@ describe("snapshotTeamPeriod", () => {
     it("이미 저장본이 있어 건너뛰면 exists", async () => {
         mockSaveSnapshot.mockResolvedValue(null);
         expect((await snapshotTeamPeriod("t1", -1, { takenBy: null, overwrite: false })).status).toBe("exists");
+    });
+
+    it("화면에서 본 기간과 같으면 저장한다", async () => {
+        mockSaveSnapshot.mockResolvedValue("2026-12-11T01:00:00Z");
+        const result = await snapshotTeamPeriod("t1", -1, {
+            takenBy: "p1",
+            overwrite: true,
+            expectedPeriod: { from: "2026-12-03", to: "2026-12-10" },
+        });
+        expect(result.status).toBe("saved");
+    });
+
+    it("그 사이 날짜가 바뀌어 offset 이 다른 기간을 가리키면 저장하지 않는다", async () => {
+        const result = await snapshotTeamPeriod("t1", -1, {
+            takenBy: "p1",
+            overwrite: true,
+            expectedPeriod: { from: "2026-11-26", to: "2026-12-03" },
+        });
+        expect(result).toEqual({ status: "period_changed", period: { from: "2026-12-03", to: "2026-12-10" } });
+        expect(mockSaveSnapshot).not.toHaveBeenCalled();
     });
 
     it("진행 중인 기간은 저장하지 않는다", async () => {

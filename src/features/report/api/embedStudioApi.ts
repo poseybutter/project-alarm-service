@@ -56,9 +56,10 @@ export function issueEmbedToken(teamId: string, offset: number) {
 }
 
 /** 끝난 기간 저장본을 지금 업무 상태로 다시 저장 (db/V95) */
-export function retakeEmbedSnapshot(teamId: string, offset: number) {
+export function retakeEmbedSnapshot(teamId: string, offset: number, period: EmbedPeriod) {
+    const range = `from=${encodeURIComponent(period.from)}&to=${encodeURIComponent(period.to)}`;
     return apiFetch<{ takenAt: string; period: EmbedPeriod }>(
-        `/api/admin/report-embed-snapshot?${team(teamId)}&offset=${offset}`,
+        `/api/admin/report-embed-snapshot?${team(teamId)}&offset=${offset}&${range}`,
         { method: "POST" },
     );
 }

@@ -4,7 +4,7 @@ import { createServiceSupabaseClient } from "@/infrastructure/supabase/server";
 import type { BriefTask } from "@/features/report/briefCards";
 
 /**
- * 끝난 리포트 기간의 임베드 저장본 (db/V95, docs/adr/리포트-노션-임베드.md)
+ * 끝난 리포트 기간의 임베드 저장본 (db/V95·V96, docs/adr/리포트-노션-임베드.md)
  * 업무 상태 이력이 없어서 지난 상태를 다시 계산할 수 없다 — 기간이 끝나면 그때 업무 카드를 저장해 둔다.
  * report_embed_snapshots 는 브라우저 쓰기 권한이 없어 service role 로 쓴다.
  */
@@ -18,13 +18,18 @@ export type EmbedSnapshot = { tasks: BriefTask[]; takenAt: string };
  * 그 기간 저장본 — 없으면 null.
  * 조회가 실패하면(V95 적용 전 등) 저장본이 없는 것처럼 최신 업무를 보여 주도록 null 을 돌려준다.
  */
-export async function loadEmbedSnapshot(teamId: string, periodStart: string): Promise<EmbedSnapshot | null> {
+export async function loadEmbedSnapshot(
+    teamId: string,
+    period: { from: string; to: string },
+): Promise<EmbedSnapshot | null> {
     const service = createServiceSupabaseClient();
     const { data, error } = await service
         .from("report_embed_snapshots")
         .select("tasks, taken_at")
         .eq("team_id", teamId)
-        .eq("period_start", periodStart)
+        .eq("period_start", period.from)
+        // 끝 요일만 바꾸면 시작일이 같은 다른 기간이 생긴다 (db/V96)
+        .eq("period_end", period.to)
         .maybeSingle();
     if (error) {
         console.error("[report-embed] 저장본 조회 실패", { code: error.code });
@@ -65,7 +70,7 @@ export async function saveEmbedSnapshot(input: {
                 taken_by: input.takenBy,
                 taken_at: takenAt,
             },
-            { onConflict: "team_id,period_start", ignoreDuplicates: !input.overwrite },
+            { onConflict: "team_id,period_start,period_end", ignoreDuplicates: !input.overwrite },
         )
         .select("taken_at");
     if (error) throw error;

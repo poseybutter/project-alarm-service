@@ -75,8 +75,9 @@ export default function EmbedStudio({ teamId, offset, onClose }: { teamId: strin
                         </div>
                     </Shell>
                 ) : (
-                    // 다시 불러오면(충돌 후) 편집 상태를 새 값으로 초기화
-                    <Editor key={`${offset}:${data.updatedAt ?? "new"}`} teamId={teamId} offset={offset} data={data} onClose={onClose} onReload={() => void refetch()} closeRef={closeRef} />
+                    // 다시 불러오면(충돌 후·저장본 다시 저장 후) 편집 상태를 새 값으로 초기화
+                    // 저장본이 바뀌면 이어받는 꾸밈도 달라질 수 있어 snapshotAt 도 key 에 넣는다
+                    <Editor key={`${offset}:${data.updatedAt ?? "new"}:${data.snapshotAt ?? "live"}`} teamId={teamId} offset={offset} data={data} onClose={onClose} onReload={() => void refetch()} closeRef={closeRef} />
                 )}
             </div>
         </div>,
@@ -271,7 +272,7 @@ function Editor({
                             <span className="rounded-lg bg-gray-100 px-2 py-1 text-[13px] font-medium text-gray-600">이 주 꾸밈 · {formatSaved(updatedAt)} 저장</span>
                         ) : null}
                     </div>
-                    <SnapshotNotice teamId={teamId} offset={offset} data={data} onReload={onReload} />
+                    <SnapshotNotice teamId={teamId} offset={offset} data={data} dirty={dirty} onReload={onReload} />
                     {data.tasks.length === 0 ? (
                         <p className="rounded-2xl bg-gray-50 py-12 text-center text-[15px] text-gray-400">이 주 업무가 없어요</p>
                     ) : (
@@ -291,11 +292,14 @@ function SnapshotNotice({
     teamId,
     offset,
     data,
+    dirty,
     onReload,
 }: {
     teamId: string;
     offset: number;
     data: EmbedStudioData;
+    /** 저장하지 않은 꾸밈 — 다시 저장하면 편집 상태를 새로 불러오므로 사라진다 */
+    dirty: boolean;
     onReload: () => void;
 }) {
     const [saving, setSaving] = useState(false);
@@ -305,11 +309,12 @@ function SnapshotNotice({
         const question = data.snapshotAt
             ? "지금 업무 상태로 저장본을 다시 저장할까요? 이 주 노션 임베드가 지금 상태로 바뀌어요."
             : "지금 업무 상태로 이 주 저장본을 만들까요? 이후에 업무를 고쳐도 이 주 임베드는 바뀌지 않아요.";
-        if (!window.confirm(question)) return;
+        if (!window.confirm(dirty ? `${question}
+저장하지 않은 꾸밈은 사라져요.` : question)) return;
         setSaving(true);
         setError("");
         try {
-            await retakeEmbedSnapshot(teamId, offset);
+            await retakeEmbedSnapshot(teamId, offset, data.period);
             onReload();
         } catch (err) {
             setError(err instanceof ApiError ? err.message : "저장본을 저장하지 못했어요");
@@ -376,5 +381,5 @@ function Shell({
 }
 
 function formatSaved(value: string) {
-    return new Intl.DateTimeFormat("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
+    return new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
 }

@@ -110,11 +110,12 @@ describe("EmbedStudio 끝난 기간 저장본 (db/V95)", () => {
         mockFetch.mockResolvedValue({ ...data, ended: true, snapshotAt: "2026-12-10T15:05:00Z" });
         renderStudio();
         await screen.findByText("A몰");
-        expect(screen.getByText(/저장본 · 업무를 고쳐도 이 주 임베드는 바뀌지 않아요/)).toBeTruthy();
+        // 저장 시각은 브라우저 시간대와 무관하게 KST (15:05Z → 12/11 00:05)
+        expect(screen.getByText(/00:05 저장본 · 업무를 고쳐도 이 주 임베드는 바뀌지 않아요/)).toBeTruthy();
         const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
         fireEvent.click(screen.getByRole("button", { name: "지금 상태로 다시 저장" }));
         expect(confirm).toHaveBeenCalledOnce();
-        await waitFor(() => expect(mockRetake).toHaveBeenCalledWith("t1", 0));
+        await waitFor(() => expect(mockRetake).toHaveBeenCalledWith("t1", 0, data.period));
         await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
     });
 
