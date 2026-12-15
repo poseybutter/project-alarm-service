@@ -27,8 +27,8 @@ AI 작업자는 [`AGENTS.md`](AGENTS.md)의 권한 경계를 함께 적용합니
 
 - 커밋·PR 제목: `type: 작업 요약` — 간결한 한국어 명사형 (`추가`, `수정`. `추가했습니다` 지양)
 - 흐름 (1인 운영 기준): `<type>/<작업요약>` 브랜치(영문 kebab-case) → `main` PR → 머지가 곧 운영 배포입니다.
-  PR에서 CI·리뷰(CodeRabbit)·코드 스캔(Semgrep·osv-scanner, `code-scan.yml`)·비밀값 검사(Gitleaks)·제목 검증이 수행됩니다. CodeQL·Dependency review 는 비공개 저장소라 건너뜁니다. 통합 브랜치(`develop`)는 두지 않습니다.
-- `main` 직접 push 는 금지합니다. 무료 비공개 저장소라 GitHub 브랜치 보호 대신 로컬 `pre-push` 훅(`.githooks/`)이 막습니다. `npm ci`·`npm install` 시 자동으로 켜집니다.
+  PR에서 CI·리뷰(CodeRabbit)·코드 스캔(Semgrep·osv-scanner, `code-scan.yml`)·비밀값 검사(Gitleaks)·제목 검증이 수행됩니다. CodeQL·Dependency review 도 수행됩니다(공개 저장소). 통합 브랜치(`develop`)는 두지 않습니다.
+- `main` 직접 push 는 금지합니다. GitHub ruleset(`protect-main`)이 PR 경유, 필수 검사(`Lint, typecheck, and build`·`Dependency review`) 통과, 리뷰 스레드 해결을 요구합니다. 로컬 `pre-push` 훅(`.githooks/`)도 막으며 `npm ci`·`npm install` 시 자동으로 켜집니다.
 - Dependabot 업데이트(버전·보안)는 `main`을 대상으로 열립니다.
 - 버전·릴리스: `main` push 시 자동화(`notify.yml`)가 `package.json` 버전 기준으로 태그·GitHub Release·알림을 만듭니다.
   버전은 릴리스 목적의 PR에서만 올리고, 이미 태그로 존재하는 버전은 다시 쓰지 않습니다.
