@@ -1,0 +1,438 @@
+/*
+ * 레트로 오락실 개편 공통 스타일 (설계 결정 D10)
+ * 기준: 디자인 시안 컴포넌트 견본 ⑤ — 창 · 버튼 · 입력칸 · 모달 · 중요 알림 · 삭제 확인 · 토스트 · 더보기 메뉴
+ * 클래스는 arc- 접두어. 개편 중인 화면만 쓰고 기존 화면에는 영향을 주지 않는다.
+ */
+
+@font-face {
+    font-family: "NeoDunggeunmo";
+    src: url("/fonts/neodgm/neodgm.woff2") format("woff2");
+    font-display: swap;
+}
+
+@theme {
+    --font-pixel: "NeoDunggeunmo", "Courier New", monospace;
+    --font-arcade: "Press Start 2P", "NeoDunggeunmo", monospace;
+
+    --color-arc-screen: #0000aa;
+    --color-arc-win: #bbbbbb;
+    --color-arc-sunk: #e2e2e2;
+    --color-arc-focus-fill: #fffde6;
+    --color-arc-navy: #000080;
+    --color-arc-navy-hover: #1a1aa6;
+    --color-arc-pick: #fff1a8;
+    --color-arc-req: #a3170f;
+    --color-arc-danger: #8e1b14;
+    --color-arc-help: #3a3a3a;
+    --color-arc-accent: #00aaaa;
+    --color-arc-toast: #1e1e1e;
+    --color-arc-yellow: #ffff55;
+}
+
+@keyframes arc-blink {
+    0%,
+    49% {
+        opacity: 1;
+    }
+    50%,
+    100% {
+        opacity: 0;
+    }
+}
+@keyframes arc-dd-in {
+    from {
+        opacity: 0;
+        transform: translateX(4px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.arc-root {
+    font-family: var(--font-pixel);
+    color: #000000;
+}
+.arc-blink {
+    animation: arc-blink 1s steps(1) infinite;
+}
+
+/* 창 — #bbb 바탕, 검은 테두리, 큰 그림자 */
+.arc-win {
+    background: var(--color-arc-win);
+    color: #000000;
+    border: 2px solid #000000;
+    box-shadow: 8px 8px 0 #000000;
+}
+.arc-win-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 18px 28px 14px;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.3);
+}
+.arc-win-title {
+    margin: 0;
+    font-weight: 400;
+    font-size: 20px;
+}
+.arc-win-title.arc-cursor::after {
+    content: "_";
+    margin-left: 2px;
+    animation: arc-blink 1s steps(1) infinite;
+}
+
+/* 흰 견본 상자 (참고: p.large.case) */
+.arc-box {
+    background: #ffffff;
+    border: 2px solid #000000;
+    box-shadow: 4px 4px 0 #000000;
+}
+
+/* 버튼 — 튀어나온 모양 · 누르면 흰 바탕 + 눌린 그림자 */
+.arc-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 16px;
+    background: var(--color-arc-win);
+    color: #000000;
+    border: 0;
+    box-shadow:
+        2px 2px 0 #000000,
+        -2px -2px 0 #ffffff;
+    font-family: inherit;
+    font-size: 16px;
+}
+.arc-btn:hover:not(:disabled) {
+    background: #c8c8c8;
+}
+.arc-btn:active:not(:disabled) {
+    background: #ffffff;
+    transform: translate(1px, 1px);
+    box-shadow:
+        -2px -2px 0 #000000,
+        2px 2px 0 #ffffff;
+}
+.arc-btn:disabled {
+    opacity: 0.5;
+}
+.arc-btn-primary {
+    min-width: 140px;
+    background: var(--color-arc-navy);
+    color: #ffffff;
+}
+.arc-btn-primary:hover:not(:disabled) {
+    background: var(--color-arc-navy-hover);
+}
+.arc-btn-primary:active:not(:disabled) {
+    color: var(--color-arc-navy);
+}
+.arc-btn-danger {
+    background: var(--color-arc-danger);
+    color: #ffffff;
+}
+.arc-btn-danger:hover:not(:disabled) {
+    background: #a32219;
+}
+.arc-btn-danger:active:not(:disabled) {
+    color: var(--color-arc-danger);
+}
+.arc-btn svg {
+    flex-shrink: 0;
+}
+
+/* 고르는 칩 — 고르면 연노랑 + 들어간 모양 */
+.arc-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 14px;
+    background: var(--color-arc-win);
+    color: #000000;
+    border: 0;
+    box-shadow:
+        2px 2px 0 #000000,
+        -2px -2px 0 #ffffff;
+    font-family: inherit;
+    font-size: 16px;
+}
+.arc-chip[aria-pressed="true"],
+.arc-chip[aria-checked="true"] {
+    background: var(--color-arc-pick);
+    box-shadow:
+        inset 2px 2px 0 #000000,
+        inset -2px -2px 0 #ffffff;
+}
+.arc-chip:active {
+    background: #ffffff;
+}
+
+/* 입력칸 — 들어간 모양 */
+.arc-input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 48px;
+    padding: 0 14px;
+    background: var(--color-arc-sunk);
+    color: #000000;
+    border: 0;
+    box-shadow:
+        inset 2px 2px 0 #000000,
+        inset -2px -2px 0 #ffffff;
+    font-family: inherit;
+    font-size: 17px;
+}
+textarea.arc-input {
+    min-height: 96px;
+    padding: 12px 14px;
+    line-height: 1.5;
+    resize: vertical;
+}
+.arc-input:focus {
+    background: var(--color-arc-focus-fill);
+}
+.arc-input[aria-invalid="true"] {
+    box-shadow:
+        inset 2px 2px 0 var(--color-arc-req),
+        inset -2px -2px 0 #ffffff;
+}
+
+/* 격자 폼 — 왼쪽 라벨 150px / 오른쪽 입력 (참고: comments grid) */
+.arc-form {
+    display: flex;
+    flex-direction: column;
+}
+.arc-row {
+    display: grid;
+    grid-template-columns: 150px minmax(0, 1fr);
+    column-gap: 48px;
+    align-items: start;
+    padding: 16px 40px;
+    border-top: 1px solid rgba(0, 0, 0, 0.3);
+}
+.arc-row:first-child {
+    border-top: 0;
+}
+.arc-label {
+    display: block;
+    padding-top: 11px;
+    font-size: 17px;
+}
+.arc-label small {
+    display: block;
+    margin-top: 3px;
+    font-size: 12px;
+    color: var(--color-arc-help);
+    line-height: 1.35;
+}
+.arc-req {
+    margin-left: 3px;
+    color: var(--color-arc-req);
+    font-size: 20px;
+    line-height: 1;
+}
+.arc-error {
+    margin: 6px 0 0;
+    font-size: 14px;
+    color: var(--color-arc-req);
+}
+@media (max-width: 640px) {
+    .arc-row {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: 6px;
+        padding: 14px 20px;
+    }
+    .arc-label {
+        padding-top: 0;
+    }
+}
+
+/* 모달 */
+.arc-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: rgba(0, 0, 0, 0.6);
+}
+.arc-modal {
+    width: 100%;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    background: var(--color-arc-win);
+    color: #000000;
+    border: 2px solid #000000;
+    box-shadow: 10px 10px 0 #000000;
+    font-family: var(--font-pixel);
+}
+.arc-modal-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 22px 40px 18px;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.3);
+}
+.arc-modal-title {
+    margin: 0;
+    font-weight: 400;
+    font-size: 22px;
+}
+.arc-modal-title::after {
+    content: "_";
+    margin-left: 2px;
+    animation: arc-blink 1s steps(1) infinite;
+}
+.arc-modal-foot {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 18px 40px 24px;
+    border-top: 1px solid rgba(0, 0, 0, 0.3);
+}
+@media (max-width: 640px) {
+    .arc-modal-head,
+    .arc-modal-foot {
+        padding-left: 20px;
+        padding-right: 20px;
+    }
+}
+
+/* 중요 알림 견본 상자 — 큰 글자 + 청록 기호 */
+.arc-alert-box {
+    margin: 0;
+    padding: 0.55em 0.8em;
+    background: #ffffff;
+    border: 2px solid #000000;
+    box-shadow: 4px 4px 0 #000000;
+}
+.arc-alert-headline {
+    display: block;
+    font-size: 34px;
+    line-height: 1.2;
+}
+.arc-alert-question {
+    display: block;
+    margin-top: 6px;
+    font-size: 22px;
+}
+.arc-sym {
+    color: var(--color-arc-accent);
+}
+
+/* 토스트 */
+.arc-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 96px;
+    z-index: 70;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: min(460px, calc(100vw - 32px));
+    padding: 12px 16px;
+    box-sizing: border-box;
+    transform: translateX(-50%);
+    background: var(--color-arc-toast);
+    color: #ffffff;
+    border: 2px solid #000000;
+    box-shadow: 4px 4px 0 #000000;
+    font-family: var(--font-pixel);
+}
+.arc-toast-close {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    background: transparent;
+    color: #ffffff;
+    border: 2px solid #ffffff;
+    font-family: inherit;
+}
+
+/* 더보기 메뉴 (참고: button-comment-more) — ⋯ 를 누르면 ✕ 로 바뀌고 아이콘 버튼 묶음이 나온다 */
+.arc-dd-wrap {
+    display: flex;
+    align-items: center;
+}
+.arc-dd {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: 6px;
+    padding: 4px 10px;
+    background: rgba(255, 255, 255, 0.5);
+    border-radius: 22px;
+    animation: arc-dd-in 0.25s ease;
+}
+.arc-dd-btn,
+.arc-dd-more {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    background: transparent;
+    color: #000000;
+    border: 0;
+    border-radius: 50%;
+}
+.arc-dd-btn:hover,
+.arc-dd-more:hover {
+    background: rgba(0, 0, 0, 0.12);
+}
+.arc-dd-btn:active,
+.arc-dd-more:active {
+    background: #ffffff;
+}
+.arc-dd-more svg {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    transition: opacity 0.2s ease;
+}
+.arc-dd-more .arc-on-close {
+    opacity: 0;
+}
+.arc-dd-more[aria-expanded="true"] .arc-on-more {
+    opacity: 0;
+}
+.arc-dd-more[aria-expanded="true"] .arc-on-close {
+    opacity: 1;
+}
+
+.arc-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+.arc-root :focus-visible,
+.arc-modal :focus-visible,
+.arc-toast :focus-visible {
+    outline: 3px solid var(--color-arc-yellow);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 5px #000000;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .arc-blink,
+    .arc-win-title.arc-cursor::after,
+    .arc-modal-title::after,
+    .arc-dd {
+        animation: none;
+    }
+    .arc-dd-more svg {
+        transition: none;
+    }
+}

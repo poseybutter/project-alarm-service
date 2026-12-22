@@ -7,6 +7,7 @@ import "remixicon/fonts/remixicon.css";
 import "@fontsource/jetbrains-mono/latin-400.css";
 import "@fontsource/jetbrains-mono/latin-500.css";
 import "@fontsource/jetbrains-mono/latin-700.css";
+import "@fontsource/press-start-2p/latin-400.css";
 import "./globals.css";
 import Nav from "@/components/Nav";
 import PageTransition from "@/components/PageTransition";
