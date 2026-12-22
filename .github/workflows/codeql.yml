@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, redesign/arcade]
   schedule:
     # 매주 월요일 오전 9시 (UTC 기준 0시) 정기 스캔
     - cron: '0 0 * * 1'
