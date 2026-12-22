@@ -7,7 +7,7 @@ name: Code Scan
 #     (운영 의존성 high 이상은 ci.yml 의 npm audit 도 막는다)
 on:
   pull_request:
-    branches: [main]
+    branches: [main, redesign/arcade]
   push:
     branches: [main]
   schedule:
