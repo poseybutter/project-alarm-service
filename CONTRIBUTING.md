@@ -49,7 +49,7 @@ AI 작업자는 [`AGENTS.md`](AGENTS.md)의 권한 경계를 함께 적용합니
 | --- | --- |
 | 1 | 앞 PR 브랜치에서 새 브랜치를 만들고, PR base 를 **앞 PR 브랜치**로 엽니다 |
 | 2 | PR 본문 참고 사항에 `선행 PR: #번호`를 적습니다 |
-| 3 | 앞 PR이 머지되면 base 를 `main`으로 바꾸고 (`gh pr edit <번호> --base main`) diff 를 다시 확인합니다 |
+| 3 | 앞 PR이 머지되면 base 를 앞 PR 이 머지된 브랜치로 바꾸고 (`gh pr edit <번호> --base main`, 개편 작업이면 `--base redesign/arcade`) diff 를 다시 확인합니다. 개편 작업 PR 의 base 를 `main` 으로 바꾸지 않습니다 |
 | 4 | 앞 PR에 수정이 생기면 뒤 브랜치에 merge 해 맞춥니다 (rebase·force push 하지 않음) |
 
 - 각 PR은 혼자 읽혀야 합니다. 앞 PR 내용을 뒤 PR diff 에 섞지 않습니다.
