@@ -49,9 +49,8 @@ export function LoginScreen({
                 </>
             }
         >
-            <TerminalLine shown={step(LOGIN_STEP.memory).shown}>{script.bios.memory}</TerminalLine>
-            <TerminalLine variant="bright" gap="md" shown={step(LOGIN_STEP.bios).shown}>
-                {script.bios.name}
+            <TerminalLine gap="md" shown={step(LOGIN_STEP.memory).shown}>
+                {script.memoryCheck}
             </TerminalLine>
 
             <TerminalAsciiTitle
@@ -101,12 +100,7 @@ export function LoginScreen({
                     {script.action.label}
                 </TerminalAction>
                 <TerminalLine variant="warn" box="dashed" tag={script.newbie.tag} tagBadge>
-                    {script.newbie.lines.map((line, i) => (
-                        <span key={line}>
-                            {i > 0 && <br />}
-                            {line}
-                        </span>
-                    ))}
+                    {script.newbie.text}
                 </TerminalLine>
                 <TerminalLine variant="muted">
                     <strong>{script.internal.strong}</strong> {script.internal.text}

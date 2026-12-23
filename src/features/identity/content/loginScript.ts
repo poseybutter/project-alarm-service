@@ -10,7 +10,6 @@ import { advanceByChar, advanceByLetters, type BootTimelineDef } from "@/shared/
 /** 타임라인 단계 id — 화면이 단계별 상태를 찾을 때 쓴다 */
 export const LOGIN_STEP = {
     memory: "memory",
-    bios: "bios",
     logo: "logo",
     command: "command",
     commandText: "commandText",
@@ -24,7 +23,6 @@ export const LOGIN_STEP = {
 /** 시각표 (ms). 시안과 같은 흐름: 로고 → 명령 → 설정 코드 → 버튼 */
 const TIMING = {
     memoryAt: 100,
-    biosAt: 400,
     logoAt: 800,
     logoStepMs: 18,
     logoLettersPerStep: 3,
@@ -111,7 +109,6 @@ export function buildLoginScript({ hasJoinLink }: { hasJoinLink: boolean }) {
     const timeline: BootTimelineDef = {
         steps: [
             { id: LOGIN_STEP.memory, at: TIMING.memoryAt },
-            { id: LOGIN_STEP.bios, at: TIMING.biosAt },
             {
                 id: LOGIN_STEP.logo,
                 at: TIMING.logoAt,
@@ -142,10 +139,7 @@ export function buildLoginScript({ hasJoinLink }: { hasJoinLink: boolean }) {
 
     return {
         prompt: "A:\\>",
-        bios: {
-            memory: "640 KB OK",
-            name: "TEAM-QUEST BIOS v2.0 · 팀 업무 알림 터미널",
-        },
+        memoryCheck: "640 KB OK",
         logo: { label: "PROJECT ALARM", art: LOGO_ART },
         command,
         config: { label: "team-quest.config", lines: config },
@@ -157,7 +151,7 @@ export function buildLoginScript({ hasJoinLink }: { hasJoinLink: boolean }) {
         },
         ask: "> 인증 방법을 선택하세요",
         action: { key: "ENTER", label: ACTION_LABEL },
-        newbie: { tag: "NEWBIE.TXT", lines: ["처음이라면 관리자 승인 후", "입장할 수 있어요"] },
+        newbie: { tag: "NEWBIE.TXT", text: "처음이라면 관리자 승인 후 입장할 수 있어요" },
         internal: { strong: "내부 전용", text: "워크스페이스 — 외부 접근은 감사 로그에 기록됩니다." },
         shortcut: { key: "Enter", hint: "Enter 로그인" },
         timeline,

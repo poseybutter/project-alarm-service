@@ -8,10 +8,10 @@ export const APP_INFO = {
     shortName: "빵빵이",
     description: "팀 업무·리포트·알림을 한곳에서 관리하는 앱",
     /** 화면 바닥 저작권 표기에 쓰는 이름 */
-    copyrightHolder: "Workspace",
+    copyrightHolder: "poseybutter",
 } as const;
 
-/** 「© 2026 Workspace」 — 연도는 지금 시각 기준 */
+/** 「© 2026 poseybutter」 — 연도는 지금 시각 기준 */
 export function copyrightNotice(now: Date = new Date()) {
     return `© ${now.getFullYear()} ${APP_INFO.copyrightHolder}`;
 }
