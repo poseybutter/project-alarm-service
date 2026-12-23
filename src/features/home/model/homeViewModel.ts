@@ -1,6 +1,7 @@
 import type { Player, Season, Task } from "@/shared/types";
 import { calcLevel, expBar, getNextLevel } from "@/features/gamification/levels";
 import { rankName } from "@/features/gamification/content/ranks";
+import { ACHIEVEMENT_TITLES } from "@/features/gamification/titles";
 import { ACTIVITY_GRID, activityLevel, activityTooltip, buildWeekGrid, type ActivityLevel } from "@/shared/utils/activityGrid";
 import { daysUntil, ddayLabel, summarizeTask, TASK_DUE_ALERT_DAYS, type TaskSummary } from "@/features/tasks/model/taskSummary";
 import { buildSeasonBanner, buildSeasonStanding, type SeasonBannerModel } from "./seasonBanner";
@@ -57,6 +58,12 @@ export type ActivityModel = {
     activeDays: number;
 };
 
+export type AchievementModel = {
+    items: { id: string; icon: string; name: string; desc: string; earned: boolean }[];
+    earned: number;
+    total: number;
+};
+
 export type GuestModel = {
     members: { name: string; doing: number; done: number; starred: boolean }[];
     urgent: { id: number; title: string; member: string; dday: string }[];
@@ -72,6 +79,8 @@ export type HomeViewModel = {
     /** 출석 버튼 — 쓰기 권한·게이미피케이션·player 가 있을 때만 */
     canAttend: boolean;
     activity: ActivityModel | null;
+    /** 업적 — 플레이어 기록으로 판정 (프로필 칭호와 같은 기준) */
+    achievements: AchievementModel | null;
     /** 업무 모듈이 켜진 팀에서만 (회원 화면) */
     myTasks: { items: TaskSummary[]; readOnly: boolean } | null;
     /** 업무 모듈이 켜진 팀의 게스트 화면 */
@@ -109,6 +118,12 @@ export function buildActivity(counts: Readonly<Record<string, number>>, today: s
     return { monthLabels, rows, todayCount: counts[today] ?? 0, activeDays };
 }
 
+/** 업적 달성 여부 — 판정 기준은 gamification/titles 의 ACHIEVEMENT_TITLES */
+export function buildAchievements(player: Player): AchievementModel {
+    const items = ACHIEVEMENT_TITLES.map((t) => ({ id: t.id, icon: t.icon, name: t.name, desc: t.desc, earned: Boolean(t.condition?.(player)) }));
+    return { items, earned: items.filter((i) => i.earned).length, total: items.length };
+}
+
 export function buildGuest(tasks: readonly Task[], members: readonly string[], today: string): GuestModel {
     const open = (t: Task) => t.status !== DONE_STATUS;
     return {
@@ -141,6 +156,7 @@ export function buildHomeViewModel(source: HomeSource): HomeViewModel {
         character: !gamify ? null : player ? { state: "ready", value: buildCharacter(player, member, today) } : { state: "notConfigured" },
         canAttend: gamify && source.canWrite && player !== null,
         activity: gamify && player ? buildActivity(source.activityCounts, today) : null,
+        achievements: gamify && player ? buildAchievements(player) : null,
         myTasks:
             isMember && modules.tasks
                 ? {

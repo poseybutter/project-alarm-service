@@ -1,9 +1,10 @@
 import type { ChangeEvent } from "react";
+import Link from "next/link";
 import { ArcadePanel, ArcadeSelect } from "@/components/arcade";
 import { TASK_STATUS_OPTIONS } from "@/shared/constants";
 import { taskStatusKey, taskTypeKey } from "@/features/tasks/content/taskStyleKeys";
 import type { TaskSummary } from "@/features/tasks/model/taskSummary";
-import { HOME_COPY } from "../../content/homeCopy";
+import { HOME_COPY, HOME_LINKS } from "../../content/homeCopy";
 import type { ScreenPoint } from "../../model/homePort";
 
 const COPY = HOME_COPY.tasks;
@@ -22,7 +23,16 @@ export function MyTasksPanel({
     onStatus: (taskId: number, status: string, at: ScreenPoint) => void;
 }) {
     return (
-        <ArcadePanel title={COPY.title} icon={HOME_COPY.icons.tasks} meta={COPY.count(items.length)}>
+        <ArcadePanel
+            title={COPY.title}
+            icon={HOME_COPY.icons.tasks}
+            meta={COPY.count(items.length)}
+            actions={
+                <Link href={HOME_LINKS.tasks} className="arc-home-more">
+                    {COPY.viewAll} <span aria-hidden="true">&gt;</span>
+                </Link>
+            }
+        >
             {items.length === 0 ? (
                 <p className="arc-home-empty">{COPY.empty}</p>
             ) : (

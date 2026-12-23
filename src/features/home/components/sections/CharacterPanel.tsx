@@ -53,13 +53,19 @@ export function CharacterPanel({
                         {HOME_COPY.icons.hero}
                     </span>
                 )}
+                <span aria-hidden="true" className="arc-home-prop">
+                    {HOME_COPY.icons.stageProp}
+                </span>
                 <span className="arc-home-nameplate">
                     <span className="arc-home-level">{COPY.levelBadge(c.level)}</span>
                     {c.name}
                 </span>
             </div>
             <div className="arc-home-character-body">
-                <span className="arc-home-rank">{c.rank}</span>
+                <span className="arc-home-rank">
+                    <span aria-hidden="true">{HOME_COPY.icons.rank} </span>
+                    {c.rank}
+                </span>
                 <div className="arc-home-exp">
                     <div className="arc-home-exp-row">
                         <span>{COPY.exp(c.exp)}</span>

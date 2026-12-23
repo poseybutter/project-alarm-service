@@ -16,6 +16,10 @@ export const HOME_COPY = {
         error: "⚠",
         starred: "⭐",
         bullet: "⇒",
+        achievements: "🏅",
+        rank: "⚡",
+        stageProp: "🍄",
+        streak: "🔥",
     },
     title: (teamName: string) => `C:\\${teamName}> 오락실 로비`,
     loading: "불러오는 중...",
@@ -33,6 +37,16 @@ export const HOME_COPY = {
         monthExp: "이번 달 EXP",
         streak: "연속 출석(일)",
         notConfigured: "이 팀은 퀘스트·출석·레벨 기능이 아직 설정되지 않았습니다.",
+    },
+    achievements: {
+        title: "업적",
+        count: (earned: number, total: number) => `${earned}/${total}`,
+        earned: (desc: string) => ` (달성, ${desc})`,
+        locked: (desc: string) => ` (미달성, ${desc})`,
+    },
+    status: {
+        level: (level: number) => `LV${level}`,
+        exp: (progress: number) => `EXP ${progress}%`,
     },
     activity: {
         title: "활동 기록",
@@ -52,6 +66,7 @@ export const HOME_COPY = {
         noPeriod: "기간 미정",
         openAria: (title: string) => `${title} 업무 수정`,
         statusAria: (title: string, status: string) => `${title} 상태, 현재 ${status}`,
+        viewAll: "전체 보기",
     },
     guest: {
         badge: "게스트",
@@ -73,7 +88,7 @@ export const HOME_COPY = {
 } as const;
 
 /** 시즌 배너 문구 — 기존 SeasonBanner 와 같은 말 */
-export function seasonBannerText(banner: SeasonBannerModel): { title: string; sub: string; icon: string } {
+export function seasonBannerText(banner: SeasonBannerModel): { title: string; badge?: string; sub: string; icon: string } {
     switch (banner.phase) {
         case "ended":
             return {
@@ -100,7 +115,8 @@ export function seasonBannerText(banner: SeasonBannerModel): { title: string; su
             const { myRank, gapToLeader, leaderName } = banner.standing;
             return {
                 icon: "🏆",
-                title: `아직 한 발 남았다 · D-${banner.daysLeft}`,
+                title: "아직 한 발 남았다",
+                badge: `D-${banner.daysLeft}`,
                 sub:
                     myRank === 1
                         ? "현재 1위 · 마지막까지!"
@@ -113,7 +129,8 @@ export function seasonBannerText(banner: SeasonBannerModel): { title: string; su
             const { myRank, gapToLeader, leaderName } = banner.standing;
             return {
                 icon: "🏆",
-                title: `${banner.label} 종료 D-${banner.daysLeft}`,
+                title: `${banner.label} 종료`,
+                badge: `D-${banner.daysLeft}`,
                 sub:
                     myRank === 1
                         ? "현재 1위 · 끝까지 지켜내세요!"
@@ -126,4 +143,4 @@ export function seasonBannerText(banner: SeasonBannerModel): { title: string; su
 }
 
 /** 시즌 배너가 가는 곳 */
-export const HOME_LINKS = { hallOfFame: "/hall-of-fame" } as const;
+export const HOME_LINKS = { hallOfFame: "/hall-of-fame", tasks: "/tasks" } as const;

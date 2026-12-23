@@ -361,3 +361,121 @@ button.arc-home-task-head {
         gap: 18px;
     }
 }
+
+/* 캐릭터 무대 소품 */
+@keyframes arc-home-bob {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(-4px);
+    }
+}
+.arc-home-prop {
+    position: absolute;
+    right: 28px;
+    bottom: 32px;
+    font-size: 32px;
+    line-height: 1;
+    animation: arc-home-bob 1.6s steps(2) infinite;
+}
+
+/* 패널 머리 링크 (전체 보기) */
+.arc-home-more {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 10px;
+    background: var(--color-arc-paper);
+    color: var(--color-arc-ink);
+    border: 2px solid var(--color-arc-ink);
+    box-shadow: 3px 3px 0 var(--color-arc-ink);
+    font-size: 14px;
+    text-decoration: none;
+}
+.arc-home-more:active {
+    transform: translate(3px, 3px);
+    box-shadow: none;
+}
+.arc-home-more span {
+    font-family: var(--font-arcade);
+    font-size: 9px;
+}
+
+/* 업적 */
+.arc-home-badges {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 10px;
+}
+.arc-home-achievement {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 4px;
+    background: var(--color-arc-heat-0);
+    color: var(--color-arc-muted);
+    border: 2px solid var(--color-arc-ink);
+}
+.arc-home-achievement[data-earned] {
+    background: var(--color-arc-yellow);
+    color: var(--color-arc-ink);
+    box-shadow: 3px 3px 0 var(--color-arc-ink);
+}
+.arc-home-achievement-icon {
+    font-size: 24px;
+    line-height: 1;
+}
+.arc-home-achievement:not([data-earned]) .arc-home-achievement-icon {
+    filter: grayscale(1) opacity(0.45);
+}
+.arc-home-achievement-name {
+    font-size: 13px;
+    text-align: center;
+}
+
+/* 모바일 상태 바 — 좁은 화면에서만 */
+.arc-home-status {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    background: var(--color-arc-paper);
+    color: var(--color-arc-ink);
+    border: 2px solid var(--color-arc-ink);
+    box-shadow: 5px 5px 0 var(--color-arc-ink);
+    font-size: 14px;
+}
+.arc-home-status-level {
+    padding: 5px;
+    background: var(--color-arc-ink);
+    color: var(--color-arc-yellow);
+    font-family: var(--font-arcade);
+    font-size: 10px;
+}
+.arc-home-status-exp {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    font-family: var(--font-arcade);
+    font-size: 8px;
+}
+@media (max-width: 640px) {
+    .arc-home-status {
+        display: flex;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .arc-home-prop {
+        animation: none;
+    }
+}

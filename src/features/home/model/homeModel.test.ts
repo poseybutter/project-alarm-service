@@ -130,6 +130,9 @@ describe("buildHomeViewModel", () => {
         expect(view.activity?.rows).toHaveLength(5);
         expect(view.myTasks?.items.map((t) => t.id)).toEqual([1, 2, 3]);
         expect(view.season?.phase).toBe("running");
+        // 견본 player: 연속 출석 12일, 레벨 4 → 꾸준러·주간 챔피언만 달성
+        expect(view.achievements?.items.filter((i) => i.earned).map((i) => i.id)).toEqual(["streak3", "streak7"]);
+        expect(view.achievements?.total).toBeGreaterThan(view.achievements!.earned);
         expect(view.guest).toBeNull();
     });
 
@@ -139,6 +142,7 @@ describe("buildHomeViewModel", () => {
             activity: null,
             season: null,
             canAttend: false,
+            achievements: null,
         });
         expect(buildHomeViewModel({ ...source, modules: { gamification: true, tasks: false } }).myTasks).toBeNull();
     });

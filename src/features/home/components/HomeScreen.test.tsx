@@ -24,6 +24,9 @@ describe("HomeScreen (견본)", () => {
         expect(screen.getByRole("heading", { name: /내 업무/ })).toBeTruthy();
         expect(screen.getAllByRole("article")).toHaveLength(3);
         expect(screen.getByRole("link", { name: /겨울 시즌 종료 D-9/ }).getAttribute("href")).toBe("/hall-of-fame");
+        expect(screen.getByRole("link", { name: /전체 보기/ }).getAttribute("href")).toBe("/tasks");
+        expect(screen.getByRole("heading", { name: /업적/ })).toBeTruthy();
+        expect(screen.getByText("꾸준러").parentElement?.textContent).toContain("달성");
     });
 
     it("출석 체크를 누르면 출석 완료로 바뀌고 토스트로 알린다", () => {

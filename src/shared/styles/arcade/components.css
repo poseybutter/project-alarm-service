@@ -651,3 +651,53 @@ textarea.arc-input {
     align-items: center;
     gap: 3px;
 }
+
+/* 알림 띠 — 제목 뒤 노란 강조, 살짝 떠 있는 움직임 */
+@keyframes arc-bob {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(-3px);
+    }
+}
+.arc-banner[data-bob] {
+    animation: arc-bob 1.6s steps(2) infinite;
+}
+.arc-banner-badge {
+    padding: 1px 4px;
+    background: var(--color-arc-yellow);
+    font-family: var(--font-arcade);
+    font-size: 10px;
+    vertical-align: middle;
+}
+
+/* 선택 상자 화살표 — 전역 스타일이 기본 화살표를 지우므로 감싼 칸에 삼각형을 그린다 */
+.arc-select-wrap {
+    position: relative;
+    display: inline-flex;
+}
+.arc-select-wrap .arc-select {
+    padding-right: 26px;
+}
+.arc-select-wrap::after {
+    content: "";
+    position: absolute;
+    right: 9px;
+    top: 50%;
+    border-top: 6px solid var(--color-arc-ink);
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+.arc-select-wrap:has(.arc-select:disabled)::after {
+    opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .arc-banner[data-bob] {
+        animation: none;
+    }
+}

@@ -6,10 +6,12 @@ import { ArcadeBanner, ArcadeButton, ArcadeConfirm, ArcadePanel, ArcadeToast } f
 import type { Task } from "@/shared/types";
 import { HOME_COPY, HOME_LINKS, seasonBannerText } from "../content/homeCopy";
 import type { HomeController } from "../model/homePort";
+import { AchievementsPanel } from "./sections/AchievementsPanel";
 import { ActivityPanel } from "./sections/ActivityPanel";
 import { CharacterPanel } from "./sections/CharacterPanel";
 import { GuestPanels } from "./sections/GuestPanels";
 import { MyTasksPanel } from "./sections/MyTasksPanel";
+import { StatusStrip } from "./sections/StatusStrip";
 
 // 이벤트가 있을 때만 뜨는 연출 — 첫 로드 번들에서 뺀다 (개편 랭크업 화면으로 교체 예정)
 const LevelUpOverlay = dynamic(() => import("@/components/LevelUpOverlay"), { ssr: false });
@@ -42,6 +44,7 @@ export function HomeScreen({
                 )}
                 {status === "ready" && view && (
                     <>
+                        {view.character?.state === "ready" && <StatusStrip character={view.character.value} />}
                         <div className="arc-home-top">
                             <h1 className="arc-home-title">
                                 {HOME_COPY.title(view.teamName)}
@@ -55,7 +58,7 @@ export function HomeScreen({
                             <GuestPanels memberName={view.memberName} guest={view.guest} />
                         ) : (
                             <div className="arc-home-grid">
-                                {(view.character || view.activity) && (
+                                {(view.character || view.achievements) && (
                                     <div className="arc-home-column">
                                         {view.character && (
                                             <CharacterPanel
@@ -65,17 +68,20 @@ export function HomeScreen({
                                                 onAttend={actions.attend}
                                             />
                                         )}
-                                        {view.activity && <ActivityPanel activity={view.activity} />}
+                                        {view.achievements && <AchievementsPanel achievements={view.achievements} />}
                                     </div>
                                 )}
-                                {view.myTasks && (
+                                {(view.myTasks || view.activity) && (
                                     <div className="arc-home-column">
-                                        <MyTasksPanel
-                                            items={view.myTasks.items}
-                                            readOnly={view.myTasks.readOnly}
-                                            onOpen={actions.openTaskEditor}
-                                            onStatus={actions.changeTaskStatus}
-                                        />
+                                        {view.myTasks && (
+                                            <MyTasksPanel
+                                                items={view.myTasks.items}
+                                                readOnly={view.myTasks.readOnly}
+                                                onOpen={actions.openTaskEditor}
+                                                onStatus={actions.changeTaskStatus}
+                                            />
+                                        )}
+                                        {view.activity && <ActivityPanel activity={view.activity} />}
                                     </div>
                                 )}
                             </div>
@@ -118,5 +124,7 @@ export function HomeScreen({
 
 function SeasonBannerLink({ banner }: { banner: NonNullable<HomeController["view"]>["season"] & object }) {
     const text = seasonBannerText(banner);
-    return <ArcadeBanner href={HOME_LINKS.hallOfFame} icon={text.icon} kicker={banner.subLabel ?? undefined} title={text.title} sub={text.sub} />;
+    return (
+        <ArcadeBanner href={HOME_LINKS.hallOfFame} icon={text.icon} kicker={banner.subLabel ?? undefined} title={text.title} badge={text.badge} sub={text.sub} bob />
+    );
 }
