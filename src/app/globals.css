@@ -1,6 +1,8 @@
 /* 풀 빌드(단일 2MB woff2) 대신 unicode-range 슬라이스 빌드 — 쓰는 글리프만 내려받는다 */
 @import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 @import "tailwindcss";
+/* 레트로 오락실 개편 (D10) */
+@import "../shared/styles/arcade.css";
 
 /* 인증 화면 — 픽셀 스프라이트 애니메이션 */
 @keyframes auth-bob {
