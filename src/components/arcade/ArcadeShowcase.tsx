@@ -1,9 +1,10 @@
 "use client";
 
-import { useId, useState, type KeyboardEvent } from "react";
+import { useId, useState } from "react";
 import {
     ArcadeAlertDialog,
     ArcadeButton,
+    ArcadeChipGroup,
     ArcadeConfirm,
     ArcadeForm,
     ArcadeFormRow,
@@ -34,15 +35,6 @@ export default function ArcadeShowcase() {
         setTried(false);
     }
 
-    // 라디오 그룹 — 방향키로 포커스와 선택을 함께 옮기고, Tab 은 선택된 칩에만 멈춘다
-    function onKindKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-        if (!step) return;
-        event.preventDefault();
-        const next = (index + step + KINDS.length) % KINDS.length;
-        setKind(KINDS[next]);
-        (event.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
-    }
 
     return (
         <div className="arc-root" style={{ minHeight: "100vh", background: "var(--color-arc-screen)", padding: "28px 28px 120px" }}>
@@ -61,21 +53,8 @@ export default function ArcadeShowcase() {
                         <ArcadeButton icon="write">수정</ArcadeButton>
                         <ArcadeButton disabled>못 누름</ArcadeButton>
                     </div>
-                    <div role="radiogroup" aria-label="언어" style={{ display: "flex", gap: 8, padding: "0 28px 22px" }}>
-                        {KINDS.map((k, i) => (
-                            <button
-                                key={k}
-                                type="button"
-                                role="radio"
-                                aria-checked={kind === k}
-                                tabIndex={kind === k ? 0 : -1}
-                                className="arc-chip"
-                                onClick={() => setKind(k)}
-                                onKeyDown={(e) => onKindKeyDown(e, i)}
-                            >
-                                {k}
-                            </button>
-                        ))}
+                    <div style={{ padding: "0 28px 22px" }}>
+                        <ArcadeChipGroup label="언어" options={KINDS.map((k) => ({ value: k }))} value={kind} onChange={setKind} />
                     </div>
                 </ArcadeWindow>
 

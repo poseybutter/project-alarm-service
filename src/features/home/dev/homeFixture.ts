@@ -1,4 +1,4 @@
-import type { Player, Quest, Season, Task } from "@/shared/types";
+import type { Player, Project, Quest, Season, Task } from "@/shared/types";
 import type { HomeSource } from "../model/homeViewModel";
 
 /**
@@ -38,6 +38,15 @@ function fakeActivity(date: string) {
     const v = (Number(date.slice(8, 10)) * 7 + Number(date.slice(5, 7)) * 3) % 11;
     return v < 3 ? 0 : v < 6 ? 1 + (v % 2) : v < 9 ? 3 + (v % 3) : 6 + (v % 3);
 }
+
+/** 견본 프로젝트 — 수정 창의 프로젝트 검색용 (마지막 것은 보관이라 목록에 안 나온다) */
+export const FIXTURE_PROJECTS: Project[] = [
+    { id: 1, name: "기관 홈페이지 전면 개편", members: ["지우", "도윤"], member: "지우", is_archived: false },
+    { id: 2, name: "입시 안내 페이지 정비", members: ["지우"], member: "지우", is_archived: false },
+    { id: 3, name: "연구자 정보 메뉴 신설", members: ["지우", "서연"], member: "서연", is_archived: false },
+    { id: 4, name: "학과 소식 게시판", members: ["도윤"], member: "도윤", is_archived: false },
+    { id: 5, name: "지난 학기 이벤트", members: ["지우"], member: "지우", is_archived: true },
+] as Project[];
 
 /** 견본 팀 — 첫 팀이 기본 */
 export const FIXTURE_TEAMS = [

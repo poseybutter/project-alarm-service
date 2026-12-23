@@ -95,6 +95,7 @@ export const HOME_COPY = {
         attendFailed: "출석 처리 중 오류가 발생했어요",
         attended: (exp: number, streak: number) => `출석 완료! +${exp} EXP · ${streak}일 연속`,
         deleted: "업무를 삭제했어요",
+        saved: "업무를 저장했어요",
         missionDone: (exp: number) => `완료! +${exp} EXP`,
         missionDoneNoExp: "완료!",
         missionFailed: "완료 처리에 실패했어요",

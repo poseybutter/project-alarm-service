@@ -4,7 +4,9 @@ import { ArcadeDockBadge, ArcadeDockButton } from "@/components/arcade";
 import { SHELL_ACCOUNT, SHELL_COPY, SHELL_NAV } from "@/features/shell/content/shellNav";
 import { ShellDockView } from "@/features/shell/components/ShellDockView";
 import { buildShellStatus } from "@/features/shell/model/shellModel";
+import { TaskEditor } from "@/features/tasks/components/editor/TaskEditor";
 import { HomeScreen } from "../components/HomeScreen";
+import { FIXTURE_PROJECTS } from "./homeFixture";
 import { useHomeFixture } from "./useHomeFixture";
 
 /**
@@ -21,7 +23,22 @@ export function HomeFixtureScreen({ variant }: { variant: "member" | "guest" }) 
     });
     return (
         <>
-            <HomeScreen controller={controller} />
+            <HomeScreen
+                controller={controller}
+                renderTaskEditor={(task, c) => (
+                    <TaskEditor
+                        task={task}
+                        projects={{ state: "ready", list: FIXTURE_PROJECTS, retry: () => {} }}
+                        onSubmit={async (form, projectId) => {
+                            controller.fixture.saveTask(task.id, form, projectId);
+                            c.actions.closeTaskEditor();
+                            return { ok: true };
+                        }}
+                        onDelete={() => c.actions.deleteTask(task.id)}
+                        onClose={c.actions.closeTaskEditor}
+                    />
+                )}
+            />
             <ShellDockView
                 navItems={SHELL_NAV}
                 pathname="/home"

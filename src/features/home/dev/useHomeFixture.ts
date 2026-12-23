@@ -8,13 +8,17 @@ import { HOME_COPY } from "../content/homeCopy";
 import { buildHomeViewModel, type HomeSource } from "../model/homeViewModel";
 import type { HomeController } from "../model/homePort";
 import { useHomeUiState } from "../hooks/useHomeUiState";
+import { formToUpdate, type TaskFormValues } from "@/features/tasks/model/taskForm";
 import { buildHomeFixture, FIXTURE_TEAMS } from "./homeFixture";
 
 /**
  * 홈 견본 연결 — 실제 연결(useHomeController)과 같은 계약을 메모리 데이터로 흉내 낸다.
  * 출석·상태 변경·삭제는 이 화면 안에서만 바뀌고 새로고침하면 처음으로 돌아간다.
  */
-export function useHomeFixture(variant: "member" | "guest" = "member"): HomeController {
+/** 견본 전용 — 수정 창 저장을 메모리에 반영 (실제 연결의 saveTask 자리) */
+export type HomeFixtureController = HomeController & { fixture: { saveTask: (taskId: number, form: TaskFormValues, projectId: number) => void } };
+
+export function useHomeFixture(variant: "member" | "guest" = "member"): HomeFixtureController {
     const today = toSeoulYmd();
     const [source, setSource] = useState<HomeSource>(() => buildHomeFixture(today, variant));
     const [editingTaskId, setEditingTaskId] = useState<number | null>(null);
@@ -84,13 +88,13 @@ export function useHomeFixture(variant: "member" | "guest" = "member"): HomeCont
     );
 
     const deleteTask: HomeController["actions"]["deleteTask"] = useCallback(
-        async (taskId, options) => {
-            const confirmed = options?.confirmed || (await requestConfirm({
+        async (taskId) => {
+            const confirmed = await requestConfirm({
                 title: TASK_MESSAGES.deleteConfirmTitle,
                 body: TASK_MESSAGES.deleteConfirmBody,
                 confirmLabel: HOME_COPY.confirm.delete,
                 danger: true,
-            }));
+            });
             if (!confirmed) return false;
             setSource((s) => ({ ...s, myTasks: s.myTasks.filter((t) => t.id !== taskId) }));
             setEditingTaskId(null);
@@ -100,7 +104,14 @@ export function useHomeFixture(variant: "member" | "guest" = "member"): HomeCont
         [requestConfirm, showToast],
     );
 
+    const saveTask = useCallback((taskId: number, form: TaskFormValues, projectId: number) => {
+        const update = formToUpdate(form, projectId);
+        setSource((s) => ({ ...s, myTasks: s.myTasks.map((t) => (t.id === taskId ? { ...t, ...update, status: form.status } : t)) }));
+        showToast(HOME_COPY.toast.saved);
+    }, [showToast]);
+
     return {
+        fixture: { saveTask },
         status: "ready",
         retrying: false,
         view,

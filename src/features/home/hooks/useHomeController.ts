@@ -208,15 +208,15 @@ export function useHomeController(): HomeController {
     );
 
     const removeTask: HomeController["actions"]["deleteTask"] = useCallback(
-        async (taskId, options) => {
+        async (taskId) => {
             const task = myTasks.find((t) => t.id === taskId);
             if (!teamId || !task) return false;
-            const confirmed = options?.confirmed || (await requestConfirm({
+            const confirmed = await requestConfirm({
                 title: TASK_MESSAGES.deleteConfirmTitle,
                 body: TASK_MESSAGES.deleteConfirmBody,
                 confirmLabel: HOME_COPY.confirm.delete,
                 danger: true,
-            }));
+            });
             if (!confirmed) return false;
             const result = await deleteTask(task, teamId, {
                 confirmCalendarFailure: (message) =>
@@ -262,7 +262,11 @@ export function useHomeController(): HomeController {
             openTaskEditor: (taskId) => canWrite && setEditingTaskId(taskId),
             closeTaskEditor: () => setEditingTaskId(null),
             // 수정 창 저장은 상태(점수)도 바꿀 수 있다
-            taskSaved: () => void reloadScores(),
+            taskSaved: (outcome) => {
+                if (outcome.levelUp) ui.celebrateScore({ amount: 0, levelUp: true, newLevel: outcome.newLevel }, "complete");
+                if (outcome.warnings.length > 0) ui.showToast(outcome.warnings.join(" "));
+                void reloadScores();
+            },
             deleteTask: removeTask,
             resolveConfirm: ui.resolveConfirm,
             dismissLevelUp: ui.dismissLevelUp,

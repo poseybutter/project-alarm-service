@@ -5,6 +5,7 @@
  * terminal.css  터미널 부품 (시안 로그인 B안)
  * shell.css     공통 틀 (하단 도크·계정 메뉴·화면 제목)
  * home.css      홈 화면 배치
+ * task-editor.css 업무 수정 창
  * 클래스는 arc- 접두어. 개편 중인 화면만 쓰고 기존 화면에는 영향을 주지 않는다.
  */
 
@@ -13,3 +14,4 @@
 @import "./arcade/terminal.css";
 @import "./arcade/shell.css";
 @import "./arcade/home.css";
+@import "./arcade/task-editor.css";

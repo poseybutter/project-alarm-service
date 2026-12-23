@@ -1,0 +1,162 @@
+/*
+ * 업무 수정 창 (시안 「업무 수정」) — 업무 내용 줄·작업 기간 칸·창 안 알림. 창 틀은 components.css 의 모달.
+ * 색은 tokens.css 만 참조한다.
+ */
+
+.arc-editor-alert {
+    margin: 0;
+    padding: 10px 40px;
+    background: var(--color-arc-alert);
+    color: var(--color-arc-ink);
+    border-bottom: 1px solid var(--color-arc-rule);
+    white-space: pre-line;
+}
+.arc-editor-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.arc-editor-inline-error {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    color: var(--color-arc-danger);
+}
+.arc-editor-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 6px;
+    background: var(--arc-type-color, var(--arc-status-bg, var(--color-arc-muted)));
+    border: 1px solid var(--color-arc-ink);
+}
+.arc-editor-period {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.arc-editor-period .arc-input {
+    width: auto;
+}
+
+/* 업무 내용 줄 */
+.arc-items {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.arc-items-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    background: var(--color-arc-paper);
+    border: 2px solid var(--color-arc-ink);
+}
+.arc-item {
+    display: grid;
+    grid-template-columns: 28px 24px minmax(0, 1fr) 40px;
+    gap: 8px;
+    align-items: start;
+    padding: 10px 12px;
+    background: var(--color-arc-paper);
+    border-bottom: 1px solid var(--color-arc-rule);
+}
+.arc-item:last-child {
+    border-bottom: 0;
+}
+.arc-item[data-dragging] {
+    position: relative;
+    z-index: 1;
+    box-shadow: 4px 4px 0 var(--color-arc-ink);
+}
+.arc-item-handle {
+    min-height: 36px;
+    padding: 0;
+    background: transparent;
+    color: var(--color-arc-ink);
+    border: 0;
+    font-size: 18px;
+    cursor: grab;
+    touch-action: none;
+}
+.arc-item-no {
+    padding-top: 8px;
+    font-family: var(--font-arcade);
+    font-size: 10px;
+    text-align: center;
+}
+.arc-item-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+.arc-item-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.arc-item-workload {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 14px;
+}
+.arc-item-num {
+    width: 56px;
+    min-height: 36px;
+    padding: 0 6px;
+}
+.arc-item-remove {
+    min-width: 40px;
+    min-height: 36px;
+    padding: 0;
+}
+.arc-items-add {
+    align-self: flex-start;
+}
+.arc-item-period {
+    position: relative;
+}
+.arc-item-period-panel {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 6px);
+    z-index: 70;
+    width: min(300px, 80vw);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    background: var(--color-arc-win);
+    border: 2px solid var(--color-arc-ink);
+    box-shadow: 6px 6px 0 var(--color-arc-ink);
+}
+.arc-item-period-panel label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 14px;
+}
+.arc-item-period-help {
+    margin: 0;
+    font-size: 13px;
+    color: var(--color-arc-help);
+}
+.arc-item-period-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+@media (max-width: 640px) {
+    .arc-item {
+        grid-template-columns: 24px minmax(0, 1fr) 36px;
+    }
+    .arc-item-no {
+        display: none;
+    }
+}
