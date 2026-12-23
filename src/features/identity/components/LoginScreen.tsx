@@ -10,6 +10,7 @@ import {
     TerminalCommand,
     TerminalFrame,
     TerminalLine,
+    TerminalPrompt,
 } from "@/components/arcade/terminal";
 import { useBootSequence } from "@/hooks/useBootSequence";
 import { useGlobalShortcut } from "@/hooks/useGlobalShortcut";
@@ -107,7 +108,17 @@ export function LoginScreen({
                 </TerminalLine>
             </TerminalActions>
 
-            <TerminalCommand prompt={script.prompt} shown={step(LOGIN_STEP.cursor).shown} />
+            <TerminalPrompt
+                prompt={script.prompt}
+                label={script.terminal.label}
+                commands={script.terminal.commands}
+                unknownMessage={script.terminal.unknownMessage}
+                onAction={(action) => {
+                    if (action === "login") onLogin();
+                }}
+                disabled={!boot.done}
+                shown={step(LOGIN_STEP.cursor).shown}
+            />
         </TerminalFrame>
     );
 }

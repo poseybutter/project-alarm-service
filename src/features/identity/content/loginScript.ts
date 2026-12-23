@@ -1,5 +1,6 @@
 import { codeLinesText, type TerminalCodeLine } from "@/components/arcade/terminal";
 import { advanceByChar, advanceByLetters, type BootTimelineDef } from "@/shared/utils/bootSequence";
+import type { TerminalCommandRegistry } from "@/shared/utils/terminalCommands";
 
 /**
  * 로그인 터미널 대본 — 화면에 나오는 문구·로고·설정 코드와 부팅 타임라인.
@@ -19,6 +20,13 @@ export const LOGIN_STEP = {
     actions: "actions",
     cursor: "cursor",
 } as const;
+
+/** 마지막 프롬프트에서 칠 수 있는 명령 (숨은 기능). 화면은 action 만 받아 실행한다 */
+export type LoginCommandAction = "login";
+
+const COMMANDS: TerminalCommandRegistry<LoginCommandAction> = {
+    login: { action: "login" },
+};
 
 /** 시각표 (ms). 시안과 같은 흐름: 로고 → 명령 → 설정 코드 → 버튼 */
 const TIMING = {
@@ -154,6 +162,11 @@ export function buildLoginScript({ hasJoinLink }: { hasJoinLink: boolean }) {
         newbie: { tag: "NEWBIE", text: "처음이라면 관리자 승인 후 입장할 수 있어요" },
         internal: { strong: "내부 전용", text: "워크스페이스 — 외부 접근은 감사 로그에 기록됩니다." },
         shortcut: { key: "Enter", hint: "Enter login" },
+        terminal: {
+            label: "터미널 명령 입력",
+            commands: COMMANDS,
+            unknownMessage: "Bad command or file name",
+        },
         timeline,
     } as const;
 }

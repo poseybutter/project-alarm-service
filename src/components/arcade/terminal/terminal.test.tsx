@@ -1,6 +1,7 @@
-import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { TerminalLine, codeLinesText, typedCodeRows, type TerminalCodeLine } from "./Terminal";
+import { TerminalPrompt } from "./TerminalPrompt";
 
 /** 터미널 부품 — 타이핑 계산과 줄 속성 */
 
@@ -57,5 +58,44 @@ describe("TerminalLine", () => {
         const line = screen.getByText("보통");
         expect(line.dataset.variant).toBeUndefined();
         expect(line.dataset.shown).toBeUndefined();
+    });
+});
+
+describe("TerminalPrompt", () => {
+    const setup = (onAction = vi.fn()) => {
+        render(
+            <TerminalPrompt
+                prompt="A:\>"
+                label="명령 입력"
+                commands={{ login: { action: "login" } }}
+                unknownMessage="Bad command or file name"
+                onAction={onAction}
+            />,
+        );
+        return { input: screen.getByRole("textbox", { name: "명령 입력" }), onAction };
+    };
+
+    it("명령을 치고 Enter 하면 action 을 실행하고 입력을 비운다", () => {
+        const { input, onAction } = setup();
+        fireEvent.change(input, { target: { value: " Login " } });
+        fireEvent.keyDown(input, { key: "Enter" });
+        expect(onAction).toHaveBeenCalledWith("login");
+        expect((input as HTMLInputElement).value).toBe("");
+    });
+
+    it("모르는 명령은 안내 줄을 남긴다", () => {
+        const { input, onAction } = setup();
+        fireEvent.change(input, { target: { value: "dir" } });
+        fireEvent.keyDown(input, { key: "Enter" });
+        expect(onAction).not.toHaveBeenCalled();
+        expect(screen.getByText("Bad command or file name")).toBeTruthy();
+        expect(screen.getByText("dir")).toBeTruthy();
+    });
+
+    it("한글 조합 중 Enter 는 무시한다", () => {
+        const { input, onAction } = setup();
+        fireEvent.change(input, { target: { value: "login" } });
+        fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+        expect(onAction).not.toHaveBeenCalled();
     });
 });

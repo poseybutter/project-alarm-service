@@ -103,6 +103,21 @@ describe("LoginScreen", () => {
         expect(onLogin).toHaveBeenCalledOnce();
     });
 
+    it("숨은 기능: 마지막 프롬프트에 login 을 치고 Enter 하면 로그인한다 (단축키와 겹치지 않음)", () => {
+        localStorage.setItem(STORAGE_KEYS.loginBootSeen, "1");
+        const { onLogin } = renderLogin();
+        const input = screen.getByRole("textbox", { name: "터미널 명령 입력" });
+        input.focus();
+        fireEvent.change(input, { target: { value: "login" } });
+        fireEvent.keyDown(input, { key: "Enter" });
+        expect(onLogin).toHaveBeenCalledTimes(1);
+    });
+
+    it("연출 중에는 명령 입력칸을 쓸 수 없다", () => {
+        renderLogin();
+        expect(screen.getByRole("textbox", { name: "터미널 명령 입력", hidden: true })).toBeDisabled();
+    });
+
     it("본 기록이 있어도 서버 HTML 과 첫 렌더가 같아 hydration 오류가 없고, 그 뒤 끝난 상태가 된다", async () => {
         localStorage.setItem(STORAGE_KEYS.loginBootSeen, "1");
         const ui = <LoginScreen errorMessage={null} hasJoinLink={false} onLogin={() => {}} />;

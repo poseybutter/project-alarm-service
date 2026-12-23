@@ -349,3 +349,30 @@
         font-size: 15px;
     }
 }
+
+/* 입력 프롬프트 — 투명한 입력칸을 줄 위에 겹치고 글자·커서는 터미널 글씨로 그린다 */
+.arc-term-prompt-line {
+    position: relative;
+    display: block;
+    cursor: text;
+}
+.arc-term-prompt-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: transparent;
+    caret-color: transparent;
+    font: inherit;
+    opacity: 0;
+}
+.arc-term-prompt-input:disabled {
+    cursor: default;
+}
+.arc-term-prompt-line:focus-within {
+    outline: 3px solid var(--color-arc-term-focus);
+    outline-offset: 3px;
+}

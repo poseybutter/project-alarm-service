@@ -16,3 +16,4 @@ export {
     type TerminalCodeToken,
     type TerminalLineVariant,
 } from "./Terminal";
+export { TerminalPrompt } from "./TerminalPrompt";
