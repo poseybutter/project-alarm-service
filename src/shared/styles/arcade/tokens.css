@@ -1,0 +1,88 @@
+/*
+ * 개편 디자인 토큰 — 색·글꼴의 유일한 원본.
+ * 부품·화면 CSS 와 컴포넌트는 여기 이름만 참조하고 색 값을 직접 쓰지 않는다.
+ * Tailwind 에서도 bg-arc-* · text-arc-* 로 쓸 수 있다.
+ */
+
+@font-face {
+    font-family: "NeoDunggeunmo";
+    src: url("/fonts/neodgm/neodgm.woff2") format("woff2");
+    font-display: swap;
+}
+
+@theme {
+    --font-pixel: "NeoDunggeunmo", "Courier New", monospace;
+    --font-arcade: "Press Start 2P", "NeoDunggeunmo", monospace;
+    --font-term-code: "Courier New", "NeoDunggeunmo", monospace;
+
+    /* 바탕·선 */
+    --color-arc-ink: #000000;
+    --color-arc-paper: #ffffff;
+    --color-arc-rule: rgb(0 0 0 / 0.3);
+    --color-arc-press: rgb(0 0 0 / 0.12);
+    --color-arc-backdrop: rgb(0 0 0 / 0.6);
+    --color-arc-dd-bg: rgb(255 255 255 / 0.85);
+
+    /* 창·버튼 */
+    --color-arc-screen: #0000aa;
+    --color-arc-win: #bbbbbb;
+    --color-arc-win-hover: #c8c8c8;
+    --color-arc-sunk: #e2e2e2;
+    --color-arc-focus-fill: #fffde6;
+    --color-arc-navy: #000080;
+    --color-arc-navy-hover: #1a1aa6;
+    --color-arc-pick: #fff1a8;
+    --color-arc-req: #a3170f;
+    --color-arc-danger: #8e1b14;
+    --color-arc-danger-hover: #a32219;
+    --color-arc-help: #3a3a3a;
+    --color-arc-accent: #00aaaa;
+    --color-arc-toast: #1e1e1e;
+    --color-arc-ok: #7ee29b;
+    --color-arc-yellow: #ffff55;
+
+    /* 터미널 — 글자 */
+    --color-arc-term-fg: #33ff66;
+    --color-arc-term-fg-bright: #8cffa8;
+    --color-arc-term-fg-hover: #b6ffc8;
+    --color-arc-term-fg-dim: #1f7a3a;
+    --color-arc-term-glow: rgb(51 255 102 / 0.45);
+    --color-arc-term-glow-strong: rgb(51 255 102 / 0.95);
+    --color-arc-term-glow-soft: rgb(51 255 102 / 0.55);
+    --color-arc-term-on-fg: #0b140d;
+    --color-arc-term-muted: #a3a3a3;
+    --color-arc-term-muted-strong: #e2e2e2;
+    --color-arc-term-foot: #7a7a7a;
+
+    /* 터미널 — 바탕·틀 */
+    --color-arc-term-room: #050505;
+    --color-arc-term-room-light: #1a1a1a;
+    --color-arc-term-bezel: #9a9890;
+    --color-arc-term-bezel-dark: #7c7a72;
+    --color-arc-term-bezel-hi: #c9c7be;
+    --color-arc-term-bezel-lo: #4e4c46;
+    --color-arc-term-screen: #22252a;
+    --color-arc-term-screen-hi: #2e3238;
+    --color-arc-term-screen-lo: #15171a;
+    --color-arc-term-screen-edge: #111111;
+    --color-arc-term-code-bg: #0e1013;
+    --color-arc-term-code-border: #1f9e45;
+    --color-arc-term-shade: rgb(0 0 0 / 0.75);
+    --color-arc-term-scanline: rgb(0 0 0 / 0.9);
+
+    /* 터미널 — 구문 색 (TerminalCode 의 kind 와 1:1) */
+    --color-arc-term-syntax-key: #7cffa0;
+    --color-arc-term-syntax-value: #ffb000;
+    --color-arc-term-syntax-comment: #2fa85a;
+    --color-arc-term-syntax-text: #33ff66;
+    --color-arc-term-syntax-prompt: #1f9e45;
+
+    /* 터미널 — 알림 줄 (TerminalLine 의 variant 와 1:1) */
+    --color-arc-term-info: #b6ffc8;
+    --color-arc-term-warn: #ffe14d;
+    --color-arc-term-badge-ink: #1a1a1a;
+    --color-arc-term-warn-glow: rgb(255 225 77 / 0.4);
+    --color-arc-term-error: #f08080;
+    --color-arc-term-error-glow: rgb(240 128 128 / 0.35);
+    --color-arc-term-focus: #ffe14d;
+}

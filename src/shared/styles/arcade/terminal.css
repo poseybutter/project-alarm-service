@@ -1,0 +1,349 @@
+/*
+ * 터미널 부품 (src/components/arcade/terminal) — 시안 「로그인 B안 — 터미널」 기준.
+ * 색은 tokens.css 의 --color-arc-term-* 만 참조한다. 보이는 시점은 useBootSequence 가 data-shown 으로 정한다.
+ */
+
+@keyframes arc-term-flicker {
+    0%,
+    100% {
+        opacity: 0.1;
+    }
+    50% {
+        opacity: 0.16;
+    }
+}
+@keyframes arc-term-lure {
+    0% {
+        box-shadow:
+            0 0 14px var(--color-arc-term-glow-soft),
+            0 0 0 0 var(--color-arc-term-glow-soft);
+    }
+    60% {
+        box-shadow:
+            0 0 26px var(--color-arc-term-glow-strong),
+            0 0 0 9px transparent;
+    }
+    100% {
+        box-shadow:
+            0 0 14px var(--color-arc-term-glow-soft),
+            0 0 0 0 transparent;
+    }
+}
+@keyframes arc-term-nudge {
+    0%,
+    100% {
+        transform: translateX(0);
+    }
+    50% {
+        transform: translateX(6px);
+    }
+}
+@keyframes arc-term-keycap {
+    0%,
+    49% {
+        background: var(--color-arc-term-on-fg);
+        color: var(--color-arc-term-fg);
+    }
+    50%,
+    100% {
+        background: var(--color-arc-term-fg);
+        color: var(--color-arc-term-on-fg);
+    }
+}
+
+/* 아직 순서가 오지 않은 요소 — 자리는 지키고 보이지도, 포커스되지도 않는다 */
+.arc-term [data-shown="false"] {
+    visibility: hidden;
+}
+
+/* 틀 */
+.arc-term {
+    min-height: 100vh;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    padding: 24px 12px;
+    background: radial-gradient(ellipse at 50% 40%, var(--color-arc-term-room-light) 0%, var(--color-arc-term-room) 70%);
+    font-family: var(--font-pixel);
+}
+.arc-term button {
+    font-family: inherit;
+}
+.arc-term :focus-visible {
+    outline: 3px solid var(--color-arc-term-focus);
+    outline-offset: 3px;
+}
+.arc-term-bezel {
+    width: min(920px, 100%);
+    box-sizing: border-box;
+    padding: 26px;
+    border-radius: 22px;
+    background: linear-gradient(180deg, var(--color-arc-term-bezel) 0%, var(--color-arc-term-bezel-dark) 100%);
+    box-shadow:
+        inset 4px 4px 0 var(--color-arc-term-bezel-hi),
+        inset -4px -4px 0 var(--color-arc-term-bezel-lo),
+        0 20px 40px var(--color-arc-backdrop);
+}
+.arc-term-screen {
+    position: relative;
+    overflow: hidden;
+    box-sizing: border-box;
+    min-height: 560px;
+    padding: 26px 30px 30px;
+    border-radius: 10px;
+    background: radial-gradient(
+        ellipse at 50% 45%,
+        var(--color-arc-term-screen-hi) 0%,
+        var(--color-arc-term-screen) 70%,
+        var(--color-arc-term-screen-lo) 100%
+    );
+    box-shadow:
+        inset 0 0 40px var(--color-arc-term-shade),
+        inset 0 0 0 3px var(--color-arc-term-screen-edge);
+    color: var(--color-arc-term-fg);
+    font-size: 16px;
+    line-height: 1.6;
+    text-shadow: 0 0 6px var(--color-arc-term-glow);
+}
+.arc-term-scan {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(180deg, var(--color-arc-term-scanline) 0 1px, transparent 1px 3px);
+    opacity: 0.12;
+    animation: arc-term-flicker 3s steps(3) infinite;
+}
+.arc-term-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 18px;
+    color: var(--color-arc-term-foot);
+    font-size: 14px;
+}
+
+/* 줄 — variant 는 TerminalLine 과 1:1 */
+.arc-term-line {
+    margin: 0;
+}
+.arc-term-line[data-gap="sm"] {
+    margin-bottom: 6px;
+}
+.arc-term-line[data-gap="md"] {
+    margin-bottom: 12px;
+}
+.arc-term-line[data-gap="lg"] {
+    margin-bottom: 18px;
+}
+.arc-term-line[data-variant="bright"] {
+    color: var(--color-arc-term-fg-bright);
+}
+.arc-term-line[data-variant="muted"] {
+    color: var(--color-arc-term-muted);
+    font-size: 14px;
+    text-shadow: none;
+}
+.arc-term-line[data-variant="muted"] strong {
+    font-weight: 400;
+    color: var(--color-arc-term-muted-strong);
+}
+.arc-term-line[data-variant="info"] {
+    color: var(--color-arc-term-info);
+}
+.arc-term-line[data-variant="warn"] {
+    color: var(--color-arc-term-warn);
+    text-shadow: 0 0 6px var(--color-arc-term-warn-glow);
+}
+.arc-term-line[data-variant="error"] {
+    color: var(--color-arc-term-error);
+    text-shadow: 0 0 6px var(--color-arc-term-error-glow);
+}
+.arc-term-line[data-box] {
+    padding: 8px 12px;
+    font-size: 15px;
+    border: 1px currentColor;
+}
+.arc-term-line[data-box="solid"] {
+    border-style: solid;
+}
+.arc-term-line[data-box="dashed"] {
+    border-style: dashed;
+}
+.arc-term-tag {
+    font-family: var(--font-term-code);
+}
+.arc-term-tag[data-badge] {
+    padding: 0 6px;
+    font-family: inherit;
+    background: currentColor;
+    text-shadow: none;
+}
+.arc-term-tag[data-badge] > span {
+    color: var(--color-arc-term-badge-ink);
+}
+.arc-term-typed {
+    font-family: var(--font-term-code);
+    white-space: pre;
+}
+
+/* 아스키 로고 */
+.arc-term-ascii {
+    display: block;
+    margin: 0 0 16px;
+    font-weight: 400;
+}
+.arc-term-ascii-art {
+    display: block;
+    white-space: pre;
+    font-family: "Courier New", monospace;
+    font-size: clamp(7px, 2.1vw, 20px);
+    line-height: 1;
+    letter-spacing: -0.08em;
+}
+.arc-term-ascii-row {
+    display: block;
+    min-height: 1em;
+}
+
+/* 코드 상자 — kind 는 TerminalCode 와 1:1 */
+.arc-term-code {
+    position: relative;
+    margin: 0 0 18px;
+    padding: 18px 14px 12px;
+    min-height: 11em;
+    background: var(--color-arc-term-code-bg);
+    border: 2px solid var(--color-arc-term-code-border);
+    box-shadow: inset 0 0 18px var(--color-arc-backdrop);
+    font-family: var(--font-term-code);
+    font-size: 15px;
+    line-height: 1.55;
+}
+.arc-term-code-label {
+    position: absolute;
+    left: 12px;
+    top: -0.8em;
+    padding: 0 6px;
+    background: var(--color-arc-term-screen);
+    font-size: 13px;
+}
+.arc-term-code-action {
+    position: absolute;
+    right: 8px;
+    top: 8px;
+    min-height: 32px;
+    padding: 0 10px;
+    background: transparent;
+    color: var(--color-arc-term-fg);
+    border: 1px solid currentColor;
+    font-size: 13px;
+    text-shadow: 0 0 6px var(--color-arc-term-glow);
+    cursor: pointer;
+}
+.arc-term-code-row {
+    white-space: pre;
+    min-height: 1.55em;
+}
+.arc-term-code-no {
+    display: inline-block;
+    width: 2.2em;
+    color: var(--color-arc-term-fg-dim);
+}
+.arc-term-code [data-kind="key"] {
+    color: var(--color-arc-term-syntax-key);
+}
+.arc-term-code [data-kind="value"] {
+    color: var(--color-arc-term-syntax-value);
+}
+.arc-term-code [data-kind="comment"] {
+    color: var(--color-arc-term-syntax-comment);
+}
+.arc-term-code [data-kind="text"] {
+    color: var(--color-arc-term-syntax-text);
+}
+.arc-term-code [data-kind="prompt"] {
+    color: var(--color-arc-term-syntax-prompt);
+}
+
+/* 주 버튼 — 키캡 + 라벨 + ▶ */
+.arc-term-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 18px;
+}
+.arc-term-action {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 54px;
+    padding: 0 16px;
+    background: var(--color-arc-term-fg);
+    color: var(--color-arc-term-on-fg);
+    border: 0;
+    box-shadow: 0 0 14px var(--color-arc-term-glow-soft);
+    font-size: 18px;
+    text-align: left;
+    text-shadow: none;
+    cursor: pointer;
+}
+.arc-term-action:hover,
+.arc-term-action:focus-visible {
+    background: var(--color-arc-term-fg-hover);
+}
+.arc-term-action:active {
+    transform: translate(2px, 2px);
+    animation: none;
+}
+.arc-term-action-key {
+    padding: 2px 6px;
+    background: var(--color-arc-term-on-fg);
+    color: var(--color-arc-term-fg);
+    font-size: 13px;
+}
+.arc-term-action-label {
+    flex: 1 1 auto;
+}
+.arc-term-action-arrow {
+    display: inline-block;
+}
+.arc-term-action[data-lure] {
+    animation: arc-term-lure 1.6s steps(6) infinite;
+}
+.arc-term-action[data-lure] .arc-term-action-key {
+    animation: arc-term-keycap 1.6s steps(1) infinite;
+}
+.arc-term-action[data-lure] .arc-term-action-arrow {
+    animation: arc-term-nudge 0.8s steps(2) infinite;
+}
+.arc-term-action[data-lure]:hover .arc-term-action-arrow,
+.arc-term-action[data-lure]:focus-visible .arc-term-action-arrow {
+    animation-duration: 0.4s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .arc-term *,
+    .arc-term *::before {
+        animation: none !important;
+    }
+}
+
+@media (max-width: 600px) {
+    .arc-term-bezel {
+        padding: 14px;
+        border-radius: 14px;
+    }
+    .arc-term-screen {
+        padding: 16px 14px 18px;
+        font-size: 14px;
+    }
+    .arc-term-code {
+        font-size: 12px;
+    }
+    .arc-term-action {
+        font-size: 15px;
+    }
+}
