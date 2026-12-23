@@ -8,7 +8,7 @@ import { HOME_COPY } from "../content/homeCopy";
 import { buildHomeViewModel, type HomeSource } from "../model/homeViewModel";
 import type { HomeController } from "../model/homePort";
 import { useHomeUiState } from "../hooks/useHomeUiState";
-import { buildHomeFixture } from "./homeFixture";
+import { buildHomeFixture, FIXTURE_TEAMS } from "./homeFixture";
 
 /**
  * 홈 견본 연결 — 실제 연결(useHomeController)과 같은 계약을 메모리 데이터로 흉내 낸다.
@@ -18,8 +18,11 @@ export function useHomeFixture(variant: "member" | "guest" = "member"): HomeCont
     const today = toSeoulYmd();
     const [source, setSource] = useState<HomeSource>(() => buildHomeFixture(today, variant));
     const [editingTaskId, setEditingTaskId] = useState<number | null>(null);
+    // 견본 팀 두 개 — 제목의 팀 전환 선택 상자를 볼 수 있게 (이름만 바뀐다)
+    const [teamId, setTeamId] = useState<string>(FIXTURE_TEAMS[0].id);
     const ui = useHomeUiState();
-    const view = useMemo(() => buildHomeViewModel(source), [source]);
+    const teamName = FIXTURE_TEAMS.find((t) => t.id === teamId)?.name ?? source.teamName;
+    const view = useMemo(() => buildHomeViewModel({ ...source, teamName }), [source, teamName]);
     const { showToast, celebrateScore, requestConfirm } = ui;
 
     const attend: HomeController["actions"]["attend"] = useCallback(
@@ -106,8 +109,10 @@ export function useHomeFixture(variant: "member" | "guest" = "member"): HomeCont
         celebration: ui.celebration,
         confirm: ui.confirm,
         toast: ui.toast,
+        team: { teams: variant === "guest" ? [] : FIXTURE_TEAMS, currentTeamId: teamId, switching: false, error: null },
         actions: {
             retry: () => {},
+            switchTeam: setTeamId,
             attend,
             changeTaskStatus,
             completeMission,

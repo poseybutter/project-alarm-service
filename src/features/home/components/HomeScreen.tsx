@@ -2,7 +2,8 @@
 
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
-import { ArcadeBanner, ArcadeButton, ArcadeConfirm, ArcadePanel, ArcadeToast } from "@/components/arcade";
+import { ArcadeBanner, ArcadeButton, ArcadeConfirm, ArcadePanel, ArcadeStatusBar, ArcadeTeamPrompt, ArcadeToast } from "@/components/arcade";
+import { SHELL_COPY } from "@/features/shell/content/shellNav";
 import type { Task } from "@/shared/types";
 import { HOME_COPY, HOME_LINKS, seasonBannerText } from "../content/homeCopy";
 import type { HomeController } from "../model/homePort";
@@ -12,7 +13,6 @@ import { CharacterPanel } from "./sections/CharacterPanel";
 import { GuestPanels } from "./sections/GuestPanels";
 import { MissionsPanel } from "./sections/MissionsPanel";
 import { MyTasksPanel } from "./sections/MyTasksPanel";
-import { StatusStrip } from "./sections/StatusStrip";
 
 // 이벤트가 있을 때만 뜨는 연출 — 첫 로드 번들에서 뺀다 (개편 랭크업 화면으로 교체 예정)
 const LevelUpOverlay = dynamic(() => import("@/components/LevelUpOverlay"), { ssr: false });
@@ -45,14 +45,32 @@ export function HomeScreen({
                 )}
                 {status === "ready" && view && (
                     <>
-                        {view.character?.state === "ready" && <StatusStrip character={view.character.value} />}
+                        {view.character?.state === "ready" && (
+                            // 좁은 화면 위쪽 상태 바 — 같은 값이 아래 캐릭터 카드에 있어 화면 읽기에서는 건너뛴다
+                            <ArcadeStatusBar
+                                hidden
+                                level={SHELL_COPY.level(view.character.value.level)}
+                                exp={SHELL_COPY.exp(view.character.value.progress)}
+                                progress={view.character.value.progress}
+                                items={[
+                                    { key: "streak", text: `${SHELL_COPY.streak.icon}${view.character.value.streak}` },
+                                    ...(view.missions?.state === "ready"
+                                        ? [{ key: "missions", text: `${SHELL_COPY.missions.icon}${view.missions.items.length}` }]
+                                        : []),
+                                ]}
+                            />
+                        )}
                         <div className="arc-home-top">
-                            <h1 className="arc-home-title">
-                                {HOME_COPY.title(view.teamName)}
-                                <span className="arc-blink" aria-hidden="true">
-                                    _
-                                </span>
-                            </h1>
+                            <ArcadeTeamPrompt
+                                teams={controller.team.teams}
+                                currentTeamId={controller.team.currentTeamId}
+                                teamName={view.teamName}
+                                screen={HOME_COPY.screenName}
+                                onSwitch={actions.switchTeam}
+                                switching={controller.team.switching}
+                                error={controller.team.error}
+                                switchLabel={HOME_COPY.teamSwitch}
+                            />
                             {view.season && <SeasonBannerLink banner={view.season} />}
                         </div>
                         {view.mode === "guest" ? (

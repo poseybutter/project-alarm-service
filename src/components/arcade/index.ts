@@ -1,6 +1,7 @@
 export { ArcadeBanner } from "./ArcadeBanner";
 export { ArcadeButton } from "./ArcadeButton";
 export { ArcadeAlertDialog, ArcadeConfirm } from "./ArcadeDialogs";
+export { ArcadeDock, ArcadeDockBadge, ArcadeDockButton, ArcadeDockLink } from "./ArcadeDock";
 export { ArcadeHeatmap, type HeatmapCell } from "./ArcadeHeatmap";
 export { ArcadeIcon, type ArcadeIconName } from "./ArcadeIcons";
 export { ArcadeForm, ArcadeFormRow, ArcadeModal } from "./ArcadeModal";
@@ -9,5 +10,7 @@ export { ArcadeMoreMenu, type ArcadeMoreItem } from "./ArcadeMoreMenu";
 export { ArcadePanel } from "./ArcadePanel";
 export { ArcadeSelect } from "./ArcadeSelect";
 export { ArcadeStat } from "./ArcadeStat";
+export { ArcadeStatusBar } from "./ArcadeStatusBar";
+export { ArcadeTeamPrompt } from "./ArcadeTeamPrompt";
 export { ArcadeToast } from "./ArcadeToast";
 export { ArcadeWindow } from "./ArcadeWindow";

@@ -9,13 +9,13 @@ import "@fontsource/jetbrains-mono/latin-500.css";
 import "@fontsource/jetbrains-mono/latin-700.css";
 import "@fontsource/press-start-2p/latin-400.css";
 import "./globals.css";
-import Nav from "@/components/Nav";
 import PageTransition from "@/components/PageTransition";
 import { AuthProvider } from "@/components/AuthProvider";
 import QueryProvider from "@/components/QueryProvider";
 import { APP_INFO } from "@/shared/appInfo";
 import AccessibilityMissionPopup from "@/components/AccessibilityMissionPopup";
 import QuestPet from "@/features/quests/components/QuestPet";
+import { AppShell } from "@/features/shell/components/AppShell";
 
 /** 배포 후 아이콘·앱 이름이 폰에 안 바뀌면 숫자만 올려서 캐시 무효화 (manifest URL 에도 붙는다) */
 const ICON_CACHE = "v=3";
@@ -94,7 +94,7 @@ export default async function RootLayout({
                     <AuthProvider>
                         <PageTransition>{children}</PageTransition>
                         <AccessibilityMissionPopup />
-                        <Nav />
+                        <AppShell />
                         <QuestPet />
                     </AuthProvider>
                 </QueryProvider>

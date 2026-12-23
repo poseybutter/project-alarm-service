@@ -16,7 +16,12 @@ function Fixture({ variant = "member", editor }: { variant?: "member" | "guest";
 describe("HomeScreen (견본)", () => {
     it("제목·캐릭터·활동 기록·내 업무를 그린다", () => {
         render(<Fixture />);
-        expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("C:\\우리팀> 오락실 로비");
+        expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("오락실 로비");
+        // 견본은 팀이 둘이라 제목의 팀 이름이 전환 선택 상자
+        const teamSelect = screen.getByRole("combobox", { name: "팀 전환" }) as HTMLSelectElement;
+        expect(teamSelect.value).toBe("fixture-a");
+        fireEvent.change(teamSelect, { target: { value: "fixture-b" } });
+        expect(teamSelect.value).toBe("fixture-b");
         expect(screen.getByRole("heading", { name: /내 캐릭터/ })).toBeTruthy();
         expect(screen.getByText("에이스")).toBeTruthy();
         expect(screen.getByRole("progressbar", { name: /에이스 랭크 진행률/ })).toBeTruthy();

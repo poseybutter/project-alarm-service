@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useInbox } from "@/hooks/useInbox";
 import { useNotifications } from "@/hooks/useNotifications";
 import type { InboxItem } from "@/shared/inboxRules";
+import { ArcadeDockBadge, ArcadeDockButton } from "@/components/arcade/ArcadeDock";
 import { timeAgo } from "@/shared/utils/utils";
 
 type Tab = "todo" | "updates";
@@ -13,8 +14,19 @@ type Tab = "todo" | "updates";
  * 헤더 벨 — 「확인할 일」(규칙: src/shared/inboxRules.ts)과 「업데이트」 두 탭.
  * 점·숫자는 확인할 일 개수만 센다. 확인할 일은 읽어서 없어지지 않고 상태가 바뀌어야 사라진다.
  * 업데이트(배포 기록)는 점을 띄우지 않고, 탭을 열면 읽음 처리한다.
+ * variant="dock" 은 개편 하단 도크 칸 모양 — 패널은 같고, 도크 위쪽 오른쪽으로 열린다.
  */
-export default function NotificationButton({ dropUp }: { dropUp?: boolean }) {
+export default function NotificationButton({
+    dropUp,
+    variant = "default",
+    dockLabel = "알림",
+    dockIcon = "🔔",
+}: {
+    dropUp?: boolean;
+    variant?: "default" | "dock";
+    dockLabel?: string;
+    dockIcon?: string;
+}) {
     const router = useRouter();
     const { items, isAdmin } = useInbox();
     const { notifications, unreadCount, readIds, markAllRead } = useNotifications();
@@ -59,6 +71,17 @@ export default function NotificationButton({ dropUp }: { dropUp?: boolean }) {
 
     return (
         <div className="relative" ref={ref}>
+            {variant === "dock" ? (
+                <ArcadeDockButton
+                    icon={dockIcon}
+                    label={dockLabel}
+                    current={open}
+                    aria-expanded={open}
+                    aria-label={count > 0 ? `확인할 일 ${count}건` : dockLabel}
+                    onClick={toggleOpen}
+                    badge={<ArcadeDockBadge count={count} urgent={hasUrgent} />}
+                />
+            ) : (
             <button
                 onClick={toggleOpen}
                 className="relative w-8 h-8 flex items-center justify-center"
@@ -73,10 +96,11 @@ export default function NotificationButton({ dropUp }: { dropUp?: boolean }) {
                     </span>
                 )}
             </button>
+            )}
 
             {open && (
                 <div
-                    className={`absolute w-80 max-w-[calc(100vw-1rem)] bg-white rounded-lg border-2 border-stone-200 shadow-xl z-50 overflow-hidden ${dropUp ? "bottom-full left-0 mb-2" : "right-0 top-10"}`}
+                    className={`absolute w-80 max-w-[calc(100vw-1rem)] bg-white rounded-lg border-2 border-stone-200 shadow-xl z-50 overflow-hidden ${variant === "dock" ? "bottom-full right-0 mb-3 text-left" : dropUp ? "bottom-full left-0 mb-2" : "right-0 top-10"}`}
                 >
                     <div className="flex border-b border-stone-100" role="tablist">
                         <TabButton active={tab === "todo"} onClick={() => setTab("todo")}>

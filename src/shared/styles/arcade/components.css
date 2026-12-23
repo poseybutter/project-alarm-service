@@ -701,3 +701,95 @@ textarea.arc-input {
         animation: none;
     }
 }
+
+/* 위쪽 상태 바 — 좁은 화면에서만 (넓은 화면은 같은 값이 도크에) */
+.arc-status {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    background: var(--color-arc-paper);
+    color: var(--color-arc-ink);
+    border: 2px solid var(--color-arc-ink);
+    box-shadow: 5px 5px 0 var(--color-arc-ink);
+    font-size: 14px;
+}
+.arc-status-level {
+    padding: 5px;
+    background: var(--color-arc-ink);
+    color: var(--color-arc-yellow);
+    font-family: var(--font-arcade);
+    font-size: 10px;
+}
+.arc-status-exp {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    font-family: var(--font-arcade);
+    font-size: 8px;
+}
+@media (max-width: 1023px) {
+    .arc-status {
+        display: flex;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .arc-home-prop {
+        animation: none;
+    }
+}
+
+/* 일일 미션 */
+.arc-home-missions {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.arc-home-mission {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 6px 10px;
+    background: var(--color-arc-paper);
+    border: 2px solid var(--color-arc-ink);
+}
+.arc-home-mission-check {
+    flex-shrink: 0;
+    min-width: 44px;
+    min-height: 36px;
+    padding: 0;
+    background: transparent;
+    color: var(--color-arc-ink);
+    border: 0;
+    font-family: var(--font-arcade);
+    font-size: 11px;
+    cursor: pointer;
+}
+.arc-home-mission-check:hover:not(:disabled) {
+    background: var(--color-arc-status-done);
+}
+.arc-home-mission-check:disabled {
+    cursor: default;
+    opacity: 0.6;
+}
+.arc-home-mission-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+.arc-home-mission-reward {
+    flex-shrink: 0;
+    padding: 3px 5px;
+    background: var(--color-arc-yellow);
+    border: 2px solid var(--color-arc-ink);
+    font-family: var(--font-arcade);
+    font-size: 9px;
+}
