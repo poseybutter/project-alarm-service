@@ -45,13 +45,21 @@ export function useHomeFixture(variant: "member" | "guest" = "member"): HomeCont
         (taskId, status, at) => {
             const task = source.myTasks.find((t) => t.id === taskId);
             if (!task) return;
-            if (status === "완료" && task.status !== "완료") {
+            const entersDone = status === "완료" && task.status !== "완료";
+            const player = source.player;
+            if (entersDone && player) {
                 const amount = task.priority === "긴급" ? EXP_REWARDS.URGENT : EXP_REWARDS.COMPLETE;
-                celebrateScore({ amount, levelUp: false, newLevel: null }, task.priority === "긴급" ? "urgent" : "complete", at);
+                const exp = player.exp + amount;
+                const newLevel = calcLevel(exp).level;
+                celebrateScore({ amount, levelUp: newLevel > calcLevel(player.exp).level, newLevel }, task.priority === "긴급" ? "urgent" : "complete", at);
+                setSource((s) => ({
+                    ...s,
+                    player: s.player && { ...s.player, exp, month_exp: s.player.month_exp + amount, total_done: s.player.total_done + 1 },
+                }));
             }
             setSource((s) => ({ ...s, myTasks: s.myTasks.map((t) => (t.id === taskId ? { ...t, status } : t)) }));
         },
-        [source.myTasks, celebrateScore],
+        [source.myTasks, source.player, celebrateScore],
     );
 
     const deleteTask: HomeController["actions"]["deleteTask"] = useCallback(

@@ -4,12 +4,19 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const rpc = vi.hoisted(() => ({ setStatus: vi.fn() }));
 const calendar = vi.hoisted(() => ({ sync: vi.fn(), remove: vi.fn() }));
-const db = vi.hoisted(() => ({ result: { data: [{ id: 1 }] as unknown[] | null, error: null as unknown } }));
+const db = vi.hoisted(() => ({ result: { data: [{ id: 1 }] as unknown[] | null, error: null as unknown }, remove: vi.fn() }));
 
 vi.mock("@/features/gamification/maple", () => ({ rpcSetTaskStatus: rpc.setStatus }));
 vi.mock("./teamCalendarSync", () => ({ syncTaskToTeamCalendar: calendar.sync, deleteTaskFromTeamCalendar: calendar.remove }));
 vi.mock("@/infrastructure/supabase/client", () => {
-    const chain = { delete: () => chain, eq: () => chain, select: async () => db.result };
+    const chain = {
+        delete: () => {
+            db.remove();
+            return chain;
+        },
+        eq: () => chain,
+        select: async () => db.result,
+    };
     return { supabase: { from: () => chain } };
 });
 
@@ -48,30 +55,40 @@ describe("syncTeamCalendar", () => {
 
 describe("deleteTask", () => {
     const confirmCalendarFailure = vi.fn();
+    const onCalendar = { id: 1, show_on_team_calendar: true };
+    const offCalendar = { id: 1, show_on_team_calendar: false };
 
-    it("캘린더 정리 → 업무 삭제", async () => {
-        expect(await deleteTask(1, "t", { confirmCalendarFailure })).toEqual({ ok: true });
+    it("캘린더 정리 → 업무 삭제 순서", async () => {
+        expect(await deleteTask(onCalendar, "t", { confirmCalendarFailure })).toEqual({ ok: true });
         expect(calendar.remove).toHaveBeenCalledWith(1);
+        expect(calendar.remove.mock.invocationCallOrder[0]).toBeLessThan(db.remove.mock.invocationCallOrder[0]);
         expect(confirmCalendarFailure).not.toHaveBeenCalled();
     });
 
     it("캘린더 정리가 실패하면 묻고, 취소하면 지우지 않는다", async () => {
         calendar.remove.mockRejectedValueOnce(new Error("연결 끊김"));
         confirmCalendarFailure.mockResolvedValueOnce(false);
-        expect(await deleteTask(1, "t", { confirmCalendarFailure })).toEqual({ ok: false, reason: "cancelled" });
+        expect(await deleteTask(onCalendar, "t", { confirmCalendarFailure })).toEqual({ ok: false, reason: "cancelled" });
         expect(confirmCalendarFailure).toHaveBeenCalledWith("연결 끊김");
+        expect(db.remove).not.toHaveBeenCalled();
     });
 
-    it("0행 삭제는 실패로 보고 캘린더 일정을 복구한다", async () => {
+    it("0행 삭제는 권한·이미 삭제 안내, 캘린더에 있던 업무만 일정을 복구한다", async () => {
         db.result = { data: [], error: null };
-        expect(await deleteTask(1, "t", { confirmCalendarFailure })).toEqual({ ok: false, reason: "failed", message: TASK_MESSAGES.deleteFailed });
+        expect(await deleteTask(onCalendar, "t", { confirmCalendarFailure })).toEqual({ ok: false, reason: "failed", message: TASK_MESSAGES.deleteNotFound });
         expect(calendar.sync).toHaveBeenCalledWith(1);
+    });
+
+    it("캘린더에 없던 업무는 삭제가 실패해도 일정을 만들지 않는다", async () => {
+        db.result = { data: null, error: { message: "x" } };
+        expect(await deleteTask(offCalendar, "t", { confirmCalendarFailure })).toEqual({ ok: false, reason: "failed", message: TASK_MESSAGES.deleteFailed });
+        expect(calendar.sync).not.toHaveBeenCalled();
     });
 
     it("복구까지 실패하면 두 문구를 함께 알린다", async () => {
         db.result = { data: null, error: { message: "x" } };
         calendar.sync.mockRejectedValueOnce(new Error("x"));
-        const result = await deleteTask(1, "t", { confirmCalendarFailure });
+        const result = await deleteTask(onCalendar, "t", { confirmCalendarFailure });
         expect(result).toMatchObject({ ok: false, reason: "failed" });
         expect(result.ok === false && result.reason === "failed" && result.message).toContain(TASK_MESSAGES.calendarRestoreFailed);
     });

@@ -47,13 +47,15 @@ export type DeleteTaskResult = { ok: true } | { ok: false; reason: "cancelled" }
 /**
  * 팀 캘린더 일정 → 업무 순으로 지운다 (캘린더 정리에 업무 조회가 필요해서).
  * 캘린더 정리가 실패하면 `confirmCalendarFailure` 로 계속할지 묻는다.
- * 업무 삭제가 실패하면 캘린더 일정을 복구해 둔다.
+ * 업무 삭제가 실패하면, 삭제 전에 팀 캘린더에 올라가 있던 업무만 일정을 복구한다
+ * (복구 동기화는 캘린더 공개를 켜므로, 비공개 업무를 복구하면 사용자의 설정과 달리 공개된다).
  */
 export async function deleteTask(
-    taskId: number,
+    task: Pick<Task, "id" | "show_on_team_calendar">,
     teamId: string,
     { confirmCalendarFailure }: { confirmCalendarFailure: (message: string) => Promise<boolean> },
 ): Promise<DeleteTaskResult> {
+    const taskId = task.id;
     try {
         await deleteTaskFromTeamCalendar(taskId);
     } catch (error) {
@@ -63,12 +65,10 @@ export async function deleteTask(
     const { data, error } = await supabase.from("tasks").delete().eq("id", taskId).eq("team_id", teamId).select("id");
     // 0행 삭제(권한 없음·이미 삭제됨)도 실패로 본다
     if (error || !data?.length) {
+        const message = error ? TASK_MESSAGES.deleteFailed : TASK_MESSAGES.deleteNotFound;
+        if (!task.show_on_team_calendar) return { ok: false, reason: "failed", message };
         const restored = await syncTeamCalendar(taskId);
-        return {
-            ok: false,
-            reason: "failed",
-            message: restored.ok ? TASK_MESSAGES.deleteFailed : `${TASK_MESSAGES.deleteFailed} ${TASK_MESSAGES.calendarRestoreFailed}`,
-        };
+        return { ok: false, reason: "failed", message: restored.ok ? message : `${message} ${TASK_MESSAGES.calendarRestoreFailed}` };
     }
     return { ok: true };
 }

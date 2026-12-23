@@ -31,7 +31,8 @@
     width: 100%;
     max-width: 1400px;
     margin: 0 auto;
-    padding: 28px 28px 48px;
+    /* 1024px 미만에서는 하단 고정 내비(--nav-height)만큼 더 띄운다 */
+    padding: 28px 28px calc(48px + var(--nav-height, 0px));
     display: flex;
     flex-direction: column;
     gap: 24px;
@@ -350,7 +351,7 @@ button.arc-home-task-head {
 
 @media (max-width: 640px) {
     .arc-home-main {
-        padding: 16px 12px 32px;
+        padding: 16px 12px calc(32px + var(--nav-height, 0px));
         gap: 18px;
     }
     .arc-home-title {

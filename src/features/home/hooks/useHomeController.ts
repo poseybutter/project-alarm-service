@@ -181,7 +181,8 @@ export function useHomeController(): HomeController {
 
     const removeTask: HomeController["actions"]["deleteTask"] = useCallback(
         async (taskId, options) => {
-            if (!teamId) return false;
+            const task = myTasks.find((t) => t.id === taskId);
+            if (!teamId || !task) return false;
             const confirmed = options?.confirmed || (await requestConfirm({
                 title: TASK_MESSAGES.deleteConfirmTitle,
                 body: TASK_MESSAGES.deleteConfirmBody,
@@ -189,7 +190,7 @@ export function useHomeController(): HomeController {
                 danger: true,
             }));
             if (!confirmed) return false;
-            const result = await deleteTask(taskId, teamId, {
+            const result = await deleteTask(task, teamId, {
                 confirmCalendarFailure: (message) =>
                     requestConfirm({
                         title: TASK_MESSAGES.deleteConfirmTitle,
@@ -207,7 +208,7 @@ export function useHomeController(): HomeController {
             void reloadHome();
             return true;
         },
-        [teamId, requestConfirm, showToast, reloadHome],
+        [teamId, myTasks, requestConfirm, showToast, reloadHome],
     );
 
     const status: HomeController["status"] =

@@ -38,9 +38,7 @@ export default function HomePage() {
                         onClose={c.actions.closeTaskEditor}
                         onSaved={c.actions.taskSaved}
                         // 공용 창이 이미 삭제 확인을 받으므로 홈의 확인 창은 건너뛴다
-                        onDelete={async (taskId) => {
-                            await c.actions.deleteTask(taskId, { confirmed: true });
-                        }}
+                        onDelete={(taskId) => c.actions.deleteTask(taskId, { confirmed: true })}
                     />
                 )}
             />
