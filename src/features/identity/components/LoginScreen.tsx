@@ -100,7 +100,7 @@ export function LoginScreen({
                 <TerminalAction keyLabel={script.action.key} lure={boot.done} onClick={onLogin}>
                     {script.action.label}
                 </TerminalAction>
-                <TerminalLine variant="warn" box="dashed" tag={script.newbie.tag} tagBadge>
+                <TerminalLine variant="warn" tag={script.newbie.tag} tagBadge>
                     {script.newbie.text}
                 </TerminalLine>
                 <TerminalLine variant="muted">

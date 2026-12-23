@@ -75,12 +75,23 @@ describe("TerminalPrompt", () => {
         return { input: screen.getByRole("textbox", { name: "명령 입력" }), onAction };
     };
 
-    it("명령을 치고 Enter 하면 action 을 실행하고 입력을 비운다", () => {
+    it("동작 명령은 실행한 뒤 그 줄에 입력을 남기고 잠근다 (새 프롬프트 없음)", () => {
+        const { input, onAction } = setup();
+        fireEvent.change(input, { target: { value: "login" } });
+        fireEvent.keyDown(input, { key: "Enter" });
+        expect(onAction).toHaveBeenCalledWith("login");
+        expect(input).toHaveAttribute("readonly");
+        expect(screen.getAllByText("login")).toHaveLength(1);
+
+        fireEvent.keyDown(input, { key: "Enter" });
+        expect(onAction).toHaveBeenCalledTimes(1);
+    });
+
+    it("대소문자·공백이 달라도 같은 명령으로 실행한다", () => {
         const { input, onAction } = setup();
         fireEvent.change(input, { target: { value: " Login " } });
         fireEvent.keyDown(input, { key: "Enter" });
         expect(onAction).toHaveBeenCalledWith("login");
-        expect((input as HTMLInputElement).value).toBe("");
     });
 
     it("모르는 명령은 안내 줄을 남긴다", () => {

@@ -358,6 +358,7 @@
 }
 .arc-term-prompt-input {
     position: absolute;
+    outline: none;
     inset: 0;
     width: 100%;
     margin: 0;
@@ -371,8 +372,4 @@
 }
 .arc-term-prompt-input:disabled {
     cursor: default;
-}
-.arc-term-prompt-line:focus-within {
-    outline: 3px solid var(--color-arc-term-focus);
-    outline-offset: 3px;
 }
