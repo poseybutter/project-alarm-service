@@ -1,6 +1,8 @@
 import { supabase } from "@/infrastructure/supabase/client";
 import { normalizeProject } from "@/shared/utils/utils";
-import type { Player, Project, Task } from "@/shared/types";
+import type { Player, Project, Season, Task } from "@/shared/types";
+import { getTeamRoster, type RosterEntry } from "@/features/gamification/api/getTeamRoster";
+import { pickWeeklyMvp, type WeeklyMvp } from "../model/weeklyMvp";
 
 // 홈에서 실제로 사용하는 컬럼만 조회 — 전송량·파싱 비용 절감
 const TASK_COLS = "id,content,content_items,status,priority,type,proj,issue,workload,start_date,end_date,is_starred,is_plan,is_excluded_today,member,show_on_team_calendar,progress,created_at";
@@ -63,4 +65,65 @@ export async function fetchHomeData(
             normalizeProject(row as Record<string, unknown>),
         ),
     };
+}
+
+/** 잔디용 날짜별 활동 수 */
+export async function fetchActivityCounts(teamId: string, member: string, from: string, to: string): Promise<Record<string, number>> {
+    const { data, error } = await supabase
+        .from("attendance")
+        .select("date, activity_count")
+        .eq("team_id", teamId)
+        .eq("member", member)
+        .gte("date", from)
+        .lte("date", to);
+    if (error) throw error;
+    const counts: Record<string, number> = {};
+    for (const row of data ?? []) counts[row.date as string] = Number(row.activity_count ?? 0);
+    return counts;
+}
+
+export type SeasonSnapshot = { season: Season | null; roster: RosterEntry[] };
+
+/** 진행 중(없으면 가장 최근 종료) 시즌과 팀 EXP 랭킹 */
+export async function fetchSeasonSnapshot(teamId: string): Promise<SeasonSnapshot> {
+    const { data: seasons, error } = await supabase
+        .from("seasons")
+        .select("*")
+        .eq("team_id", teamId)
+        .order("range_end", { ascending: false })
+        .limit(2);
+    if (error) throw error;
+    const list = (seasons ?? []) as Season[];
+    const season = list.find((s) => s.status === "active") ?? list.find((s) => s.status === "ended") ?? null;
+    if (!season) return { season: null, roster: [] };
+    return { season, roster: await getTeamRoster(supabase, teamId) };
+}
+
+/**
+ * 지난주 MVP — 지난주 EXP(last_week_exp, db/V87) + 지난주 완료 업무 × 50 점이 가장 높은 활성 구성원.
+ * 동점이면 EXP 가 높은 쪽. 후보가 없으면 null.
+ */
+export async function fetchWeeklyMvp(
+    teamId: string,
+    activeMembers: readonly string[],
+    range: { from: string; to: string },
+): Promise<WeeklyMvp | null> {
+    const [players, tasks] = await Promise.all([
+        supabase.from("players").select("name, last_week_exp").eq("team_id", teamId),
+        supabase
+            .from("tasks")
+            .select("member, end_date")
+            .eq("team_id", teamId)
+            .eq("status", "완료")
+            .not("end_date", "is", null)
+            .gte("end_date", range.from)
+            .lte("end_date", range.to),
+    ]);
+    if (players.error) throw players.error;
+    if (tasks.error) throw tasks.error;
+    return pickWeeklyMvp(
+        (players.data ?? []).map((p) => ({ name: p.name as string, weekExp: Number(p.last_week_exp ?? 0) })),
+        (tasks.data ?? []).map((t) => t.member as string | null),
+        activeMembers,
+    );
 }

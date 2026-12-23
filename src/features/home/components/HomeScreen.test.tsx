@@ -1,0 +1,81 @@
+import { describe, it, expect, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { HomeScreen } from "./HomeScreen";
+import { useHomeFixture } from "../dev/useHomeFixture";
+import type { HomeController } from "../model/homePort";
+
+/** 홈 화면 — 견본 연결로 그려 동작을 확인한다 (운영 DB 를 쓰지 않음) */
+
+vi.mock("next/dynamic", () => ({ default: () => () => null }));
+vi.mock("next/link", () => ({ default: ({ children, href, ...rest }: { children: React.ReactNode; href: string }) => <a href={href} {...rest}>{children}</a> }));
+
+function Fixture({ variant = "member", editor }: { variant?: "member" | "guest"; editor?: (task: { id: number }, c: HomeController) => React.ReactNode }) {
+    return <HomeScreen controller={useHomeFixture(variant)} renderTaskEditor={editor} />;
+}
+
+describe("HomeScreen (견본)", () => {
+    it("제목·캐릭터·활동 기록·내 업무를 그린다", () => {
+        render(<Fixture />);
+        expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("C:\\우리팀> 오락실 로비");
+        expect(screen.getByRole("heading", { name: /내 캐릭터/ })).toBeTruthy();
+        expect(screen.getByText("에이스")).toBeTruthy();
+        expect(screen.getByRole("progressbar", { name: /에이스 랭크 진행률/ })).toBeTruthy();
+        expect(screen.getByRole("img", { name: /최근 16주 평일 활동 기록/ })).toBeTruthy();
+        expect(screen.getByRole("heading", { name: /내 업무/ })).toBeTruthy();
+        expect(screen.getAllByRole("article")).toHaveLength(3);
+        expect(screen.getByRole("link", { name: /겨울 시즌 종료 D-9/ }).getAttribute("href")).toBe("/hall-of-fame");
+    });
+
+    it("출석 체크를 누르면 출석 완료로 바뀌고 토스트로 알린다", () => {
+        render(<Fixture />);
+        fireEvent.click(screen.getByRole("button", { name: "출석 체크" }));
+        expect(screen.getByRole("button", { name: "오늘 출석 완료" })).toBeDisabled();
+        expect(screen.getByRole("status").textContent).toContain("출석 완료! +20 EXP · 13일 연속");
+    });
+
+    it("상태를 완료로 바꾸면 목록에서 빠진다", () => {
+        render(<Fixture />);
+        fireEvent.change(screen.getByRole("combobox", { name: /연구자 정보 메뉴 신설 상태/ }), { target: { value: "완료" } });
+        expect(screen.queryByText("연구자 정보 메뉴 신설")).toBeNull();
+        expect(screen.getByText("2건")).toBeTruthy();
+    });
+
+    it("업무 제목을 누르면 수정 창을 열고, 삭제는 확인 창을 거친다", async () => {
+        render(
+            <Fixture
+                editor={(task, c) => (
+                    <div role="dialog" aria-label="수정 창">
+                        <button type="button" onClick={() => void c.actions.deleteTask(task.id)}>
+                            지우기
+                        </button>
+                    </div>
+                )}
+            />,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "기관 홈페이지 전면 개편 업무 수정" }));
+        fireEvent.click(within(screen.getByRole("dialog", { name: "수정 창" })).getByRole("button", { name: "지우기" }));
+
+        const confirm = await screen.findByRole("alertdialog");
+        expect(confirm.textContent).toContain("이 업무를 삭제할까요?");
+        fireEvent.click(within(confirm).getByRole("button", { name: "삭제" }));
+        await waitFor(() => expect(screen.queryByText("기관 홈페이지 전면 개편")).toBeNull());
+        expect(screen.queryByRole("dialog", { name: "수정 창" })).toBeNull();
+    });
+
+    it("확인 창에서 취소하면 지우지 않는다", async () => {
+        render(<Fixture editor={(task, c) => <button onClick={() => void c.actions.deleteTask(task.id)}>지우기</button>} />);
+        fireEvent.click(screen.getByRole("button", { name: "입시 안내 페이지 정비 업무 수정" }));
+        fireEvent.click(screen.getByRole("button", { name: "지우기" }));
+        fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "취소" }));
+        await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+        expect(screen.getByText("입시 안내 페이지 정비")).toBeTruthy();
+    });
+
+    it("게스트 화면은 팀원별 현황과 마감 임박 업무, 캐릭터는 없다", () => {
+        render(<Fixture variant="guest" />);
+        expect(screen.getByText("게스트")).toBeTruthy();
+        expect(screen.getByRole("heading", { name: /팀원별 업무 현황/ })).toBeTruthy();
+        expect(screen.getByRole("heading", { name: /마감 임박 업무/ })).toBeTruthy();
+        expect(screen.queryByRole("heading", { name: /내 캐릭터/ })).toBeNull();
+    });
+});

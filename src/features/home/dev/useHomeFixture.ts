@@ -1,0 +1,98 @@
+"use client";
+
+import { useCallback, useMemo, useState } from "react";
+import { EXP_REWARDS, calcLevel } from "@/features/gamification/levels";
+import { TASK_MESSAGES } from "@/features/tasks/content/taskMessages";
+import { toSeoulYmd } from "@/shared/utils/toLocalYmd";
+import { HOME_COPY } from "../content/homeCopy";
+import { buildHomeViewModel, type HomeSource } from "../model/homeViewModel";
+import type { HomeController } from "../model/homePort";
+import { useHomeUiState } from "../hooks/useHomeUiState";
+import { buildHomeFixture } from "./homeFixture";
+
+/**
+ * 홈 견본 연결 — 실제 연결(useHomeController)과 같은 계약을 메모리 데이터로 흉내 낸다.
+ * 출석·상태 변경·삭제는 이 화면 안에서만 바뀌고 새로고침하면 처음으로 돌아간다.
+ */
+export function useHomeFixture(variant: "member" | "guest" = "member"): HomeController {
+    const today = toSeoulYmd();
+    const [source, setSource] = useState<HomeSource>(() => buildHomeFixture(today, variant));
+    const [editingTaskId, setEditingTaskId] = useState<number | null>(null);
+    const ui = useHomeUiState();
+    const view = useMemo(() => buildHomeViewModel(source), [source]);
+    const { showToast, celebrateScore, requestConfirm } = ui;
+
+    const attend: HomeController["actions"]["attend"] = useCallback(
+        (at) => {
+            const player = source.player;
+            if (!player) return;
+            if (player.attend_last === today) return showToast(HOME_COPY.toast.alreadyAttended);
+            const exp = player.exp + EXP_REWARDS.ATTEND;
+            const levelUp = calcLevel(exp).level > calcLevel(player.exp).level;
+            const streak = player.attend_streak + 1;
+            setSource((s) => ({
+                ...s,
+                player: s.player && { ...s.player, exp, month_exp: s.player.month_exp + EXP_REWARDS.ATTEND, attend_last: today, attend_streak: streak },
+                activityCounts: { ...s.activityCounts, [today]: (s.activityCounts[today] ?? 0) + 1 },
+            }));
+            celebrateScore({ amount: EXP_REWARDS.ATTEND, levelUp, newLevel: calcLevel(exp).level }, "attend", at);
+            if (!levelUp) showToast(HOME_COPY.toast.attended(EXP_REWARDS.ATTEND, streak));
+        },
+        [source.player, today, showToast, celebrateScore],
+    );
+
+    const changeTaskStatus: HomeController["actions"]["changeTaskStatus"] = useCallback(
+        (taskId, status, at) => {
+            const task = source.myTasks.find((t) => t.id === taskId);
+            if (!task) return;
+            if (status === "완료" && task.status !== "완료") {
+                const amount = task.priority === "긴급" ? EXP_REWARDS.URGENT : EXP_REWARDS.COMPLETE;
+                celebrateScore({ amount, levelUp: false, newLevel: null }, task.priority === "긴급" ? "urgent" : "complete", at);
+            }
+            setSource((s) => ({ ...s, myTasks: s.myTasks.map((t) => (t.id === taskId ? { ...t, status } : t)) }));
+        },
+        [source.myTasks, celebrateScore],
+    );
+
+    const deleteTask: HomeController["actions"]["deleteTask"] = useCallback(
+        async (taskId, options) => {
+            const confirmed = options?.confirmed || (await requestConfirm({
+                title: TASK_MESSAGES.deleteConfirmTitle,
+                body: TASK_MESSAGES.deleteConfirmBody,
+                confirmLabel: HOME_COPY.confirm.delete,
+                danger: true,
+            }));
+            if (!confirmed) return false;
+            setSource((s) => ({ ...s, myTasks: s.myTasks.filter((t) => t.id !== taskId) }));
+            setEditingTaskId(null);
+            showToast(HOME_COPY.toast.deleted);
+            return true;
+        },
+        [requestConfirm, showToast],
+    );
+
+    return {
+        status: "ready",
+        retrying: false,
+        view,
+        attending: false,
+        editingTask: editingTaskId === null ? null : (source.myTasks.find((t) => t.id === editingTaskId) ?? null),
+        celebration: ui.celebration,
+        confirm: ui.confirm,
+        toast: ui.toast,
+        actions: {
+            retry: () => {},
+            attend,
+            changeTaskStatus,
+            openTaskEditor: (taskId) => source.canWrite && setEditingTaskId(taskId),
+            closeTaskEditor: () => setEditingTaskId(null),
+            taskSaved: () => {},
+            deleteTask,
+            resolveConfirm: ui.resolveConfirm,
+            dismissLevelUp: ui.dismissLevelUp,
+            dismissMvp: ui.dismissMvp,
+            expGainDone: ui.expGainDone,
+            dismissToast: ui.dismissToast,
+        },
+    };
+}

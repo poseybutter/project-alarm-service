@@ -1,0 +1,364 @@
+/*
+ * 홈 화면 배치 (시안 「홈 — 레트로 픽셀」). 부품 모양은 components.css, 여기는 홈에만 쓰는 배치·장식.
+ * 색은 tokens.css 만 참조한다.
+ */
+
+@keyframes arc-home-hop {
+    0%,
+    100% {
+        transform: translate(-50%, 0);
+    }
+    50% {
+        transform: translate(-50%, -8px);
+    }
+}
+@keyframes arc-home-twinkle {
+    0%,
+    100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.2;
+    }
+}
+
+.arc-home {
+    min-height: 100dvh;
+    background: var(--color-arc-screen);
+}
+.arc-home-main {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 28px 28px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+.arc-home-loading {
+    margin: 0;
+    color: var(--color-arc-paper);
+}
+.arc-home-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+}
+.arc-home-title {
+    margin: 0;
+    font-weight: 400;
+    font-size: 30px;
+    color: var(--color-arc-paper);
+}
+.arc-home-title .arc-blink {
+    color: var(--color-arc-yellow);
+}
+.arc-home-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+    gap: 28px;
+    align-items: start;
+}
+.arc-home-column {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    min-width: 0;
+}
+.arc-home-note {
+    margin: 0;
+}
+.arc-home-empty {
+    margin: 0;
+    padding: 28px 0;
+    text-align: center;
+    color: var(--color-arc-muted);
+}
+.arc-home-prewrap {
+    white-space: pre-line;
+}
+
+/* 내 캐릭터 */
+.arc-home-attend {
+    min-height: 36px;
+    padding: 0 12px;
+    background: var(--color-arc-yellow);
+    color: var(--color-arc-ink);
+    border: 2px solid var(--color-arc-ink);
+    box-shadow: 3px 3px 0 var(--color-arc-ink);
+    font-family: inherit;
+    font-size: 14px;
+    cursor: pointer;
+}
+.arc-home-attend:active:not(:disabled) {
+    transform: translate(3px, 3px);
+    box-shadow: none;
+}
+.arc-home-attend[data-done] {
+    background: var(--color-arc-done);
+    box-shadow: none;
+}
+.arc-home-attend:disabled {
+    cursor: default;
+}
+.arc-home-character {
+    padding: 0;
+}
+.arc-home-stage {
+    position: relative;
+    height: 160px;
+    overflow: hidden;
+    background: var(--color-arc-sky);
+    border-bottom: 2px solid var(--color-arc-ink);
+}
+.arc-home-star {
+    position: absolute;
+    left: 22px;
+    top: 22px;
+    width: 4px;
+    height: 4px;
+    background: var(--color-arc-paper);
+    animation: arc-home-twinkle 2.4s steps(3) infinite;
+}
+.arc-home-star[data-late] {
+    left: auto;
+    right: 60px;
+    top: 40px;
+    background: var(--color-arc-yellow);
+    animation-delay: 1s;
+}
+.arc-home-ground {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 30px;
+    background: repeating-linear-gradient(90deg, var(--color-arc-grass) 0 16px, var(--color-arc-grass-dark) 16px 32px);
+    border-top: 4px solid var(--color-arc-done);
+}
+.arc-home-hero {
+    position: absolute;
+    left: 50%;
+    bottom: 26px;
+    transform: translate(-50%, 0);
+    font-size: 72px;
+    line-height: 1;
+    animation: arc-home-hop 1.2s steps(2) infinite;
+}
+.arc-home-photo {
+    width: 80px;
+    height: 80px;
+    object-fit: cover;
+    border: 2px solid var(--color-arc-ink);
+    image-rendering: pixelated;
+}
+.arc-home-nameplate {
+    position: absolute;
+    left: 50%;
+    top: 12px;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    background: var(--color-arc-ink);
+    color: var(--color-arc-paper);
+    white-space: nowrap;
+}
+.arc-home-level {
+    font-family: var(--font-arcade);
+    font-size: 11px;
+    color: var(--color-arc-yellow);
+}
+.arc-home-character-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px;
+}
+.arc-home-rank {
+    align-self: flex-start;
+    padding: 1px 6px;
+    border: 2px solid var(--color-arc-ink);
+}
+.arc-home-exp {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.arc-home-exp-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-family: var(--font-arcade);
+    font-size: 10px;
+}
+
+/* 내 업무 */
+.arc-home-tasks {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.arc-home-task {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    background: var(--color-arc-paper);
+    border: 2px solid var(--color-arc-ink);
+}
+.arc-home-task[data-urgent] {
+    background: var(--color-arc-alert-bg);
+    box-shadow: 4px 4px 0 var(--color-arc-alert);
+}
+.arc-home-task-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    background: transparent;
+    color: var(--color-arc-ink);
+    border: 0;
+    font-family: inherit;
+    font-size: inherit;
+    text-align: left;
+}
+button.arc-home-task-head {
+    cursor: pointer;
+}
+.arc-home-task-type {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 13px;
+}
+.arc-home-task-type::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    background: var(--arc-type-color, var(--color-arc-muted));
+}
+.arc-home-task-title {
+    font-size: 16px;
+}
+.arc-home-task-urgent {
+    padding: 0 6px;
+    background: var(--color-arc-alert);
+    border: 2px solid var(--color-arc-ink);
+    font-size: 13px;
+}
+.arc-home-task-lines {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 14px;
+    line-height: 1.5;
+}
+.arc-home-task-lines li {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+}
+.arc-home-task-lines li[data-done] .arc-home-task-line-text {
+    color: var(--color-arc-muted);
+    text-decoration: line-through;
+}
+.arc-home-chip {
+    flex-shrink: 0;
+    padding: 0 4px;
+    background: var(--arc-status-bg, var(--color-arc-paper));
+    border: 2px solid var(--color-arc-ink);
+    font-size: 12px;
+}
+.arc-home-task-issue {
+    margin: 0;
+    padding: 4px 8px;
+    background: var(--color-arc-note-bg);
+    border: 2px solid var(--color-arc-ink);
+    font-size: 13px;
+}
+.arc-home-task-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+.arc-home-task-muted {
+    font-size: 14px;
+    color: var(--color-arc-muted);
+}
+.arc-home-task-due {
+    font-size: 14px;
+    color: var(--color-arc-muted);
+}
+.arc-home-task-due[data-alert] {
+    color: var(--color-arc-alert-text);
+}
+.arc-home-task-status {
+    margin-left: auto;
+}
+
+/* 게스트 */
+.arc-home-badge {
+    padding: 0 6px;
+    background: var(--color-arc-paper);
+    border: 2px solid var(--color-arc-ink);
+    font-size: 13px;
+}
+.arc-home-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.arc-home-list li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 0;
+    border-top: 1px solid var(--color-arc-rule);
+}
+.arc-home-list li:first-child {
+    border-top: 0;
+}
+.arc-home-list-main {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.arc-home-face {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    background: var(--color-arc-heat-0);
+    border: 2px solid var(--color-arc-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .arc-home-hero,
+    .arc-home-star {
+        animation: none;
+    }
+}
+
+@media (max-width: 640px) {
+    .arc-home-main {
+        padding: 16px 12px 32px;
+        gap: 18px;
+    }
+    .arc-home-title {
+        font-size: 22px;
+    }
+    .arc-home-grid,
+    .arc-home-column {
+        gap: 18px;
+    }
+}
