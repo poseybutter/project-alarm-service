@@ -10,6 +10,7 @@ import { AchievementsPanel } from "./sections/AchievementsPanel";
 import { ActivityPanel } from "./sections/ActivityPanel";
 import { CharacterPanel } from "./sections/CharacterPanel";
 import { GuestPanels } from "./sections/GuestPanels";
+import { MissionsPanel } from "./sections/MissionsPanel";
 import { MyTasksPanel } from "./sections/MyTasksPanel";
 import { StatusStrip } from "./sections/StatusStrip";
 
@@ -69,6 +70,11 @@ export function HomeScreen({
                                             />
                                         )}
                                         {view.achievements && <AchievementsPanel achievements={view.achievements} />}
+                                    </div>
+                                )}
+                                {view.missions && (
+                                    <div className="arc-home-column">
+                                        <MissionsPanel missions={view.missions} onComplete={actions.completeMission} />
                                     </div>
                                 )}
                                 {(view.myTasks || view.activity) && (

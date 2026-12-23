@@ -11,6 +11,7 @@ import { toSeoulYmd } from "@/shared/utils/toLocalYmd";
 import { EXP_REWARDS, rpcAttendanceCheck } from "@/features/gamification/maple";
 import { deleteTask, setTaskStatus, syncTeamCalendar } from "@/features/tasks/api/taskCommands";
 import { TASK_MESSAGES } from "@/features/tasks/content/taskMessages";
+import { useMyOpenQuestsQuery, useSetQuestDoneMutation } from "@/features/quests/hooks/useQuests";
 import { fetchActivityCounts, fetchSeasonSnapshot, fetchWeeklyMvp } from "../api/homeApi";
 import { HOME_COPY } from "../content/homeCopy";
 import { buildHomeViewModel } from "../model/homeViewModel";
@@ -51,6 +52,8 @@ export function useHomeController(): HomeController {
         queryFn: () => fetchActivityCounts(teamId!, member!, grid.from, grid.to),
         enabled: gameOn,
     });
+    const quests = useMyOpenQuestsQuery(gameOn ? teamId : null, member);
+    const questDone = useSetQuestDoneMutation(teamId);
     const season = useQuery({
         queryKey: homeSeasonKey(teamId),
         queryFn: () => fetchSeasonSnapshot(teamId!),
@@ -118,6 +121,7 @@ export function useHomeController(): HomeController {
                       today,
                       player: home.data.player,
                       myTasks: home.data.myTasks,
+                      myQuests: quests.data ?? [],
                       teamTasks: home.data.guestTeamTasks,
                       teamMembers,
                       activityCounts: activity.data ?? {},
@@ -125,7 +129,7 @@ export function useHomeController(): HomeController {
                       roster: season.data?.roster ?? [],
                   })
                 : null,
-        [home.data, member, teams, teamId, isGuest, canWrite, gamification, tasksModule, today, teamMembers, activity.data, season.data],
+        [home.data, member, teams, teamId, isGuest, canWrite, gamification, tasksModule, today, teamMembers, activity.data, season.data, quests.data],
     );
 
     const { showToast, celebrateScore, requestConfirm } = ui;
@@ -179,6 +183,20 @@ export function useHomeController(): HomeController {
         [myTasks, canWrite, showToast, celebrateScore, reloadHome],
     );
 
+    const completeMission: HomeController["actions"]["completeMission"] = useCallback(
+        (questId, at) => {
+            if (!member || !canWrite || questDone.isPending) return;
+            questDone
+                .mutateAsync({ id: questId, done: true, member })
+                .then((score) => {
+                    celebrateScore({ amount: score.scored ? score.amount : 0, levelUp: score.levelUp, newLevel: score.newLv?.level ?? null }, "quest", at);
+                    if (!score.levelUp) showToast(score.scored ? HOME_COPY.toast.missionDone(score.amount) : HOME_COPY.toast.missionDoneNoExp);
+                })
+                .catch(() => showToast(HOME_COPY.toast.missionFailed));
+        },
+        [member, canWrite, questDone, celebrateScore, showToast],
+    );
+
     const removeTask: HomeController["actions"]["deleteTask"] = useCallback(
         async (taskId, options) => {
             const task = myTasks.find((t) => t.id === taskId);
@@ -227,6 +245,7 @@ export function useHomeController(): HomeController {
             retry: () => void home.refetch(),
             attend,
             changeTaskStatus,
+            completeMission,
             openTaskEditor: (taskId) => canWrite && setEditingTaskId(taskId),
             closeTaskEditor: () => setEditingTaskId(null),
             taskSaved: () => void reloadHome(),

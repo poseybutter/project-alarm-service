@@ -9,7 +9,7 @@ import type { HomeViewModel } from "./homeViewModel";
 export type ScreenPoint = { x: number; y: number };
 
 /** 기존 ExpPopup 의 종류와 같다 */
-export type ExpGainKind = "attend" | "complete" | "urgent";
+export type ExpGainKind = "attend" | "complete" | "urgent" | "quest";
 
 export type HomeCelebration = {
     levelUp: { level: number; rank: string } | null;
@@ -35,6 +35,8 @@ export type HomeController = {
         retry(): void;
         attend(at: ScreenPoint): void;
         changeTaskStatus(taskId: number, status: string, at?: ScreenPoint): void;
+        /** 일일 미션(퀘스트) 완료 */
+        completeMission(questId: number, at: ScreenPoint): void;
         openTaskEditor(taskId: number): void;
         closeTaskEditor(): void;
         /** 수정 창 저장 뒤 */

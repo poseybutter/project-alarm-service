@@ -1,5 +1,5 @@
-import type { Player, Season, Task } from "@/shared/types";
-import { calcLevel, expBar, getNextLevel } from "@/features/gamification/levels";
+import type { Player, Quest, Season, Task } from "@/shared/types";
+import { EXP_REWARDS, calcLevel, expBar, getNextLevel } from "@/features/gamification/levels";
 import { rankName } from "@/features/gamification/content/ranks";
 import { ACHIEVEMENT_TITLES } from "@/features/gamification/titles";
 import { ACTIVITY_GRID, activityLevel, activityTooltip, buildWeekGrid, type ActivityLevel } from "@/shared/utils/activityGrid";
@@ -23,6 +23,8 @@ export type HomeSource = {
     today: string;
     player: Player | null;
     myTasks: readonly Task[];
+    /** 내 미완료 퀘스트 (일일 미션) */
+    myQuests: readonly Quest[];
     /** 게스트 화면용 팀 전체 업무 */
     teamTasks: readonly Task[];
     /** 게스트 화면의 팀원 순서 */
@@ -58,6 +60,12 @@ export type ActivityModel = {
     activeDays: number;
 };
 
+/** 일일 미션 — 내 미완료 퀘스트. 완료하면 set_quest_done RPC 가 EXP 를 준다 */
+export type MissionModel = {
+    items: { id: number; title: string; project: string | null; due: string | null; reward: number }[];
+    readOnly: boolean;
+};
+
 export type AchievementModel = {
     items: { id: string; icon: string; name: string; desc: string; earned: boolean }[];
     earned: number;
@@ -79,6 +87,7 @@ export type HomeViewModel = {
     /** 출석 버튼 — 쓰기 권한·게이미피케이션·player 가 있을 때만 */
     canAttend: boolean;
     activity: ActivityModel | null;
+    missions: MissionModel | null;
     /** 업적 — 플레이어 기록으로 판정 (프로필 칭호와 같은 기준) */
     achievements: AchievementModel | null;
     /** 업무 모듈이 켜진 팀에서만 (회원 화면) */
@@ -157,6 +166,13 @@ export function buildHomeViewModel(source: HomeSource): HomeViewModel {
         canAttend: gamify && source.canWrite && player !== null,
         activity: gamify && player ? buildActivity(source.activityCounts, today) : null,
         achievements: gamify && player ? buildAchievements(player) : null,
+        missions:
+            gamify && player
+                ? {
+                      items: source.myQuests.map((q) => ({ id: q.id, title: q.content, project: q.proj, due: q.end_date, reward: EXP_REWARDS.QUEST })),
+                      readOnly: !source.canWrite,
+                  }
+                : null,
         myTasks:
             isMember && modules.tasks
                 ? {

@@ -1,4 +1,4 @@
-import type { Player, Season, Task } from "@/shared/types";
+import type { Player, Quest, Season, Task } from "@/shared/types";
 import type { HomeSource } from "../model/homeViewModel";
 
 /**
@@ -104,6 +104,22 @@ export function buildHomeFixture(today: string, variant: "member" | "guest" = "m
         mvp_member: null,
         created_at: `${today}T00:00:00Z`,
     };
+    const quest = (id: number, content: string, fields: Partial<Quest> = {}): Quest => ({
+        id,
+        member: "지우",
+        player_id: 1,
+        proj: null,
+        content,
+        status: "대기",
+        end_date: null,
+        created_at: `${today}T00:00:00Z`,
+        ...fields,
+    });
+    const myQuests: Quest[] = [
+        quest(11, "메인 시안 피드백 정리", { proj: "기관 홈페이지 전면 개편", end_date: today }),
+        quest(12, "오늘 공수 기록하기"),
+        quest(13, "모집요강 PDF 받기", { proj: "입시 안내 페이지 정비", end_date: addDays(today, 2) }),
+    ];
     const teamMembers = ["지우", "도윤", "서연", "하준"];
     return {
         member: variant === "guest" ? "GUEST" : "지우",
@@ -114,6 +130,7 @@ export function buildHomeFixture(today: string, variant: "member" | "guest" = "m
         today,
         player: variant === "guest" ? null : player,
         myTasks: variant === "guest" ? [] : myTasks,
+        myQuests: variant === "guest" ? [] : myQuests,
         teamTasks: variant === "guest" ? [...myTasks, task(4, today, { proj: "학과 소식 게시판", member: "도윤", end_date: addDays(today, 1) })] : [],
         teamMembers,
         activityCounts,

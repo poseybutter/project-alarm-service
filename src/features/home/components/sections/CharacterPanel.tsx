@@ -35,7 +35,16 @@ export function CharacterPanel({
             aria-label={c.attended ? COPY.attendedAria : undefined}
             onClick={(event: MouseEvent) => onAttend({ x: event.clientX, y: event.clientY })}
         >
-            {c.attended ? COPY.attended : attending ? COPY.attending : COPY.attend}
+            {c.attended ? (
+                COPY.attended
+            ) : attending ? (
+                COPY.attending
+            ) : (
+                <>
+                    <span aria-hidden="true">{HOME_COPY.icons.sun} </span>
+                    {COPY.attend}
+                </>
+            )}
         </button>
     );
     return (

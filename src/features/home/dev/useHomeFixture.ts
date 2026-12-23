@@ -62,6 +62,24 @@ export function useHomeFixture(variant: "member" | "guest" = "member"): HomeCont
         [source.myTasks, source.player, celebrateScore],
     );
 
+    const completeMission: HomeController["actions"]["completeMission"] = useCallback(
+        (questId, at) => {
+            const player = source.player;
+            if (!player || !source.myQuests.some((q) => q.id === questId)) return;
+            const exp = player.exp + EXP_REWARDS.QUEST;
+            const newLevel = calcLevel(exp).level;
+            const levelUp = newLevel > calcLevel(player.exp).level;
+            setSource((s) => ({
+                ...s,
+                myQuests: s.myQuests.filter((q) => q.id !== questId),
+                player: s.player && { ...s.player, exp, month_exp: s.player.month_exp + EXP_REWARDS.QUEST },
+            }));
+            celebrateScore({ amount: EXP_REWARDS.QUEST, levelUp, newLevel }, "quest", at);
+            if (!levelUp) showToast(HOME_COPY.toast.missionDone(EXP_REWARDS.QUEST));
+        },
+        [source.player, source.myQuests, celebrateScore, showToast],
+    );
+
     const deleteTask: HomeController["actions"]["deleteTask"] = useCallback(
         async (taskId, options) => {
             const confirmed = options?.confirmed || (await requestConfirm({
@@ -92,6 +110,7 @@ export function useHomeFixture(variant: "member" | "guest" = "member"): HomeCont
             retry: () => {},
             attend,
             changeTaskStatus,
+            completeMission,
             openTaskEditor: (taskId) => source.canWrite && setEditingTaskId(taskId),
             closeTaskEditor: () => setEditingTaskId(null),
             taskSaved: () => {},

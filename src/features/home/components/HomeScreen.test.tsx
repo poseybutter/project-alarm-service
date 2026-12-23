@@ -37,6 +37,15 @@ describe("HomeScreen (견본)", () => {
         expect(screen.getByRole("status").textContent).toContain("출석 완료! +20 EXP · 13일 연속");
     });
 
+    it("일일 미션을 완료하면 목록에서 빠지고 EXP 를 알린다", () => {
+        render(<Fixture />);
+        expect(screen.getByText("3개 남음")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "오늘 공수 기록하기 완료하기" }));
+        expect(screen.queryByText("오늘 공수 기록하기")).toBeNull();
+        expect(screen.getByText("2개 남음")).toBeTruthy();
+        expect(screen.getByRole("status").textContent).toContain("완료! +10 EXP");
+    });
+
     it("상태를 완료로 바꾸면 목록에서 빠진다", () => {
         render(<Fixture />);
         fireEvent.change(screen.getByRole("combobox", { name: /연구자 정보 메뉴 신설 상태/ }), { target: { value: "완료" } });
