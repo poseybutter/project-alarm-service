@@ -61,6 +61,26 @@ describe("ArcadeModal", () => {
         );
         expect(document.activeElement).toBe(opener);
     });
+
+    it("열린 동안 배경 스크롤을 잠그고 닫히면 되돌린다", () => {
+        document.body.style.overflow = "auto";
+        const { rerender } = render(<ArcadeModal open onClose={() => {}} title="창" />);
+        expect(document.body.style.overflow).toBe("hidden");
+        rerender(<ArcadeModal open={false} onClose={() => {}} title="창" />);
+        expect(document.body.style.overflow).toBe("auto");
+        document.body.style.overflow = "";
+    });
+
+    it("모달 밖으로 나간 포커스를 모달 안으로 되돌린다", () => {
+        render(
+            <>
+                <button type="button">토스트 닫기</button>
+                <ArcadeModal open onClose={() => {}} title="창" />
+            </>,
+        );
+        screen.getByRole("button", { name: "토스트 닫기" }).focus();
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "닫기" }));
+    });
 });
 
 describe("ArcadeConfirm", () => {
@@ -94,6 +114,9 @@ describe("ArcadeAlertDialog", () => {
         const hidden = Array.from(box.querySelectorAll('[aria-hidden="true"]')).map((n) => n.textContent);
         expect(hidden).toEqual(["[{(", ":", ")}]", "¡¿"]);
         expect(box.querySelector(".arc-sr")?.textContent).toBe("?");
+        // 행이 없어도 설명이 질문에 연결된다
+        const descId = screen.getByRole("alertdialog").getAttribute("aria-describedby")!;
+        expect(document.getElementById(descId)?.contains(box)).toBe(true);
     });
 });
 
@@ -122,6 +145,7 @@ describe("ArcadeMoreMenu", () => {
         fireEvent.click(screen.getByRole("button", { name: "수정" }));
         expect(onEdit).toHaveBeenCalledOnce();
         expect(screen.queryByRole("button", { name: "수정" })).toBeNull();
+        expect(document.activeElement).toBe(toggle);
 
         fireEvent.click(toggle);
         fireEvent.keyDown(document, { key: "Escape" });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type KeyboardEvent } from "react";
 import {
     ArcadeAlertDialog,
     ArcadeButton,
@@ -12,6 +12,8 @@ import {
     ArcadeToast,
     ArcadeWindow,
 } from "@/components/arcade";
+
+const KINDS = ["PHP", "JSP", "기타"];
 
 /** 공통 부품 견본 (/dev/arcade) — 시안 컴포넌트 ⑤ 와 나란히 놓고 비교하는 용도. 저장은 하지 않는다 */
 export default function ArcadeShowcase() {
@@ -26,6 +28,21 @@ export default function ArcadeShowcase() {
     const nameErrId = useId();
     const memoId = useId();
     const nameMissing = tried && !name.trim();
+
+    function closeModal() {
+        setModal(false);
+        setTried(false);
+    }
+
+    // 라디오 그룹 — 방향키로 포커스와 선택을 함께 옮기고, Tab 은 선택된 칩에만 멈춘다
+    function onKindKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+        if (!step) return;
+        event.preventDefault();
+        const next = (index + step + KINDS.length) % KINDS.length;
+        setKind(KINDS[next]);
+        (event.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
+    }
 
     return (
         <div className="arc-root" style={{ minHeight: "100vh", background: "var(--color-arc-screen)", padding: "28px 28px 120px" }}>
@@ -45,8 +62,17 @@ export default function ArcadeShowcase() {
                         <ArcadeButton disabled>못 누름</ArcadeButton>
                     </div>
                     <div role="radiogroup" aria-label="언어" style={{ display: "flex", gap: 8, padding: "0 28px 22px" }}>
-                        {["PHP", "JSP", "기타"].map((k) => (
-                            <button key={k} type="button" role="radio" aria-checked={kind === k} className="arc-chip" onClick={() => setKind(k)}>
+                        {KINDS.map((k, i) => (
+                            <button
+                                key={k}
+                                type="button"
+                                role="radio"
+                                aria-checked={kind === k}
+                                tabIndex={kind === k ? 0 : -1}
+                                className="arc-chip"
+                                onClick={() => setKind(k)}
+                                onKeyDown={(e) => onKindKeyDown(e, i)}
+                            >
                                 {k}
                             </button>
                         ))}
@@ -89,14 +115,11 @@ export default function ArcadeShowcase() {
 
             <ArcadeModal
                 open={modal}
-                onClose={() => {
-                    setModal(false);
-                    setTried(false);
-                }}
+                onClose={closeModal}
                 title="계정 정보 수정"
                 footer={
                     <>
-                        <ArcadeButton onClick={() => setModal(false)} style={{ marginLeft: "auto" }}>
+                        <ArcadeButton onClick={closeModal} style={{ marginLeft: "auto" }}>
                             취소
                         </ArcadeButton>
                         <ArcadeButton

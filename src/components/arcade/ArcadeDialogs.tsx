@@ -115,6 +115,7 @@ export function ArcadeAlertDialog({
                 </>
             }
         >
+            <div id={descId}>
             <div style={{ padding: "18px 28px 20px" }}>
                 <p className="arc-alert-box">
                     <span className="arc-alert-headline">
@@ -132,7 +133,7 @@ export function ArcadeAlertDialog({
                 </p>
             </div>
             {rows && rows.length > 0 && (
-                <dl id={descId} className="arc-form" style={{ margin: 0 }}>
+                <dl className="arc-form" style={{ margin: 0 }}>
                     {rows.map((row) => (
                         <div key={row.label} className="arc-row">
                             <dt className="arc-label" style={{ paddingTop: 0 }}>
@@ -143,6 +144,7 @@ export function ArcadeAlertDialog({
                     ))}
                 </dl>
             )}
+            </div>
         </ArcadeModal>
     );
 }

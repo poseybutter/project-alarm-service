@@ -52,6 +52,8 @@ export function ArcadeMoreMenu({ label, items }: { label: string; items: ArcadeM
                             title={item.label}
                             style={item.danger ? { color: "var(--color-arc-danger)" } : undefined}
                             onClick={() => {
+                                // 누른 항목이 사라지기 전에 ⋯ 로 포커스를 옮겨, 이어서 연 모달이 닫힐 때 돌아올 곳을 남긴다
+                                toggleRef.current?.focus();
                                 setOpen(false);
                                 item.onSelect();
                             }}
