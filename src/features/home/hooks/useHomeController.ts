@@ -24,8 +24,11 @@ import { useHomeUiState } from "./useHomeUiState";
 const COMPLETE_ANIMATION_MS = 650;
 const EMPTY: never[] = [];
 
-export const homeActivityKey = (teamId: string | null, member: string | null) => ["home", "activity", teamId, member] as const;
-export const homeSeasonKey = (teamId: string | null) => ["home", "season", teamId] as const;
+// 모든 홈 조회 키는 ["home", teamId] 로 시작한다 — 점수가 바뀌면 이 접두사 하나로 함께 다시 불러온다
+// (퀘스트 완료 mutation 도 이 접두사를 무효화한다)
+export const homeTeamPrefix = (teamId: string | null) => ["home", teamId] as const;
+export const homeActivityKey = (teamId: string | null, member: string | null) => ["home", teamId, member, "activity"] as const;
+export const homeSeasonKey = (teamId: string | null) => ["home", teamId, "season"] as const;
 
 /**
  * 홈 실제 연결 — 조회(Query)·실시간 구독·MVP·쓰기 명령을 HomeController 계약으로 묶는다.
@@ -44,6 +47,11 @@ export function useHomeController(): HomeController {
 
     const home = useHomeDataQuery(teamId, member, isGuest, playerId);
     const reloadHome = useReloadHomeData(teamId, member);
+    // 점수(EXP·출석·완료)가 바뀌면 홈 데이터·잔디·시즌 순위를 함께 다시 불러온다
+    const reloadScores = useCallback(
+        () => queryClient.invalidateQueries({ queryKey: homeTeamPrefix(teamId) }),
+        [queryClient, teamId],
+    );
     const gameOn = Boolean(teamId && member && !isGuest && gamification);
 
     const grid = useMemo(() => buildWeekGrid(today), [today]);
@@ -68,9 +76,9 @@ export function useHomeController(): HomeController {
         let channel = supabase.channel(`home-realtime-${channelId}`);
         for (const table of ["players", "tasks"] as const) {
             channel = channel
-                .on("postgres_changes", { event: "INSERT", schema: "public", table, filter: teamFilter }, () => void reloadHome())
-                .on("postgres_changes", { event: "UPDATE", schema: "public", table, filter: teamFilter }, () => void reloadHome())
-                .on("postgres_changes", { event: "DELETE", schema: "public", table }, () => void reloadHome());
+                .on("postgres_changes", { event: "INSERT", schema: "public", table, filter: teamFilter }, () => void reloadScores())
+                .on("postgres_changes", { event: "UPDATE", schema: "public", table, filter: teamFilter }, () => void reloadScores())
+                .on("postgres_changes", { event: "DELETE", schema: "public", table }, () => void reloadScores());
         }
         channel = channel.on(
             "postgres_changes",
@@ -81,7 +89,7 @@ export function useHomeController(): HomeController {
         return () => {
             supabase.removeChannel(channel).catch(console.error);
         };
-    }, [member, teamId, reloadHome, queryClient, channelId]);
+    }, [member, teamId, reloadScores, queryClient, channelId]);
 
     // 지난주 MVP — 이번 주 첫 접속에 한 번, 닫은 주에는 다시 띄우지 않는다
     const { showMvp } = ui;
@@ -122,6 +130,8 @@ export function useHomeController(): HomeController {
                       player: home.data.player,
                       myTasks: home.data.myTasks,
                       myQuests: quests.data ?? [],
+                      questsState: quests.data ? "ready" : quests.isError ? "error" : "loading",
+                      questBusy: questDone.isPending,
                       teamTasks: home.data.guestTeamTasks,
                       teamMembers,
                       activityCounts: activity.data ?? {},
@@ -129,7 +139,7 @@ export function useHomeController(): HomeController {
                       roster: season.data?.roster ?? [],
                   })
                 : null,
-        [home.data, member, teams, teamId, isGuest, canWrite, gamification, tasksModule, today, teamMembers, activity.data, season.data, quests.data],
+        [home.data, member, teams, teamId, isGuest, canWrite, gamification, tasksModule, today, teamMembers, activity.data, season.data, quests.data, quests.isError, questDone.isPending],
     );
 
     const { showToast, celebrateScore, requestConfirm } = ui;
@@ -149,11 +159,11 @@ export function useHomeController(): HomeController {
                         at,
                     );
                     if (!result.levelUp) showToast(HOME_COPY.toast.attended(result.exp, result.streak));
-                    return reloadHome();
+                    return reloadScores();
                 })
                 .finally(() => setAttending(false));
         },
-        [player, member, attending, today, teamId, showToast, celebrateScore, reloadHome],
+        [player, member, attending, today, teamId, showToast, celebrateScore, reloadScores],
     );
 
     const changeTaskStatus: HomeController["actions"]["changeTaskStatus"] = useCallback(
@@ -176,11 +186,11 @@ export function useHomeController(): HomeController {
                     });
                 }
                 // 완료는 사라지는 애니메이션이 끝난 뒤 목록을 다시 불러온다
-                if (status === "완료" && task.status !== "완료") setTimeout(() => void reloadHome(), COMPLETE_ANIMATION_MS);
-                else void reloadHome();
+                if (status === "완료" && task.status !== "완료") setTimeout(() => void reloadScores(), COMPLETE_ANIMATION_MS);
+                else void reloadScores();
             });
         },
-        [myTasks, canWrite, showToast, celebrateScore, reloadHome],
+        [myTasks, canWrite, showToast, celebrateScore, reloadScores],
     );
 
     const completeMission: HomeController["actions"]["completeMission"] = useCallback(
@@ -246,9 +256,11 @@ export function useHomeController(): HomeController {
             attend,
             changeTaskStatus,
             completeMission,
+            retryMissions: () => void quests.refetch(),
             openTaskEditor: (taskId) => canWrite && setEditingTaskId(taskId),
             closeTaskEditor: () => setEditingTaskId(null),
-            taskSaved: () => void reloadHome(),
+            // 수정 창 저장은 상태(점수)도 바꿀 수 있다
+            taskSaved: () => void reloadScores(),
             deleteTask: removeTask,
             resolveConfirm: ui.resolveConfirm,
             dismissLevelUp: ui.dismissLevelUp,

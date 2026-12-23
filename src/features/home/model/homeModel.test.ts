@@ -133,7 +133,9 @@ describe("buildHomeViewModel", () => {
         // 견본 player: 연속 출석 12일, 레벨 4 → 꾸준러·주간 챔피언만 달성
         expect(view.achievements?.items.filter((i) => i.earned).map((i) => i.id)).toEqual(["streak3", "streak7"]);
         expect(view.achievements?.total).toBeGreaterThan(view.achievements!.earned);
-        expect(view.missions).toMatchObject({ readOnly: false, items: [{ id: 11, reward: 10 }, { id: 12 }, { id: 13 }] });
+        expect(view.missions).toMatchObject({ state: "ready", busy: false, readOnly: false, items: [{ id: 11, reward: 10 }, { id: 12 }, { id: 13 }] });
+        // 조회 실패는 빈 목록이 아니라 오류 상태로
+        expect(buildHomeViewModel({ ...source, myQuests: [], questsState: "error" }).missions).toMatchObject({ state: "error", items: [] });
         expect(view.guest).toBeNull();
     });
 

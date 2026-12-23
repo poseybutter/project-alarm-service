@@ -92,3 +92,22 @@ describe("HomeScreen (견본)", () => {
         expect(screen.queryByRole("heading", { name: /내 캐릭터/ })).toBeNull();
     });
 });
+
+describe("MissionsPanel 상태", () => {
+    it("불러오는 중·오류(다시 시도)·처리 중 버튼 잠금", async () => {
+        const { MissionsPanel } = await import("./sections/MissionsPanel");
+        const onRetry = vi.fn();
+        const base = { readOnly: false, items: [{ id: 1, title: "A", project: null, due: null, reward: 10 }] };
+        const { rerender } = render(<MissionsPanel missions={{ ...base, state: "loading", busy: false }} onComplete={() => {}} onRetry={onRetry} />);
+        expect(screen.getByText("미션을 불러오는 중...")).toBeTruthy();
+
+        rerender(<MissionsPanel missions={{ ...base, items: [], state: "error", busy: false }} onComplete={() => {}} onRetry={onRetry} />);
+        expect(screen.queryByText("남은 미션이 없어요. 퀘스트 펫에서 추가할 수 있어요.")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+        expect(onRetry).toHaveBeenCalledOnce();
+
+        rerender(<MissionsPanel missions={{ ...base, state: "ready", busy: true }} onComplete={() => {}} onRetry={onRetry} />);
+        expect(screen.getByRole("button", { name: "A 완료하기" })).toBeDisabled();
+        expect(screen.getByText("처리 중...")).toBeTruthy();
+    });
+});

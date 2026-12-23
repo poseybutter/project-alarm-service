@@ -1,5 +1,5 @@
 import type { MouseEvent } from "react";
-import { ArcadePanel } from "@/components/arcade";
+import { ArcadeButton, ArcadePanel } from "@/components/arcade";
 import { HOME_COPY } from "../../content/homeCopy";
 import type { MissionModel } from "../../model/homeViewModel";
 import type { ScreenPoint } from "../../model/homePort";
@@ -7,10 +7,30 @@ import type { ScreenPoint } from "../../model/homePort";
 const COPY = HOME_COPY.missions;
 
 /** 일일 미션 — 내 미완료 퀘스트. [ ] 를 누르면 완료하고 EXP 를 받는다 (완료한 미션은 목록에서 빠진다) */
-export function MissionsPanel({ missions, onComplete }: { missions: MissionModel; onComplete: (questId: number, at: ScreenPoint) => void }) {
+export function MissionsPanel({
+    missions,
+    onComplete,
+    onRetry,
+}: {
+    missions: MissionModel;
+    onComplete: (questId: number, at: ScreenPoint) => void;
+    onRetry: () => void;
+}) {
+    const ready = missions.state === "ready";
     return (
-        <ArcadePanel title={COPY.title} icon={HOME_COPY.icons.missions} meta={COPY.remaining(missions.items.length)}>
-            {missions.items.length === 0 ? (
+        <ArcadePanel
+            title={COPY.title}
+            icon={HOME_COPY.icons.missions}
+            meta={ready ? (missions.busy ? COPY.busy : COPY.remaining(missions.items.length)) : undefined}
+        >
+            {missions.state === "loading" ? (
+                <p className="arc-home-empty">{COPY.loading}</p>
+            ) : missions.state === "error" ? (
+                <div className="arc-home-empty">
+                    <p className="arc-home-note">{COPY.error}</p>
+                    <ArcadeButton onClick={onRetry}>{COPY.retry}</ArcadeButton>
+                </div>
+            ) : missions.items.length === 0 ? (
                 <p className="arc-home-empty">{COPY.empty}</p>
             ) : (
                 <ul className="arc-home-missions">
@@ -19,7 +39,7 @@ export function MissionsPanel({ missions, onComplete }: { missions: MissionModel
                             <button
                                 type="button"
                                 className="arc-home-mission-check"
-                                disabled={missions.readOnly}
+                                disabled={missions.readOnly || missions.busy}
                                 aria-label={COPY.completeAria(mission.title)}
                                 onClick={(event: MouseEvent) => onComplete(mission.id, { x: event.clientX, y: event.clientY })}
                             >

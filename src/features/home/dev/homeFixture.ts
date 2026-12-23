@@ -131,6 +131,8 @@ export function buildHomeFixture(today: string, variant: "member" | "guest" = "m
         player: variant === "guest" ? null : player,
         myTasks: variant === "guest" ? [] : myTasks,
         myQuests: variant === "guest" ? [] : myQuests,
+        questsState: "ready",
+        questBusy: false,
         teamTasks: variant === "guest" ? [...myTasks, task(4, today, { proj: "학과 소식 게시판", member: "도윤", end_date: addDays(today, 1) })] : [],
         teamMembers,
         activityCounts,

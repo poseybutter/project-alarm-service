@@ -37,6 +37,7 @@ export type HomeController = {
         changeTaskStatus(taskId: number, status: string, at?: ScreenPoint): void;
         /** 일일 미션(퀘스트) 완료 */
         completeMission(questId: number, at: ScreenPoint): void;
+        retryMissions(): void;
         openTaskEditor(taskId: number): void;
         closeTaskEditor(): void;
         /** 수정 창 저장 뒤 */

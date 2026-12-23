@@ -74,7 +74,7 @@ export function HomeScreen({
                                 )}
                                 {(view.missions || view.activity) && (
                                     <div className="arc-home-column">
-                                        {view.missions && <MissionsPanel missions={view.missions} onComplete={actions.completeMission} />}
+                                        {view.missions && <MissionsPanel missions={view.missions} onComplete={actions.completeMission} onRetry={actions.retryMissions} />}
                                         {view.activity && <ActivityPanel activity={view.activity} />}
                                     </div>
                                 )}

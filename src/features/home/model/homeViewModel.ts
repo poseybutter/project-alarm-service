@@ -25,6 +25,10 @@ export type HomeSource = {
     myTasks: readonly Task[];
     /** 내 미완료 퀘스트 (일일 미션) */
     myQuests: readonly Quest[];
+    /** 미션 조회 상태 — 실패를 빈 목록으로 보이지 않게 따로 둔다 */
+    questsState: "loading" | "error" | "ready";
+    /** 미션 완료 요청 처리 중 */
+    questBusy: boolean;
     /** 게스트 화면용 팀 전체 업무 */
     teamTasks: readonly Task[];
     /** 게스트 화면의 팀원 순서 */
@@ -62,6 +66,9 @@ export type ActivityModel = {
 
 /** 일일 미션 — 내 미완료 퀘스트. 완료하면 set_quest_done RPC 가 EXP 를 준다 */
 export type MissionModel = {
+    state: "loading" | "error" | "ready";
+    /** 완료 요청 처리 중 — 버튼을 잠근다 */
+    busy: boolean;
     items: { id: number; title: string; project: string | null; due: string | null; reward: number }[];
     readOnly: boolean;
 };
@@ -169,6 +176,8 @@ export function buildHomeViewModel(source: HomeSource): HomeViewModel {
         missions:
             gamify && player
                 ? {
+                      state: source.questsState,
+                      busy: source.questBusy,
                       items: source.myQuests.map((q) => ({ id: q.id, title: q.content, project: q.proj, due: q.end_date, reward: EXP_REWARDS.QUEST })),
                       readOnly: !source.canWrite,
                   }

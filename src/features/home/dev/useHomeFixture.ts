@@ -111,6 +111,7 @@ export function useHomeFixture(variant: "member" | "guest" = "member"): HomeCont
             attend,
             changeTaskStatus,
             completeMission,
+            retryMissions: () => {},
             openTaskEditor: (taskId) => source.canWrite && setEditingTaskId(taskId),
             closeTaskEditor: () => setEditingTaskId(null),
             taskSaved: () => {},
