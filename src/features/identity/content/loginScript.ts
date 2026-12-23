@@ -153,7 +153,7 @@ export function buildLoginScript({ hasJoinLink }: { hasJoinLink: boolean }) {
         action: { key: "ENTER", label: ACTION_LABEL },
         newbie: { tag: "NEWBIE", text: "처음이라면 관리자 승인 후 입장할 수 있어요" },
         internal: { strong: "내부 전용", text: "워크스페이스 — 외부 접근은 감사 로그에 기록됩니다." },
-        shortcut: { key: "Enter", hint: "Enter 로그인" },
+        shortcut: { key: "Enter", hint: "Enter login" },
         timeline,
     } as const;
 }

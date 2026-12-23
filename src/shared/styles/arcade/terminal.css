@@ -177,8 +177,8 @@
 }
 .arc-term-tag[data-badge] {
     display: inline-block;
-    padding: 3px 8px;
-    line-height: 1.3;
+    padding: 4px 8px;
+    line-height: 1;
     font-family: inherit;
     background: currentColor;
     text-shadow: none;
