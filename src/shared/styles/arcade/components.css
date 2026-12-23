@@ -415,3 +415,289 @@ textarea.arc-input {
         transition: none;
     }
 }
+
+/* ── 게임 화면 부품 (시안 「홈 — 레트로 픽셀」) ─────────────────────────── */
+
+/* 흰 패널 — 청록 머리 + 본문 */
+.arc-panel {
+    background: var(--color-arc-paper);
+    color: var(--color-arc-ink);
+    border: 2px solid var(--color-arc-ink);
+    box-shadow: 8px 8px 0 var(--color-arc-ink);
+}
+.arc-panel-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 6px 12px;
+    background: var(--color-arc-accent);
+    border-bottom: 2px solid var(--color-arc-ink);
+}
+.arc-panel-title {
+    margin: 0;
+    font-weight: 400;
+    font-size: 18px;
+}
+.arc-panel-meta {
+    font-size: 14px;
+}
+.arc-panel-actions {
+    margin-left: auto;
+    display: flex;
+    gap: 8px;
+}
+.arc-panel-body {
+    padding: 12px;
+}
+
+/* 줄무늬 진행 막대 */
+.arc-meter {
+    box-sizing: border-box;
+    height: 18px;
+    padding: 2px;
+    background: var(--color-arc-paper);
+    border: 2px solid var(--color-arc-ink);
+}
+.arc-meter[data-size="sm"] {
+    height: 12px;
+    padding: 1px;
+}
+.arc-meter-fill {
+    height: 100%;
+    background: repeating-linear-gradient(90deg, var(--color-arc-yellow) 0 10px, var(--color-arc-paper) 10px 12px);
+}
+.arc-meter[data-tone="gold"] .arc-meter-fill {
+    background: repeating-linear-gradient(90deg, var(--color-arc-gold) 0 8px, var(--color-arc-paper) 8px 10px);
+}
+
+/* 큰 숫자 칸 */
+.arc-stats {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 8px;
+}
+.arc-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 4px;
+    border: 2px solid var(--color-arc-ink);
+}
+.arc-stat-value {
+    font-family: var(--font-arcade);
+    font-size: 14px;
+}
+.arc-stat-label {
+    font-size: 13px;
+    color: var(--color-arc-muted);
+}
+
+/* 기본 선택 상자 — data-tone 은 업무 상태 키 */
+.arc-select {
+    min-height: 36px;
+    padding: 0 6px;
+    background: var(--color-arc-paper);
+    color: var(--color-arc-ink);
+    border: 2px solid var(--color-arc-ink);
+    font-family: inherit;
+    font-size: 14px;
+}
+.arc-select:disabled {
+    opacity: 0.7;
+}
+
+/* 업무 상태·구분 색 (data-status · data-type, 키는 taskStyleKeys) */
+.arc-root [data-status="waiting"] {
+    --arc-status-bg: var(--color-arc-status-waiting);
+}
+.arc-root [data-status="ready"] {
+    --arc-status-bg: var(--color-arc-status-ready);
+}
+.arc-root [data-status="doing"] {
+    --arc-status-bg: var(--color-arc-status-doing);
+}
+.arc-root [data-status="hold"] {
+    --arc-status-bg: var(--color-arc-status-hold);
+}
+.arc-root [data-status="done"] {
+    --arc-status-bg: var(--color-arc-status-done);
+}
+.arc-select[data-tone="waiting"] {
+    background: var(--color-arc-status-waiting);
+}
+.arc-select[data-tone="ready"] {
+    background: var(--color-arc-status-ready);
+}
+.arc-select[data-tone="doing"] {
+    background: var(--color-arc-status-doing);
+}
+.arc-select[data-tone="hold"] {
+    background: var(--color-arc-status-hold);
+}
+.arc-select[data-tone="done"] {
+    background: var(--color-arc-status-done);
+}
+.arc-root [data-type="project"] {
+    --arc-type-color: var(--color-arc-type-project);
+}
+.arc-root [data-type="maintenance"] {
+    --arc-type-color: var(--color-arc-type-maintenance);
+}
+.arc-root [data-type="enhancement"] {
+    --arc-type-color: var(--color-arc-type-enhancement);
+}
+.arc-root [data-type="accessibility"] {
+    --arc-type-color: var(--color-arc-type-accessibility);
+}
+.arc-root [data-type="support"] {
+    --arc-type-color: var(--color-arc-type-support);
+}
+
+/* 알림 띠 */
+.arc-banner {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 8px 14px;
+    background: var(--color-arc-paper);
+    color: var(--color-arc-ink);
+    border: 2px solid var(--color-arc-ink);
+    box-shadow: 6px 6px 0 var(--color-arc-ink);
+    text-decoration: none;
+}
+.arc-banner:active {
+    transform: translate(3px, 3px);
+    box-shadow: none;
+}
+.arc-banner-icon {
+    font-size: 20px;
+}
+.arc-banner-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.arc-banner-kicker {
+    font-size: 12px;
+    color: var(--color-arc-muted);
+}
+.arc-banner-sub {
+    font-size: 14px;
+    color: var(--color-arc-muted);
+}
+.arc-banner-arrow {
+    margin-left: auto;
+    font-family: var(--font-arcade);
+    font-size: 9px;
+}
+
+/* 잔디 격자 — data-level 0~3 */
+.arc-heat {
+    --arc-heat-size: 14px;
+}
+.arc-heat-scroll {
+    overflow-x: auto;
+    padding: 2px 2px 4px;
+}
+.arc-heat-grid {
+    display: inline-grid;
+    grid-template-columns: auto repeat(var(--arc-heat-cols, 16), var(--arc-heat-size));
+    gap: 3px;
+    align-items: center;
+    font-size: 11px;
+}
+.arc-heat-label {
+    height: var(--arc-heat-size);
+    line-height: var(--arc-heat-size);
+    padding-right: 4px;
+    white-space: nowrap;
+    overflow: visible;
+}
+.arc-heat-cell {
+    display: block;
+    width: var(--arc-heat-size);
+    height: var(--arc-heat-size);
+    background: var(--color-arc-heat-0);
+}
+.arc-heat-cell[data-level="1"] {
+    background: var(--color-arc-heat-1);
+}
+.arc-heat-cell[data-level="2"] {
+    background: var(--color-arc-heat-2);
+}
+.arc-heat-cell[data-level="3"] {
+    background: var(--color-arc-heat-3);
+}
+.arc-heat-cell[data-today] {
+    outline: 2px solid var(--color-arc-ink);
+    outline-offset: 1px;
+}
+.arc-heat-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--color-arc-muted);
+}
+.arc-heat-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+
+/* 알림 띠 — 제목 뒤 노란 강조, 살짝 떠 있는 움직임 */
+@keyframes arc-bob {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(-3px);
+    }
+}
+.arc-banner[data-bob] {
+    animation: arc-bob 1.6s steps(2) infinite;
+}
+.arc-banner-badge {
+    padding: 1px 4px;
+    background: var(--color-arc-yellow);
+    font-family: var(--font-arcade);
+    font-size: 10px;
+    vertical-align: middle;
+}
+
+/* 선택 상자 화살표 — 전역 스타일이 기본 화살표를 지우므로 감싼 칸에 삼각형을 그린다 */
+.arc-select-wrap {
+    position: relative;
+    display: inline-flex;
+}
+.arc-select-wrap .arc-select {
+    padding-right: 26px;
+}
+.arc-select-wrap::after {
+    content: "";
+    position: absolute;
+    right: 9px;
+    top: 50%;
+    border-top: 6px solid var(--color-arc-ink);
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+.arc-select-wrap:has(.arc-select:disabled)::after {
+    opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .arc-banner[data-bob] {
+        animation: none;
+    }
+}

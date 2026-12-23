@@ -58,7 +58,8 @@ export type TaskEditModalProps = {
     task: Task | null;
     onClose: () => void;
     onSaved: () => void | Promise<void>;
-    onDelete?: (taskId: number) => void | Promise<void>;
+    /** false 를 돌려주면(취소·실패) 창과 입력을 그대로 둔다 */
+    onDelete?: (taskId: number) => void | boolean | Promise<void | boolean>;
 };
 
 export default function TaskEditModal({
@@ -645,7 +646,9 @@ export default function TaskEditModal({
                                 onClick={() => {
                                     if (!confirm("정말 삭제할까요?")) return;
                                     void Promise.resolve(onDelete(task.id))
-                                        .then(() => handleClose())
+                                        .then((deleted) => {
+                                            if (deleted !== false) handleClose();
+                                        })
                                         .catch(() => showToast("삭제에 실패했어요"));
                                 }}
                                 className="rounded-xl border border-red-300 bg-white py-3.5 text-sm font-bold text-red-500 hover:bg-red-50 transition-colors"
