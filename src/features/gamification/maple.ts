@@ -3,34 +3,7 @@ import { describeDbError } from "@/shared/utils/dbError";
 import { sendLevelUpMessage } from "./googleChat";
 import { LEVELS } from "./levels";
 
-export { LEVELS } from "./levels";
-
-export const EXP_REWARDS = {
-    COMPLETE: 50,
-    URGENT: 100,
-    ATTEND: 20,
-    QUEST: 10,
-};
-
-export function calcLevel(exp: number) {
-    let lv: (typeof LEVELS)[number] = LEVELS[0];
-    for (const l of LEVELS) {
-        if (exp >= l.exp) lv = l;
-        else break;
-    }
-    return lv;
-}
-
-export function getNextLevel(exp: number) {
-    return LEVELS.find((l) => l.exp > exp) || null;
-}
-
-export function expBar(exp: number) {
-    const lv = calcLevel(exp);
-    const next = getNextLevel(exp);
-    if (!next) return 100;
-    return Math.round(((exp - lv.exp) / (next.exp - lv.exp)) * 100);
-}
+export { LEVELS, EXP_REWARDS, calcLevel, getNextLevel, expBar } from "./levels";
 
 // =============================================================================
 // 점수(EXP/레벨/잔디/출석)는 DB 의 SECURITY DEFINER RPC 가 단일 출처다(V12).

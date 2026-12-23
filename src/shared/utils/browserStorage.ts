@@ -8,7 +8,23 @@ export const STORAGE_KEYS = {
     loginBootSeen: "arcade.login.boot-seen",
 } as const;
 
-export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
+/** 대상별로 달라지는 키 — 기존 키 이름을 바꾸면 사용자 기록이 사라지므로 그대로 둔다 */
+export const STORAGE_KEY_BUILDERS = {
+    /** 지난주 MVP 팝업을 닫은 주 (localStorage, 값 = 이번 주 시작일) */
+    mvpDismissedWeek: (teamId: string) => `mvp_popup_dismissed_week_${teamId}` as const,
+    /** 이번 세션에 그 주 MVP 를 이미 띄웠는지 (sessionStorage) */
+    mvpShownInSession: (teamId: string, weekStart: string) => `mvp_lock_${teamId}_${weekStart}` as const,
+} as const;
+
+export type StorageKey =
+    | (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS]
+    | ReturnType<(typeof STORAGE_KEY_BUILDERS)[keyof typeof STORAGE_KEY_BUILDERS]>;
+
+type StorageArea = "local" | "session";
+
+function area(kind: StorageArea): Storage {
+    return kind === "local" ? window.localStorage : window.sessionStorage;
+}
 
 /** 같은 탭에서 쓴 값은 storage 이벤트가 오지 않으므로 직접 알린다 */
 const listeners = new Map<StorageKey, Set<() => void>>();
@@ -33,24 +49,34 @@ export function subscribeStorage(key: StorageKey, listener: () => void): () => v
     };
 }
 
-export function readStorage(key: StorageKey): string | null {
+export function readStorage(key: StorageKey, kind: StorageArea = "local"): string | null {
     if (typeof window === "undefined") return null;
     try {
-        return window.localStorage.getItem(key);
+        return area(kind).getItem(key);
     } catch {
         return null;
     }
 }
 
 /** 저장에 성공하면 true. 막혀 있으면 false (호출한 쪽은 기억하지 못한 채로 동작하면 된다) */
-export function writeStorage(key: StorageKey, value: string): boolean {
+export function writeStorage(key: StorageKey, value: string, kind: StorageArea = "local"): boolean {
     if (typeof window === "undefined") return false;
     try {
-        window.localStorage.setItem(key, value);
+        area(kind).setItem(key, value);
         notify(key);
         return true;
     } catch {
         return false;
+    }
+}
+
+export function removeStorage(key: StorageKey, kind: StorageArea = "local"): void {
+    if (typeof window === "undefined") return;
+    try {
+        area(kind).removeItem(key);
+        notify(key);
+    } catch {
+        // 막혀 있으면 지울 것도 없다
     }
 }
 
