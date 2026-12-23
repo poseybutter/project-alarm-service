@@ -47,7 +47,7 @@ export default function ArcadeShowcase() {
     return (
         <div className="arc-root" style={{ minHeight: "100vh", background: "var(--color-arc-screen)", padding: "28px 28px 120px" }}>
             <div style={{ maxWidth: 1100, margin: "0 auto", display: "flex", flexDirection: "column", gap: 28 }}>
-                <h1 style={{ margin: 0, fontWeight: 400, fontSize: 30, color: "#FFFFFF" }}>
+                <h1 style={{ margin: 0, fontWeight: 400, fontSize: 30, color: "var(--color-arc-paper)" }}>
                     C:\개편&gt; 공통 부품 견본<span className="arc-blink" aria-hidden="true" style={{ color: "var(--color-arc-yellow)" }}>_</span>
                 </h1>
 

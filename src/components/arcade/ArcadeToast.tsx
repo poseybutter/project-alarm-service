@@ -27,7 +27,7 @@ export function ArcadeToast({
         <div role="status" aria-live="polite" aria-atomic="true">
             {message && (
                 <div className="arc-toast">
-                    <span aria-hidden="true" style={{ color: "#7EE29B" }}>
+                    <span aria-hidden="true" className="text-arc-ok">
                         ✓
                     </span>
                     <span style={{ flex: "1 1 auto" }}>{message}</span>
