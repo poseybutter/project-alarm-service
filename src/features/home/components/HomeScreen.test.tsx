@@ -98,6 +98,26 @@ describe("HomeScreen (견본)", () => {
     });
 });
 
+describe("홈 조회 실패", () => {
+    it("오류가 나도 제목의 팀 전환은 남는다", () => {
+        const controller = {
+            status: "error",
+            retrying: false,
+            view: null,
+            attending: false,
+            editingTask: null,
+            celebration: { levelUp: null, mvp: null, expGains: [] },
+            confirm: null,
+            toast: null,
+            team: { teams: [{ id: "a", name: "우리팀" }, { id: "b", name: "옆팀" }], currentTeamId: "a", switching: false, error: null },
+            actions: new Proxy({}, { get: () => vi.fn() }),
+        } as unknown as HomeController;
+        render(<HomeScreen controller={controller} />);
+        expect(screen.getByText("홈 데이터를 불러오지 못했어요")).toBeTruthy();
+        expect((screen.getByRole("combobox", { name: "팀 전환" }) as HTMLSelectElement).value).toBe("a");
+    });
+});
+
 describe("MissionsPanel 상태", () => {
     it("불러오는 중·오류(다시 시도)·처리 중 버튼 잠금", async () => {
         const { MissionsPanel } = await import("./sections/MissionsPanel");

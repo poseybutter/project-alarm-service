@@ -31,10 +31,40 @@ export function HomeScreen({
     renderTaskEditor?: (task: Task, controller: HomeController) => ReactNode;
 }) {
     const { status, view, actions, celebration } = controller;
+    const teamName = controller.team.teams.find((t) => t.id === controller.team.currentTeamId)?.name ?? view?.teamName ?? "";
 
     return (
         <div className="arc-root arc-home">
             <main className="arc-home-main">
+                {status === "ready" && view?.character?.state === "ready" && (
+                    // 좁은 화면 위쪽 상태 바 — 같은 값이 아래 캐릭터 카드에 있어 화면 읽기에서는 건너뛴다
+                    <ArcadeStatusBar
+                        hidden
+                        level={SHELL_COPY.level(view.character.value.level)}
+                        exp={SHELL_COPY.exp(view.character.value.progress)}
+                        progress={view.character.value.progress}
+                        items={[
+                            { key: "streak", text: `${SHELL_COPY.streak.icon}${view.character.value.streak}` },
+                            ...(view.missions?.state === "ready"
+                                ? [{ key: "missions", text: `${SHELL_COPY.missions.icon}${view.missions.items.length}` }]
+                                : []),
+                        ]}
+                    />
+                )}
+                {/* 팀 제목은 조회가 실패해도 남겨 다른 팀으로 옮길 수 있게 한다 */}
+                <div className="arc-home-top">
+                    <ArcadeTeamPrompt
+                        teams={controller.team.teams}
+                        currentTeamId={controller.team.currentTeamId}
+                        teamName={teamName}
+                        screen={HOME_COPY.screenName}
+                        onSwitch={actions.switchTeam}
+                        switching={controller.team.switching}
+                        error={controller.team.error}
+                        switchLabel={HOME_COPY.teamSwitch}
+                    />
+                    {status === "ready" && view?.season && <SeasonBannerLink banner={view.season} />}
+                </div>
                 {status === "loading" && <p className="arc-home-loading">{HOME_COPY.loading}</p>}
                 {status === "error" && (
                     <ArcadePanel title={HOME_COPY.error.title} icon={HOME_COPY.icons.error}>
@@ -45,34 +75,6 @@ export function HomeScreen({
                 )}
                 {status === "ready" && view && (
                     <>
-                        {view.character?.state === "ready" && (
-                            // 좁은 화면 위쪽 상태 바 — 같은 값이 아래 캐릭터 카드에 있어 화면 읽기에서는 건너뛴다
-                            <ArcadeStatusBar
-                                hidden
-                                level={SHELL_COPY.level(view.character.value.level)}
-                                exp={SHELL_COPY.exp(view.character.value.progress)}
-                                progress={view.character.value.progress}
-                                items={[
-                                    { key: "streak", text: `${SHELL_COPY.streak.icon}${view.character.value.streak}` },
-                                    ...(view.missions?.state === "ready"
-                                        ? [{ key: "missions", text: `${SHELL_COPY.missions.icon}${view.missions.items.length}` }]
-                                        : []),
-                                ]}
-                            />
-                        )}
-                        <div className="arc-home-top">
-                            <ArcadeTeamPrompt
-                                teams={controller.team.teams}
-                                currentTeamId={controller.team.currentTeamId}
-                                teamName={view.teamName}
-                                screen={HOME_COPY.screenName}
-                                onSwitch={actions.switchTeam}
-                                switching={controller.team.switching}
-                                error={controller.team.error}
-                                switchLabel={HOME_COPY.teamSwitch}
-                            />
-                            {view.season && <SeasonBannerLink banner={view.season} />}
-                        </div>
                         {view.mode === "guest" ? (
                             <GuestPanels memberName={view.memberName} guest={view.guest} />
                         ) : (

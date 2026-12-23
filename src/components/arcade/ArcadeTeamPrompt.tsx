@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 /**
  * 화면 제목 프롬프트 — 「C:\[팀]> 화면 이름_」. 팀이 2개 이상이면 팀 이름 자리가 선택 상자(팀 전환), 1개면 글자.
@@ -28,36 +28,45 @@ export function ArcadeTeamPrompt({
     headingLevel?: 1 | 2;
 }) {
     const Heading = `h${headingLevel}` as const;
+    const errorId = useId();
     const canSwitch = teams.length > 1 && currentTeamId !== null && onSwitch;
     return (
-        <Heading className="arc-prompt">
-            <span aria-hidden="true">C:\</span>
-            {canSwitch ? (
-                <span className="arc-prompt-team" data-error={error ? true : undefined} title={error ?? undefined}>
-                    <select
-                        className="arc-prompt-select"
-                        aria-label={switchLabel}
-                        value={currentTeamId}
-                        disabled={switching}
-                        onChange={(event) => onSwitch(event.target.value)}
-                    >
-                        {teams.map((team) => (
-                            <option key={team.id} value={team.id}>
-                                {team.name}
-                            </option>
-                        ))}
-                    </select>
+        <>
+            <Heading className="arc-prompt">
+                <span aria-hidden="true">C:\</span>
+                {canSwitch ? (
+                    <span className="arc-prompt-team" data-error={error ? true : undefined} title={error ?? undefined}>
+                        <select
+                            className="arc-prompt-select"
+                            aria-label={switchLabel}
+                            aria-describedby={error ? errorId : undefined}
+                            value={currentTeamId}
+                            disabled={switching}
+                            onChange={(event) => onSwitch(event.target.value)}
+                        >
+                            {teams.map((team) => (
+                                <option key={team.id} value={team.id}>
+                                    {team.name}
+                                </option>
+                            ))}
+                        </select>
+                    </span>
+                ) : (
+                    <span>{teamName}</span>
+                )}
+                <span aria-hidden="true" className="arc-prompt-sep">
+                    &gt;
                 </span>
-            ) : (
-                <span>{teamName}</span>
+                {screen}
+                <span className="arc-blink" aria-hidden="true">
+                    _
+                </span>
+            </Heading>
+            {canSwitch && error && (
+                <p id={errorId} role="status" className="arc-prompt-error">
+                    {error}
+                </p>
             )}
-            <span aria-hidden="true" className="arc-prompt-sep">
-                &gt;
-            </span>
-            {screen}
-            <span className="arc-blink" aria-hidden="true">
-                _
-            </span>
-        </Heading>
+        </>
     );
 }

@@ -4,6 +4,11 @@
  * 색은 tokens.css 만 참조한다.
  */
 
+:root {
+    /* 화면에 고정된 막대(선택 작업 바 등)가 도크를 피해 떠야 할 높이 — 도크 아래 여백 + 도크 높이 + 틈 */
+    --dock-clearance: 120px;
+}
+
 .arc-dock-wrap {
     position: sticky;
     bottom: 16px;
@@ -229,9 +234,19 @@ a.arc-dock-chip:hover {
 .arc-prompt-team[data-error] {
     color: var(--color-arc-alert);
 }
+.arc-prompt-error {
+    margin: 4px 0 0;
+    padding: 2px 8px;
+    background: var(--color-arc-alert);
+    color: var(--color-arc-ink);
+    font-size: 14px;
+}
 
 /* 좁은 화면 — 폭 전체 하단 바, 보조 칸은 위쪽 상태 바가 맡는다 */
 @media (max-width: 1023px) {
+    :root {
+        --dock-clearance: 84px;
+    }
     .arc-dock-wrap {
         bottom: 0;
         padding: 0;

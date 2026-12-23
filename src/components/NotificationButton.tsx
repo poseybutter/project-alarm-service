@@ -100,7 +100,7 @@ export default function NotificationButton({
 
             {open && (
                 <div
-                    className={`absolute w-80 max-w-[calc(100vw-1rem)] bg-white rounded-lg border-2 border-stone-200 shadow-xl z-50 overflow-hidden ${variant === "dock" ? "bottom-full right-0 mb-3 text-left" : dropUp ? "bottom-full left-0 mb-2" : "right-0 top-10"}`}
+                    className={`absolute w-80 max-w-[calc(100vw-1rem)] bg-white rounded-lg border-2 border-stone-200 shadow-xl z-50 overflow-hidden ${variant === "dock" ? "fixed inset-x-2 bottom-[calc(var(--dock-clearance)+0.25rem)] !w-auto !max-w-none text-left lg:absolute lg:inset-x-auto lg:right-0 lg:bottom-full lg:mb-3 lg:!w-80" : dropUp ? "bottom-full left-0 mb-2" : "right-0 top-10"}`}
                 >
                     <div className="flex border-b border-stone-100" role="tablist">
                         <TabButton active={tab === "todo"} onClick={() => setTab("todo")}>

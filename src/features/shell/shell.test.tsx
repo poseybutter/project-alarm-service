@@ -97,6 +97,13 @@ describe("ArcadeTeamPrompt", () => {
         expect(onSwitch).toHaveBeenCalledWith("b");
     });
 
+    it("전환 실패는 본문으로 알리고 선택 상자에 연결한다", () => {
+        render(<ArcadeTeamPrompt teams={teams} currentTeamId="a" teamName="우리팀" screen="x" switchLabel="팀 전환" onSwitch={() => {}} error="팀을 바꾸지 못했어요" />);
+        const status = screen.getByRole("status");
+        expect(status.textContent).toBe("팀을 바꾸지 못했어요");
+        expect(screen.getByRole("combobox", { name: "팀 전환" }).getAttribute("aria-describedby")).toBe(status.id);
+    });
+
     it("전환 중에는 잠근다", () => {
         render(<ArcadeTeamPrompt teams={teams} currentTeamId="a" teamName="우리팀" screen="x" switchLabel="팀 전환" onSwitch={() => {}} switching />);
         expect(screen.getByRole("combobox", { name: "팀 전환" })).toBeDisabled();
