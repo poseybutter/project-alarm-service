@@ -13,20 +13,14 @@ import Nav from "@/components/Nav";
 import PageTransition from "@/components/PageTransition";
 import { AuthProvider } from "@/components/AuthProvider";
 import QueryProvider from "@/components/QueryProvider";
+import { APP_INFO } from "@/shared/appInfo";
 import AccessibilityMissionPopup from "@/components/AccessibilityMissionPopup";
 import QuestPet from "@/features/quests/components/QuestPet";
 
 /** 배포 후 아이콘·앱 이름이 폰에 안 바뀌면 숫자만 올려서 캐시 무효화 (manifest URL 에도 붙는다) */
 const ICON_CACHE = "v=3";
 
-/**
- * 서비스 이름 — 여러 팀이 쓰므로 특정 팀 이름을 넣지 않는다.
- * 카카오톡 등 링크 미리보기는 로그인 없이 읽어 가므로 팀을 알 수 없다.
- * public/manifest.json 의 name·short_name·description 과 같게 유지한다.
- */
-const APP_NAME = "빵빵이 · Project Alarm Service";
-const APP_SHORT_NAME = "빵빵이";
-const APP_DESCRIPTION = "팀 업무·리포트·알림을 한곳에서 관리하는 앱";
+const { name: APP_NAME, shortName: APP_SHORT_NAME, description: APP_DESCRIPTION } = APP_INFO;
 
 export const metadata: Metadata = {
     title: APP_NAME,
