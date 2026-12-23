@@ -10,6 +10,29 @@ export const STORAGE_KEYS = {
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
 
+/** 같은 탭에서 쓴 값은 storage 이벤트가 오지 않으므로 직접 알린다 */
+const listeners = new Map<StorageKey, Set<() => void>>();
+
+function notify(key: StorageKey) {
+    listeners.get(key)?.forEach((listener) => listener());
+}
+
+/** 키 값이 바뀌면 알림 — 같은 탭의 writeStorage 와 다른 탭의 storage 이벤트 모두. useSyncExternalStore 의 subscribe 로 쓴다 */
+export function subscribeStorage(key: StorageKey, listener: () => void): () => void {
+    if (typeof window === "undefined") return () => {};
+    const set = listeners.get(key) ?? new Set();
+    set.add(listener);
+    listeners.set(key, set);
+    const onStorage = (event: StorageEvent) => {
+        if (event.key === key || event.key === null) listener();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+        set.delete(listener);
+        window.removeEventListener("storage", onStorage);
+    };
+}
+
 export function readStorage(key: StorageKey): string | null {
     if (typeof window === "undefined") return null;
     try {
@@ -24,6 +47,7 @@ export function writeStorage(key: StorageKey, value: string): boolean {
     if (typeof window === "undefined") return false;
     try {
         window.localStorage.setItem(key, value);
+        notify(key);
         return true;
     } catch {
         return false;

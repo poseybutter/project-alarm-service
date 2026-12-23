@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
+import { hydrateRoot } from "react-dom/client";
 import { compileTimeline } from "@/shared/utils/bootSequence";
 import { STORAGE_KEYS } from "@/shared/utils/browserStorage";
 import { buildLoginScript } from "../content/loginScript";
@@ -99,5 +101,22 @@ describe("LoginScreen", () => {
         const { onLogin } = renderLogin();
         fireEvent.click(screen.getByRole("button", LOGIN));
         expect(onLogin).toHaveBeenCalledOnce();
+    });
+
+    it("본 기록이 있어도 서버 HTML 과 첫 렌더가 같아 hydration 오류가 없고, 그 뒤 끝난 상태가 된다", async () => {
+        localStorage.setItem(STORAGE_KEYS.loginBootSeen, "1");
+        const ui = <LoginScreen errorMessage={null} hasJoinLink={false} onLogin={() => {}} />;
+        const container = document.createElement("div");
+        container.innerHTML = renderToString(ui);
+        document.body.appendChild(container);
+        // 서버는 저장소를 모르므로 연출 시작 상태로 그린다
+        expect(container.textContent).toContain("[건너뛰기]");
+
+        const onRecoverableError = vi.fn();
+        const root = await act(async () => hydrateRoot(container, ui, { onRecoverableError }));
+        expect(onRecoverableError).not.toHaveBeenCalled();
+        expect(container.textContent).not.toContain("[건너뛰기]");
+        act(() => root.unmount());
+        container.remove();
     });
 });
