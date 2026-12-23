@@ -72,22 +72,20 @@ export function HomeScreen({
                                         {view.achievements && <AchievementsPanel achievements={view.achievements} />}
                                     </div>
                                 )}
-                                {view.missions && (
+                                {(view.missions || view.activity) && (
                                     <div className="arc-home-column">
-                                        <MissionsPanel missions={view.missions} onComplete={actions.completeMission} />
+                                        {view.missions && <MissionsPanel missions={view.missions} onComplete={actions.completeMission} />}
+                                        {view.activity && <ActivityPanel activity={view.activity} />}
                                     </div>
                                 )}
-                                {(view.myTasks || view.activity) && (
+                                {view.myTasks && (
                                     <div className="arc-home-column">
-                                        {view.myTasks && (
-                                            <MyTasksPanel
-                                                items={view.myTasks.items}
-                                                readOnly={view.myTasks.readOnly}
-                                                onOpen={actions.openTaskEditor}
-                                                onStatus={actions.changeTaskStatus}
-                                            />
-                                        )}
-                                        {view.activity && <ActivityPanel activity={view.activity} />}
+                                        <MyTasksPanel
+                                            items={view.myTasks.items}
+                                            readOnly={view.myTasks.readOnly}
+                                            onOpen={actions.openTaskEditor}
+                                            onStatus={actions.changeTaskStatus}
+                                        />
                                     </div>
                                 )}
                             </div>
