@@ -36,7 +36,7 @@ export const homeSeasonKey = (teamId: string | null) => ["home", teamId, "season
  */
 export function useHomeController(): HomeController {
     const auth = useAuth();
-    const { member, playerId, teamId, teams, loading: authLoading, canWrite, modules } = auth;
+    const { member, playerId, teamId, teams, loading: authLoading, canWrite, modules, switchTeam, switchingTeam, teamSwitchError } = auth;
     const teamMembers = auth.assignableMembers;
     const isGuest = member === "GUEST";
     const gamification = modules.has("gamification");
@@ -251,8 +251,10 @@ export function useHomeController(): HomeController {
         celebration: ui.celebration,
         confirm: ui.confirm,
         toast: ui.toast,
+        team: { teams, currentTeamId: teamId, switching: switchingTeam, error: teamSwitchError },
         actions: {
             retry: () => void home.refetch(),
+            switchTeam: (id) => void switchTeam(id).catch(() => undefined),
             attend,
             changeTaskStatus,
             completeMission,

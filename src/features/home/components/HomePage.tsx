@@ -5,7 +5,6 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import AuthGuard from "@/components/AuthGuard";
 import { useAuth } from "@/components/AuthProvider";
-import Header from "@/components/Header";
 import { PageSpinner } from "@/components/Spinner";
 import { useHomeController } from "../hooks/useHomeController";
 import { HomeScreen } from "./HomeScreen";
@@ -13,9 +12,9 @@ import { HomeScreen } from "./HomeScreen";
 // 수정 창은 열 때만 불러온다. 개편 수정 창(TaskEditor)으로 바꾸기 전까지 업무 화면과 같은 공용 창을 쓴다
 const TaskEditModal = dynamic(() => import("@/components/TaskEditModal"), { ssr: false });
 
-/** 홈 라우트 — 로그인·권한 처리와 실제 연결만. 화면은 HomeScreen */
+/** 홈 라우트 — 로그인·권한 처리와 실제 연결만. 화면은 HomeScreen (팀 이름·전환은 화면 제목, 메뉴는 공통 틀 도크) */
 export default function HomePage() {
-    const { member, teamId, teams, loading, accessDenied } = useAuth();
+    const { member, loading, accessDenied } = useAuth();
     const router = useRouter();
     const controller = useHomeController();
 
@@ -29,7 +28,6 @@ export default function HomePage() {
 
     return (
         <AuthGuard>
-            <Header title={`${teams.find((team) => team.id === teamId)?.name ?? teamId} 업무`} />
             <HomeScreen
                 controller={controller}
                 renderTaskEditor={(task, c) => (

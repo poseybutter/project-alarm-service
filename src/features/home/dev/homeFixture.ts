@@ -39,6 +39,12 @@ function fakeActivity(date: string) {
     return v < 3 ? 0 : v < 6 ? 1 + (v % 2) : v < 9 ? 3 + (v % 3) : 6 + (v % 3);
 }
 
+/** 견본 팀 — 첫 팀이 기본 */
+export const FIXTURE_TEAMS = [
+    { id: "fixture-a", name: "우리팀" },
+    { id: "fixture-b", name: "옆팀" },
+] as const;
+
 export function buildHomeFixture(today: string, variant: "member" | "guest" = "member"): HomeSource {
     const player: Player = {
         id: 1,

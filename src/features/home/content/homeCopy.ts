@@ -23,7 +23,8 @@ export const HOME_COPY = {
         missions: "🕹️",
         sun: "☀️",
     },
-    title: (teamName: string) => `C:\\${teamName}> 오락실 로비`,
+    screenName: "오락실 로비",
+    teamSwitch: "팀 전환",
     loading: "불러오는 중...",
     error: { title: "홈 데이터를 불러오지 못했어요", retry: "다시 시도", retrying: "다시 불러오는 중..." },
     character: {
@@ -58,10 +59,6 @@ export const HOME_COPY = {
         count: (earned: number, total: number) => `${earned}/${total}`,
         earned: (desc: string) => ` (달성, ${desc})`,
         locked: (desc: string) => ` (미달성, ${desc})`,
-    },
-    status: {
-        level: (level: number) => `LV${level}`,
-        exp: (progress: number) => `EXP ${progress}%`,
     },
     activity: {
         title: "활동 기록",

@@ -35,7 +35,8 @@ export default function InspectionSelectionBar({
         <>
             <div
                 className="fixed inset-x-0 z-40 px-4"
-                style={{ bottom: "calc(var(--nav-height, 0px) + 0.75rem)" }}
+                // 하단 도크를 피해 그 위에 뜬다 (도크가 없으면 --nav-height)
+                style={{ bottom: "calc(var(--dock-clearance, var(--nav-height, 0px)) + 0.75rem)" }}
             >
                 <div className="mx-auto flex max-w-2xl items-center gap-2 rounded-2xl bg-stone-900 px-4 py-3 text-white shadow-xl">
                     <span className="text-sm font-bold">{selectedCount}개 선택</span>

@@ -47,15 +47,6 @@
     align-items: center;
     gap: 16px;
 }
-.arc-home-title {
-    margin: 0;
-    font-weight: 400;
-    font-size: 30px;
-    color: var(--color-arc-paper);
-}
-.arc-home-title .arc-blink {
-    color: var(--color-arc-yellow);
-}
 .arc-home-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
@@ -354,9 +345,6 @@ button.arc-home-task-head {
         padding: 16px 12px calc(32px + var(--nav-height, 0px));
         gap: 18px;
     }
-    .arc-home-title {
-        font-size: 22px;
-    }
     .arc-home-grid,
     .arc-home-column {
         gap: 18px;
@@ -439,40 +427,6 @@ button.arc-home-task-head {
 .arc-home-achievement-name {
     font-size: 13px;
     text-align: center;
-}
-
-/* 모바일 상태 바 — 좁은 화면에서만 */
-.arc-home-status {
-    display: none;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 10px;
-    background: var(--color-arc-paper);
-    color: var(--color-arc-ink);
-    border: 2px solid var(--color-arc-ink);
-    box-shadow: 5px 5px 0 var(--color-arc-ink);
-    font-size: 14px;
-}
-.arc-home-status-level {
-    padding: 5px;
-    background: var(--color-arc-ink);
-    color: var(--color-arc-yellow);
-    font-family: var(--font-arcade);
-    font-size: 10px;
-}
-.arc-home-status-exp {
-    flex: 1 1 auto;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 0;
-    font-family: var(--font-arcade);
-    font-size: 8px;
-}
-@media (max-width: 640px) {
-    .arc-home-status {
-        display: flex;
-    }
 }
 
 @media (prefers-reduced-motion: reduce) {

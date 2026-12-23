@@ -16,7 +16,12 @@ function Fixture({ variant = "member", editor }: { variant?: "member" | "guest";
 describe("HomeScreen (견본)", () => {
     it("제목·캐릭터·활동 기록·내 업무를 그린다", () => {
         render(<Fixture />);
-        expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("C:\\우리팀> 오락실 로비");
+        expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("오락실 로비");
+        // 견본은 팀이 둘이라 제목의 팀 이름이 전환 선택 상자
+        const teamSelect = screen.getByRole("combobox", { name: "팀 전환" }) as HTMLSelectElement;
+        expect(teamSelect.value).toBe("fixture-a");
+        fireEvent.change(teamSelect, { target: { value: "fixture-b" } });
+        expect(teamSelect.value).toBe("fixture-b");
         expect(screen.getByRole("heading", { name: /내 캐릭터/ })).toBeTruthy();
         expect(screen.getByText("에이스")).toBeTruthy();
         expect(screen.getByRole("progressbar", { name: /에이스 랭크 진행률/ })).toBeTruthy();
@@ -90,6 +95,26 @@ describe("HomeScreen (견본)", () => {
         expect(screen.getByRole("heading", { name: /팀원별 업무 현황/ })).toBeTruthy();
         expect(screen.getByRole("heading", { name: /마감 임박 업무/ })).toBeTruthy();
         expect(screen.queryByRole("heading", { name: /내 캐릭터/ })).toBeNull();
+    });
+});
+
+describe("홈 조회 실패", () => {
+    it("오류가 나도 제목의 팀 전환은 남는다", () => {
+        const controller = {
+            status: "error",
+            retrying: false,
+            view: null,
+            attending: false,
+            editingTask: null,
+            celebration: { levelUp: null, mvp: null, expGains: [] },
+            confirm: null,
+            toast: null,
+            team: { teams: [{ id: "a", name: "우리팀" }, { id: "b", name: "옆팀" }], currentTeamId: "a", switching: false, error: null },
+            actions: new Proxy({}, { get: () => vi.fn() }),
+        } as unknown as HomeController;
+        render(<HomeScreen controller={controller} />);
+        expect(screen.getByText("홈 데이터를 불러오지 못했어요")).toBeTruthy();
+        expect((screen.getByRole("combobox", { name: "팀 전환" }) as HTMLSelectElement).value).toBe("a");
     });
 });
 

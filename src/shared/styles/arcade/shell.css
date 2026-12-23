@@ -1,0 +1,282 @@
+/*
+ * 공통 틀 — 하단 도크(주 메뉴)·계정 메뉴·화면 제목 프롬프트. 기준: 시안의 하단 도크.
+ * 도크는 흐름 안에 붙는(sticky) 방식이라 내용을 덮지 않고 페이지 끝에서는 자기 자리를 차지한다.
+ * 색은 tokens.css 만 참조한다.
+ */
+
+:root {
+    /* 화면에 고정된 막대(선택 작업 바 등)가 도크를 피해 떠야 할 높이 — 도크 아래 여백 + 도크 높이 + 틈 */
+    --dock-clearance: 120px;
+}
+
+.arc-dock-wrap {
+    position: sticky;
+    bottom: 16px;
+    z-index: 40;
+    display: flex;
+    justify-content: center;
+    padding: 0 16px 20px;
+    pointer-events: none;
+    font-family: var(--font-pixel);
+}
+.arc-dock {
+    pointer-events: auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 8px 14px;
+    background: var(--color-arc-paper);
+    color: var(--color-arc-ink);
+    border: 2px solid var(--color-arc-ink);
+    box-shadow: 8px 8px 0 var(--color-arc-ink);
+}
+.arc-dock-side {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.arc-dock-sep {
+    width: 2px;
+    height: 36px;
+    background: var(--color-arc-ink);
+}
+.arc-dock-items {
+    display: flex;
+    gap: 6px;
+}
+.arc-dock-item {
+    position: relative;
+    box-sizing: border-box;
+    width: 58px;
+    min-height: 56px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 0;
+    background: var(--color-arc-paper);
+    color: var(--color-arc-ink);
+    border: 2px solid var(--color-arc-ink);
+    font-family: inherit;
+    font-size: 13px;
+    text-decoration: none;
+    cursor: pointer;
+}
+.arc-dock-item:hover {
+    background: var(--color-arc-status-ready);
+}
+.arc-dock-item[aria-current="page"],
+.arc-dock-item[data-current] {
+    background: var(--color-arc-yellow);
+    box-shadow: 3px 3px 0 var(--color-arc-ink);
+}
+.arc-dock-item:active {
+    transform: translate(2px, 2px);
+    box-shadow: none;
+}
+.arc-dock-icon {
+    font-size: 22px;
+    line-height: 1;
+}
+.arc-dock-label {
+    white-space: nowrap;
+}
+.arc-dock-badge {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 3px;
+    box-sizing: border-box;
+    background: var(--color-arc-yellow);
+    color: var(--color-arc-ink);
+    border: 2px solid var(--color-arc-ink);
+    font-family: var(--font-arcade);
+    font-size: 8px;
+    line-height: 14px;
+    text-align: center;
+}
+.arc-dock-badge[data-urgent] {
+    background: var(--color-arc-alert);
+}
+
+/* 보조 칸 — 레벨·EXP, 연속 출석·남은 미션 */
+.arc-dock-level {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.arc-dock-lv {
+    padding: 6px;
+    background: var(--color-arc-ink);
+    color: var(--color-arc-yellow);
+    font-family: var(--font-arcade);
+    font-size: 11px;
+}
+.arc-dock-exp {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 120px;
+    font-family: var(--font-arcade);
+    font-size: 8px;
+}
+.arc-dock-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 36px;
+    padding: 0 8px;
+    color: var(--color-arc-ink);
+    border: 2px solid var(--color-arc-ink);
+    text-decoration: none;
+}
+a.arc-dock-chip:hover {
+    background: var(--color-arc-status-ready);
+}
+
+/* 계정 메뉴 — 프로필 칸 위로 열린다 */
+.arc-dock-menu-wrap {
+    position: relative;
+}
+.arc-dock-menu {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 12px);
+    z-index: 50;
+    min-width: 180px;
+    margin: 0;
+    padding: 6px;
+    list-style: none;
+    background: var(--color-arc-paper);
+    border: 2px solid var(--color-arc-ink);
+    box-shadow: 6px 6px 0 var(--color-arc-ink);
+}
+.arc-dock-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 40px;
+    padding: 0 10px;
+    background: transparent;
+    color: var(--color-arc-ink);
+    border: 0;
+    font-family: inherit;
+    font-size: 15px;
+    text-align: left;
+    cursor: pointer;
+}
+.arc-dock-menu-item:hover,
+.arc-dock-menu-item:focus-visible {
+    background: var(--color-arc-yellow);
+}
+.arc-dock-menu-item[data-danger] {
+    color: var(--color-arc-danger);
+}
+
+.arc-dock :focus-visible,
+.arc-prompt :focus-visible {
+    outline: 3px solid var(--color-arc-yellow);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 5px var(--color-arc-ink);
+}
+
+/* 화면 제목 프롬프트 — C:\[팀]> 화면 이름_ */
+.arc-prompt {
+    margin: 0;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    font-weight: 400;
+    font-size: 30px;
+    color: var(--color-arc-paper);
+}
+/* 줄바꿈 가능한 묶음이라 글자 사이 공백이 사라지므로 > 뒤 간격을 직접 준다 */
+.arc-prompt-sep {
+    margin-right: 0.5ch;
+}
+.arc-prompt .arc-blink {
+    color: var(--color-arc-yellow);
+}
+.arc-prompt-team {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+.arc-prompt-select {
+    padding: 0 22px 0 2px;
+    background: transparent;
+    color: inherit;
+    border: 0;
+    border-bottom: 2px dashed currentColor;
+    font: inherit;
+    cursor: pointer;
+}
+.arc-prompt-select option {
+    color: var(--color-arc-ink);
+}
+.arc-prompt-team::after {
+    content: "";
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    border-top: 7px solid currentColor;
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+.arc-prompt-team[data-error] {
+    color: var(--color-arc-alert);
+}
+.arc-prompt-error {
+    margin: 4px 0 0;
+    padding: 2px 8px;
+    background: var(--color-arc-alert);
+    color: var(--color-arc-ink);
+    font-size: 14px;
+}
+
+/* 좁은 화면 — 폭 전체 하단 바, 보조 칸은 위쪽 상태 바가 맡는다 */
+@media (max-width: 1023px) {
+    :root {
+        --dock-clearance: 84px;
+    }
+    .arc-dock-wrap {
+        bottom: 0;
+        padding: 0;
+    }
+    .arc-dock {
+        width: 100%;
+        box-sizing: border-box;
+        justify-content: space-around;
+        gap: 4px;
+        padding: 6px 6px 10px;
+        border-left: 0;
+        border-right: 0;
+        border-bottom: 0;
+        box-shadow: 0 -4px 0 var(--color-arc-ink);
+    }
+    .arc-dock-side,
+    .arc-dock-sep {
+        display: none;
+    }
+    .arc-dock-items {
+        width: 100%;
+        justify-content: space-around;
+    }
+    .arc-dock-item {
+        width: auto;
+        flex: 1 1 0;
+        min-width: 0;
+        max-width: 64px;
+    }
+    .arc-prompt {
+        font-size: 22px;
+    }
+}
