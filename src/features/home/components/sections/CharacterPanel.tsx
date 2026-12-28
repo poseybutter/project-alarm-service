@@ -2,7 +2,7 @@ import type { MouseEvent } from "react";
 import { ArcadeMeter, ArcadePanel, ArcadeStat } from "@/components/arcade";
 import { HOME_COPY } from "../../content/homeCopy";
 import type { HomeViewModel } from "../../model/homeViewModel";
-import type { ScreenPoint } from "../../model/homePort";
+import type { ScreenPoint } from "@/features/feedback/model/screenFeedback";
 
 const COPY = HOME_COPY.character;
 

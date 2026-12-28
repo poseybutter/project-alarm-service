@@ -68,9 +68,6 @@
     text-align: center;
     color: var(--color-arc-muted);
 }
-.arc-home-prewrap {
-    white-space: pre-line;
-}
 
 /* 내 캐릭터 */
 .arc-home-attend {
@@ -187,115 +184,12 @@
     font-size: 10px;
 }
 
-/* 내 업무 */
+/* 내 업무 — 카드 모양은 task-card.css */
 .arc-home-tasks {
     display: flex;
     flex-direction: column;
     gap: 12px;
 }
-.arc-home-task {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 10px 12px;
-    background: var(--color-arc-paper);
-    border: 2px solid var(--color-arc-ink);
-}
-.arc-home-task[data-urgent] {
-    background: var(--color-arc-alert-bg);
-    box-shadow: 4px 4px 0 var(--color-arc-alert);
-}
-.arc-home-task-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    padding: 0;
-    background: transparent;
-    color: var(--color-arc-ink);
-    border: 0;
-    font-family: inherit;
-    font-size: inherit;
-    text-align: left;
-}
-button.arc-home-task-head {
-    cursor: pointer;
-}
-.arc-home-task-type {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 13px;
-}
-.arc-home-task-type::before {
-    content: "";
-    width: 8px;
-    height: 8px;
-    background: var(--arc-type-color, var(--color-arc-muted));
-}
-.arc-home-task-title {
-    font-size: 16px;
-}
-.arc-home-task-urgent {
-    padding: 0 6px;
-    background: var(--color-arc-alert);
-    border: 2px solid var(--color-arc-ink);
-    font-size: 13px;
-}
-.arc-home-task-lines {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    font-size: 14px;
-    line-height: 1.5;
-}
-.arc-home-task-lines li {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-}
-.arc-home-task-lines li[data-done] .arc-home-task-line-text {
-    color: var(--color-arc-muted);
-    text-decoration: line-through;
-}
-.arc-home-chip {
-    flex-shrink: 0;
-    padding: 0 4px;
-    background: var(--arc-status-bg, var(--color-arc-paper));
-    border: 2px solid var(--color-arc-ink);
-    font-size: 12px;
-}
-.arc-home-task-issue {
-    margin: 0;
-    padding: 4px 8px;
-    background: var(--color-arc-note-bg);
-    border: 2px solid var(--color-arc-ink);
-    font-size: 13px;
-}
-.arc-home-task-foot {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-}
-.arc-home-task-muted {
-    font-size: 14px;
-    color: var(--color-arc-muted);
-}
-.arc-home-task-due {
-    font-size: 14px;
-    color: var(--color-arc-muted);
-}
-.arc-home-task-due[data-alert] {
-    color: var(--color-arc-alert-text);
-}
-.arc-home-task-status {
-    margin-left: auto;
-}
-
 /* 게스트 */
 .arc-home-badge {
     padding: 0 6px;

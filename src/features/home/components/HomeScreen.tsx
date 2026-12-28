@@ -2,7 +2,8 @@
 
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
-import { ArcadeBanner, ArcadeButton, ArcadeConfirm, ArcadePanel, ArcadeStatusBar, ArcadeTeamPrompt, ArcadeToast } from "@/components/arcade";
+import { ArcadeBanner, ArcadeButton, ArcadePanel, ArcadeStatusBar, ArcadeTeamPrompt } from "@/components/arcade";
+import { ScreenFeedback } from "@/features/feedback/components/ScreenFeedback";
 import { SHELL_COPY } from "@/features/shell/content/shellNav";
 import type { Task } from "@/shared/types";
 import { HOME_COPY, HOME_LINKS, seasonBannerText } from "../content/homeCopy";
@@ -14,10 +15,8 @@ import { GuestPanels } from "./sections/GuestPanels";
 import { MissionsPanel } from "./sections/MissionsPanel";
 import { MyTasksPanel } from "./sections/MyTasksPanel";
 
-// 이벤트가 있을 때만 뜨는 연출 — 첫 로드 번들에서 뺀다 (개편 랭크업 화면으로 교체 예정)
-const LevelUpOverlay = dynamic(() => import("@/components/LevelUpOverlay"), { ssr: false });
+// 이벤트가 있을 때만 뜨는 연출 — 첫 로드 번들에서 뺀다
 const MvpOverlay = dynamic(() => import("@/components/MvpOverlay"), { ssr: false });
-const ExpPopup = dynamic(() => import("@/components/ExpPopup"), { ssr: false });
 
 /**
  * 홈 화면 — HomeController 계약만 받아 그린다 (실제 연결·견본 연결 공통).
@@ -116,32 +115,25 @@ export function HomeScreen({
 
             {controller.editingTask && renderTaskEditor?.(controller.editingTask, controller)}
 
-            <ArcadeConfirm
-                open={controller.confirm !== null}
-                title={controller.confirm?.title ?? ""}
-                body={<span className="arc-home-prewrap">{controller.confirm?.body}</span>}
-                confirmLabel={controller.confirm?.confirmLabel ?? HOME_COPY.confirm.ok}
-                onConfirm={() => actions.resolveConfirm(true)}
-                onCancel={() => actions.resolveConfirm(false)}
-            />
-
-            {celebration.levelUp && (
-                <LevelUpOverlay show level={celebration.levelUp.level} levelName={celebration.levelUp.rank} onClose={actions.dismissLevelUp} />
-            )}
-            {celebration.mvp && (
-                <MvpOverlay
-                    show
-                    mvpName={celebration.mvp.name}
-                    weekExp={celebration.mvp.weekExp}
-                    taskCount={celebration.mvp.taskCount}
-                    onClose={actions.dismissMvp}
-                />
-            )}
-            {celebration.expGains.map((gain) => (
-                <ExpPopup key={gain.id} amount={gain.amount} x={gain.at.x} y={gain.at.y} type={gain.kind} onDone={() => actions.expGainDone(gain.id)} />
-            ))}
-
-            <ArcadeToast message={controller.toast} onClose={actions.dismissToast} />
+            <ScreenFeedback
+                celebration={celebration}
+                confirm={controller.confirm}
+                toast={controller.toast}
+                onResolveConfirm={actions.resolveConfirm}
+                onDismissLevelUp={actions.dismissLevelUp}
+                onExpGainDone={actions.expGainDone}
+                onDismissToast={actions.dismissToast}
+            >
+                {celebration.mvp && (
+                    <MvpOverlay
+                        show
+                        mvpName={celebration.mvp.name}
+                        weekExp={celebration.mvp.weekExp}
+                        taskCount={celebration.mvp.taskCount}
+                        onClose={actions.dismissMvp}
+                    />
+                )}
+            </ScreenFeedback>
         </div>
     );
 }

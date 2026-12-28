@@ -29,7 +29,7 @@ export function GuestPanels({ memberName, guest }: { memberName: string; guest: 
                                             </span>
                                         )}
                                     </span>
-                                    <span className="arc-home-task-muted">{COPY.memberCounts(m.doing, m.done)}</span>
+                                    <span className="arc-task-muted">{COPY.memberCounts(m.doing, m.done)}</span>
                                 </li>
                             ))}
                         </ul>
@@ -46,9 +46,9 @@ export function GuestPanels({ memberName, guest }: { memberName: string; guest: 
                                         </span>
                                         <span className="arc-home-list-main">
                                             {t.title}
-                                            <span className="arc-home-task-muted"> · {t.member}</span>
+                                            <span className="arc-task-muted"> · {t.member}</span>
                                         </span>
-                                        <span className="arc-home-task-due" data-alert>
+                                        <span className="arc-task-due" data-alert>
                                             {t.dday}
                                         </span>
                                     </li>
