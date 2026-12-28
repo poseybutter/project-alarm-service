@@ -11,7 +11,7 @@ import { useTasksData } from "./useTasksData";
 
 /** 업무 목록 실제 연결 — 팀 업무·실시간(useTasksData), 쓰기(useTaskActions), 연출·확인 창(useScreenFeedback) */
 export function useTasksController() {
-    const { member, members, assignableMembers, assignableMemberOptions, role, teamId, teams, canWrite, switchTeam, switchingTeam, teamSwitchError } = useAuth();
+    const { member, members, assignableMembers, role, teamId, teams, canWrite, switchTeam, switchingTeam, teamSwitchError } = useAuth();
     const data = useTasksData(teamId);
     const ui = useScreenFeedback();
     const shellStatus = useShellStatus();
@@ -34,9 +34,6 @@ export function useTasksController() {
     // viewer·게스트는 읽기 전용, 팀 관리자는 모두, 그 밖에는 본인 업무만 고친다
     const canEdit = (owner: string) => canWrite && (role === "admin" || owner === member);
     const editing = data.tasks.find((t) => t.id === editingTaskId) ?? null;
-    // 새 업무 담당자 후보 — 뷰어를 빼고, 관리자가 아니면 본인만
-    const addable = assignableMemberOptions.map((o) => o.name).filter((name) => role === "admin" || name === member);
-
     const controller: TasksController = {
         status: data.loading ? "loading" : data.error && data.tasks.length === 0 ? "error" : "ready",
         error: data.error,
@@ -70,16 +67,5 @@ export function useTasksController() {
         },
     };
 
-    /** 옛 추가 창에 넘길 값 — 새 업무 창으로 바꾸면 없앤다 */
-    const addTaskProps = {
-        teamId,
-        defaultMember: addable.includes(member || "") ? member || "" : (addable[0] ?? ""),
-        assignableMembers: addable,
-        memberOptions: assignableMemberOptions,
-        projects: data.projects,
-        onCreated: reload,
-        onToast: ui.showToast,
-    };
-
-    return { controller, addTaskProps };
+    return controller;
 }

@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { useScreenFeedback } from "@/features/feedback/hooks/useScreenFeedback";
 import { toSeoulYmd } from "@/shared/utils/toLocalYmd";
 import { TASK_MESSAGES } from "../content/taskMessages";
-import { formToUpdate, type TaskFormValues } from "../model/taskForm";
+import { formToInsert, formToUpdate, type TaskFormValues } from "../model/taskForm";
 import type { TasksController } from "../model/tasksPort";
 import { buildTasksFixture, FIXTURE_MEMBERS } from "./tasksFixture";
 
@@ -15,6 +15,7 @@ export function useTasksFixture() {
     const today = toSeoulYmd();
     const [tasks, setTasks] = useState(() => buildTasksFixture(today));
     const [editingTaskId, setEditingTaskId] = useState<number | null>(null);
+    const [adding, setAdding] = useState(false);
     const ui = useScreenFeedback();
     const { requestConfirm, showToast } = ui;
 
@@ -34,6 +35,10 @@ export function useTasksFixture() {
         setTasks((list) => list.map((t) => (t.id === taskId ? { ...t, ...formToUpdate(form, projectId), status: form.status } : t)));
     }, []);
 
+    const createTask = useCallback((form: TaskFormValues, projectId: number) => {
+        setTasks((list) => [{ ...list[0], ...formToInsert(form, projectId, { teamId: "fixture", playerId: null }), id: Math.max(0, ...list.map((t) => t.id)) + 1 }, ...list]);
+    }, []);
+
     const controller: TasksController = {
         status: "ready",
         error: null,
@@ -44,7 +49,7 @@ export function useTasksFixture() {
         canWrite: true,
         canEdit: () => true,
         editingTask: tasks.find((t) => t.id === editingTaskId) ?? null,
-        adding: false,
+        adding,
         celebration: ui.celebration,
         confirm: ui.confirm,
         toast: ui.toast,
@@ -53,8 +58,8 @@ export function useTasksFixture() {
         actions: {
             retry: () => {},
             switchTeam: () => {},
-            openAdd: () => showToast("견본에서는 업무를 추가하지 않아요"),
-            closeAdd: () => {},
+            openAdd: () => setAdding(true),
+            closeAdd: () => setAdding(false),
             changeTaskStatus: (taskId, status, at) => {
                 const task = tasks.find((t) => t.id === taskId);
                 if (status === "완료" && task && at) ui.celebrateScore({ amount: task.priority === "긴급" ? 100 : 50, levelUp: false, newLevel: null }, "complete", at);
@@ -71,5 +76,5 @@ export function useTasksFixture() {
         },
     };
 
-    return { controller, saveTask };
+    return { controller, saveTask, createTask };
 }

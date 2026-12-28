@@ -1,10 +1,12 @@
 import type { TaskFormErrorCode } from "../model/taskForm";
 
-/** 업무 수정 창 문구 — 기준: 디자인 시안 「업무 수정」 창 */
+/** 업무 수정·새 업무 창 문구 — 기준: 디자인 시안 「업무 수정」 창 */
 export const TASK_EDITOR_COPY = {
     title: "업무 수정",
+    createTitle: "새 업무",
     icon: "📋",
     fields: {
+        member: "담당자",
         project: { label: "프로젝트", help: "캘린더 등록용", placeholder: "프로젝트 검색", empty: "검색 결과가 없어요" },
         projectScope: { label: "프로젝트 범위", mine: "내 프로젝트", all: "전체" },
         type: "구분",
@@ -46,9 +48,11 @@ export const TASK_EDITOR_COPY = {
         starred: { label: "중요 프로젝트", help: "주간 브리핑 목록에서 강조해요", icon: "⭐" },
         calendar: { label: "팀 캘린더에 표시", help: "저장된 팀 캘린더에 업무 일정을 등록해요 (기간이 있어야 해요)" },
     },
-    actions: { delete: "삭제하기", cancel: "취소", save: "저장하기", saving: "저장 중...", close: "닫기" },
+    actions: { delete: "삭제하기", cancel: "취소", save: "저장하기", saving: "저장 중...", create: "등록하기", creating: "등록 중...", close: "닫기" },
     projectsError: { text: "프로젝트 목록을 불러오지 못했어요", retry: "다시 시도" },
     errors: {
+        memberRequired: "담당자를 골라 주세요",
+        typeRequired: "구분을 골라 주세요",
         projectRequired: "현재 팀의 프로젝트를 골라 주세요",
         periodRequired: "업무 캘린더 등록을 위해 기간 또는 마감일을 골라 주세요",
         periodOrder: "시작일이 마감일보다 늦어요",

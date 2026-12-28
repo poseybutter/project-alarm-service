@@ -12,6 +12,8 @@ import {
     removeItem,
     splitMinutes,
     taskToForm,
+    formToInsert,
+    newTaskForm,
     updateItem,
     validateTaskForm,
 } from "./taskForm";
@@ -112,5 +114,30 @@ describe("업무 내용 줄", () => {
         expect(withRange).toMatchObject({ start: "2026-12-03", end: "2026-12-05" });
         const textOnly = applyItemsChange({ ...withRange, start: "2026-12-01" }, [{ text: "y", workload: 0, start_date: "2026-12-03", end_date: "2026-12-05" }]);
         expect(textOnly.start).toBe("2026-12-01");
+    });
+});
+
+describe("새 업무", () => {
+    it("담당자·구분도 필수로 검사한다", () => {
+        expect(validateTaskForm(newTaskForm(""), projects, { creating: true })).toEqual({
+            member: "memberRequired",
+            type: "typeRequired",
+            proj: "projectRequired",
+            period: "periodRequired",
+        });
+    });
+
+    it("대기 상태로, 팀 캘린더 표시를 켜고, 하루만 고르면 마감일을 같게 저장한다", () => {
+        const insert = formToInsert({ ...newTaskForm("지우"), type: "유지보수", proj: "A", start: "2026-12-01" }, 1, { teamId: "t1", playerId: 3 });
+        expect(insert).toMatchObject({
+            member: "지우",
+            player_id: 3,
+            team_id: "t1",
+            project_id: 1,
+            status: "대기",
+            start_date: "2026-12-01",
+            end_date: "2026-12-01",
+            show_on_team_calendar: true,
+        });
     });
 });

@@ -101,6 +101,7 @@ describe("deleteTask", () => {
 
 describe("saveTask", () => {
     const form: TaskFormValues = {
+        member: "A",
         type: "프로젝트",
         proj: "A",
         status: "완료",
