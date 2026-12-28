@@ -51,6 +51,7 @@ export const TASK_EDITOR_COPY = {
     errors: {
         projectRequired: "현재 팀의 프로젝트를 골라 주세요",
         periodRequired: "업무 캘린더 등록을 위해 기간 또는 마감일을 골라 주세요",
+        periodOrder: "시작일이 마감일보다 늦어요",
         calendarNeedsPeriod: "팀 캘린더에 표시하려면 시작일이나 마감일을 먼저 골라 주세요",
     } satisfies Record<TaskFormErrorCode, string>,
     savedWithWarnings: (warnings: readonly string[]) => warnings.join("\n"),

@@ -27,7 +27,7 @@ export type TaskFormValues = {
 export type TaskFormField = "proj" | "period";
 
 /** 오류 문구 키 — 문구는 taskEditorCopy */
-export type TaskFormErrorCode = "projectRequired" | "periodRequired" | "calendarNeedsPeriod";
+export type TaskFormErrorCode = "projectRequired" | "periodRequired" | "periodOrder" | "calendarNeedsPeriod";
 
 export const EMPTY_ITEM: ContentItem = { text: "", workload: 0 };
 
@@ -58,6 +58,7 @@ export function validateTaskForm(form: TaskFormValues, projects: readonly Projec
     const errors: TaskFormErrors = {};
     if (!findProject(projects, form.proj)) errors.proj = "projectRequired";
     if (!hasPeriod(form)) errors.period = "periodRequired";
+    else if (form.start && form.end && form.start > form.end) errors.period = "periodOrder";
     return errors;
 }
 

@@ -21,13 +21,14 @@ import { taskStatusKey } from "../../content/taskStyleKeys";
 import { addItem, joinMinutes, moveItem, removeItem, splitMinutes, updateItem } from "../../model/taskForm";
 
 const COPY = TASK_EDITOR_COPY.item;
-const STATUS_OPTIONS = TASK_STATUS_OPTIONS.map((value) => ({ value }));
+/** 빈 값은 상태 해제 */
+const STATUS_OPTIONS = [{ value: "", label: COPY.noStatus }, ...TASK_STATUS_OPTIONS.map((value) => ({ value }))];
 /** 새 줄에 상태를 붙일 때의 기본값 (기존 「+ 상태」와 같다) */
 const DEFAULT_ITEM_STATUS = "진행중";
 
 /**
  * 업무 내용 줄 편집 — 줄마다 순서(끌기·키보드), 내용, 상태, 공수(시간·분), 작업 기간, 삭제. 줄 조작 규칙은 taskForm.
- * 줄에는 안정된 id 가 없어 위치로 구분한다 (기존 TaskContentInputs 와 같다).
+ * 저장 형식에는 줄 id 가 없어 여기서 붙인다 — 지우거나 옮겨도 열어 둔 작업 기간 입력이 그 줄을 따라간다.
  */
 export function TaskItemsEditor({ items, onChange, labelledBy }: { items: ContentItem[]; onChange: (items: ContentItem[]) => void; labelledBy: string }) {
     const sensors = useSensors(
@@ -35,12 +36,33 @@ export function TaskItemsEditor({ items, onChange, labelledBy }: { items: Conten
         useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
         useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
     );
-    const ids = items.map((_, i) => `item-${i}`);
+    const [rowKeys, setRowKeys] = useState(() => items.map((_, i) => i));
+    const ids = rowKeys.map((key) => `item-${key}`);
+    const nextKey = () => Math.max(-1, ...rowKeys) + 1;
+
+    function move(from: number, to: number) {
+        const keys = [...rowKeys];
+        keys.splice(to, 0, ...keys.splice(from, 1));
+        setRowKeys(keys);
+        onChange(moveItem(items, from, to));
+    }
+
+    function add() {
+        setRowKeys([...rowKeys, nextKey()]);
+        onChange(addItem(items));
+    }
+
+    function remove(index: number) {
+        const keys = rowKeys.filter((_, i) => i !== index);
+        // 마지막 한 줄을 지우면 빈 줄이 새로 생긴다 (removeItem)
+        setRowKeys(keys.length > 0 ? keys : [nextKey()]);
+        onChange(removeItem(items, index));
+    }
 
     function onDragEnd(event: DragEndEvent) {
         const { active, over } = event;
         if (!over || active.id === over.id) return;
-        onChange(moveItem(items, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))));
+        move(ids.indexOf(String(active.id)), ids.indexOf(String(over.id)));
     }
 
     return (
@@ -68,13 +90,13 @@ export function TaskItemsEditor({ items, onChange, labelledBy }: { items: Conten
                                 index={index}
                                 item={item}
                                 onPatch={(patch) => onChange(updateItem(items, index, patch))}
-                                onRemove={() => onChange(removeItem(items, index))}
+                                onRemove={() => remove(index)}
                             />
                         ))}
                     </ul>
                 </SortableContext>
             </DndContext>
-            <button type="button" className="arc-btn arc-items-add" onClick={() => onChange(addItem(items))}>
+            <button type="button" className="arc-btn arc-items-add" onClick={add}>
                 {COPY.add}
             </button>
         </div>
@@ -126,7 +148,7 @@ function ItemRow({
                             value={item.status}
                             tone={taskStatusKey(item.status)}
                             aria-label={COPY.statusLabel(n)}
-                            onChange={(event) => onPatch({ status: event.target.value })}
+                            onChange={(event) => onPatch({ status: event.target.value || undefined })}
                         />
                     ) : (
                         <button type="button" className="arc-chip" onClick={() => onPatch({ status: DEFAULT_ITEM_STATUS })}>
@@ -172,6 +194,8 @@ function ItemPeriod({ index, start, end, onChange }: { index: number; start: str
     const [open, setOpen] = useState(false);
     const [draft, setDraft] = useState({ start: start ?? "", end: end ?? "" });
     const panelId = useId();
+    const errorId = useId();
+    const reversed = Boolean(draft.start && draft.end && draft.start > draft.end);
     const wrapRef = useRef<HTMLDivElement>(null);
     const triggerRef = useRef<HTMLButtonElement>(null);
     const text = start || end ? `${(start ?? end)!.slice(5).replace("-", "/")}~${(end ?? start)!.slice(5).replace("-", "/")}` : COPY.periodEmpty;
@@ -230,11 +254,16 @@ function ItemPeriod({ index, start, end, onChange }: { index: number; start: str
                         {COPY.periodEnd}
                         <input className="arc-input" type="date" value={draft.end} min={draft.start || undefined} onChange={(e) => setDraft((d) => ({ ...d, end: e.target.value }))} />
                     </label>
+                    {reversed && (
+                        <p id={errorId} className="arc-error" role="alert">
+                            {TASK_EDITOR_COPY.errors.periodOrder}
+                        </p>
+                    )}
                     <div className="arc-item-period-actions">
                         <button type="button" className="arc-btn" onClick={() => apply({ start: "", end: "" })}>
                             {COPY.periodClear}
                         </button>
-                        <button type="button" className="arc-btn arc-btn-primary" onClick={() => apply(draft)}>
+                        <button type="button" className="arc-btn arc-btn-primary" onClick={() => apply(draft)} disabled={reversed} aria-describedby={reversed ? errorId : undefined}>
                             {COPY.periodDone}
                         </button>
                     </div>

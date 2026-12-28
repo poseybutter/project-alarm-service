@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { useState } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { ArcadeChipGroup, ArcadeCombobox, ArcadeSwitch } from "@/components/arcade";
+import { ArcadeChipGroup, ArcadeCombobox, ArcadeConfirm, ArcadeSwitch } from "@/components/arcade";
 import type { Project, Task } from "@/shared/types";
 import { filterChoices } from "../../model/taskForm";
 import { TaskEditor } from "./TaskEditor";
@@ -97,6 +97,74 @@ describe("TaskEditor", () => {
         fireEvent.click(within(panel).getByRole("button", { name: "적용" }));
         expect((screen.getByLabelText("시작일") as HTMLInputElement).value).toBe("2026-12-10");
         expect((screen.getByLabelText("마감일") as HTMLInputElement).value).toBe("2026-12-12");
+    });
+
+    it("Esc: 프로젝트 목록만 닫고, 목록이 닫혀 있으면 창을 닫는다", () => {
+        const { onClose } = renderEditor();
+        const combo = screen.getByRole("combobox");
+        fireEvent.focus(combo);
+        fireEvent.keyDown(combo, { key: "Escape" });
+        expect(screen.queryByRole("listbox")).toBeNull();
+        expect(onClose).not.toHaveBeenCalled();
+        fireEvent.keyDown(combo, { key: "Escape" });
+        expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it("Esc: 키보드로 순서를 바꾸는 중에는 끌기만 취소한다", async () => {
+        const { onClose } = renderEditor();
+        const handle = screen.getByRole("button", { name: "순서 변경" });
+        handle.focus();
+        fireEvent.keyDown(handle, { key: " ", code: "Space" });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it("Esc: 위에 뜬 확인 창만 닫는다", () => {
+        const onClose = vi.fn();
+        const onCancel = vi.fn();
+        const view = (confirm: boolean) => (
+            <>
+                <TaskEditor task={task} projects={{ state: "ready", list: projects, retry: () => {} }} onSubmit={vi.fn()} onClose={onClose} />
+                <ArcadeConfirm open={confirm} title="업무 삭제" body="삭제할까요?" onConfirm={() => {}} onCancel={onCancel} />
+            </>
+        );
+        const { rerender } = render(view(false));
+        rerender(view(true));
+        fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+        expect(onCancel).toHaveBeenCalledOnce();
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it("줄을 지워도 열어 둔 작업 기간 입력은 원래 줄을 따라간다", () => {
+        renderEditor({ task: { ...task, content_items: [{ text: "A", workload: 0 }, { text: "B", workload: 0 }, { text: "C", workload: 0 }] } as Task });
+        fireEvent.click(screen.getByRole("button", { name: /업무 내용 2 작업 기간/ }));
+        fireEvent.change(within(screen.getByRole("group", { name: "작업 기간" })).getByLabelText("시작"), { target: { value: "2026-12-10" } });
+        fireEvent.click(screen.getAllByRole("button", { name: "업무 내용 삭제" })[0]);
+        fireEvent.click(within(screen.getByRole("group", { name: "작업 기간" })).getByRole("button", { name: "적용" }));
+        expect(screen.getByRole("button", { name: "업무 내용 1 작업 기간 12/10~12/10" })).toBeTruthy();
+        expect((screen.getByLabelText("업무 내용 1") as HTMLInputElement).value).toBe("B");
+    });
+
+    it("업무 내용 상태를 다시 해제할 수 있다", () => {
+        renderEditor();
+        fireEvent.click(screen.getByRole("button", { name: "+ 상태" }));
+        const select = screen.getByLabelText("업무 내용 1 상태");
+        expect(within(select).getByRole("option", { name: "상태 없음" })).toBeTruthy();
+        fireEvent.change(select, { target: { value: "" } });
+        expect(screen.getByRole("button", { name: "+ 상태" })).toBeTruthy();
+    });
+
+    it("시작일이 마감일보다 늦으면 저장·적용하지 않는다", () => {
+        const { onSubmit } = renderEditor({ task: { ...task, proj: "기관 홈페이지", start_date: "2026-12-25", end_date: "2026-12-20" } as Task });
+        fireEvent.click(screen.getByRole("button", { name: "저장하기" }));
+        expect(screen.getByText("시작일이 마감일보다 늦어요")).toBeTruthy();
+        expect(onSubmit).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: /업무 내용 1 작업 기간/ }));
+        const panel = screen.getByRole("group", { name: "작업 기간" });
+        fireEvent.change(within(panel).getByLabelText("시작"), { target: { value: "2026-12-12" } });
+        fireEvent.change(within(panel).getByLabelText("끝"), { target: { value: "2026-12-10" } });
+        expect(within(panel).getByRole("button", { name: "적용" })).toBeDisabled();
     });
 
     it("삭제는 부르는 쪽에 맡기고, 취소는 닫는다", () => {

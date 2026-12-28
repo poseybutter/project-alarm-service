@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import type { Task } from "@/shared/types";
 import { saveTask } from "../../api/taskCommands";
@@ -26,6 +27,14 @@ export function TaskEditorDialog({
 }) {
     const { teamId, canWrite } = useAuth();
     const projects = useTaskProjects(teamId);
+    // 저장 중에 창을 닫고 다른 업무를 열 수 있다 — 닫힌 창의 저장 완료가 새 창을 닫지 않게 한다
+    const mounted = useRef(false);
+    useEffect(() => {
+        mounted.current = true;
+        return () => {
+            mounted.current = false;
+        };
+    }, []);
     if (!canWrite || !teamId) return null;
 
     return (
@@ -40,7 +49,7 @@ export function TaskEditorDialog({
                 const result = await saveTask(task, teamId, form, projectId);
                 if (!result.ok) return result;
                 onSaved({ warnings: result.warnings, levelUp: Boolean(result.score?.levelUp), newLevel: result.score?.newLv?.level ?? null });
-                onClose();
+                if (mounted.current) onClose();
                 return { ok: true };
             }}
             onDelete={onDelete}
