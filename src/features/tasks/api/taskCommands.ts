@@ -2,6 +2,8 @@ import { supabase } from "@/infrastructure/supabase/client";
 import type { Task } from "@/shared/types";
 import { rpcSetTaskStatus, type ScoreOutcome } from "@/features/gamification/maple";
 import { TASK_MESSAGES } from "../content/taskMessages";
+import { describeDbError } from "@/shared/utils/dbError";
+import { formToUpdate, type TaskFormValues } from "../model/taskForm";
 import { deleteTaskFromTeamCalendar, syncTaskToTeamCalendar } from "./teamCalendarSync";
 
 /**
@@ -71,4 +73,50 @@ export async function deleteTask(
         return { ok: false, reason: "failed", message: restored.ok ? message : `${message} ${TASK_MESSAGES.calendarRestoreFailed}` };
     }
     return { ok: true };
+}
+
+export type SaveTaskResult =
+    | { ok: false; message: string }
+    | {
+          ok: true;
+          /** 저장은 됐지만 뒤따른 일이 실패한 안내 (상태 변경·캘린더) — 창을 닫고 알린다 */
+          warnings: string[];
+          /** 화면 연출용 점수 결과 (상태가 바뀐 경우) */
+          score: ScoreOutcome | null;
+      };
+
+/**
+ * 업무 수정 저장 — 업무 행 수정(0행은 실패) → 상태가 바뀌었으면 RPC → 팀 캘린더 반영(켜면 동기화, 끄면 일정 삭제).
+ * 수정 행 갱신이 실패하면 아무것도 바꾸지 않은 채 실패를 돌려준다.
+ */
+export async function saveTask(
+    task: Pick<Task, "id" | "member" | "status" | "show_on_team_calendar">,
+    teamId: string,
+    form: TaskFormValues,
+    projectId: number,
+): Promise<SaveTaskResult> {
+    const { data, error } = await supabase.from("tasks").update(formToUpdate(form, projectId)).eq("id", task.id).eq("team_id", teamId).select("id");
+    if (error) return { ok: false, message: describeDbError("task-update", error, TASK_MESSAGES.saveFailed) };
+    // RLS 로 막히면 오류 없이 0행이 갱신된다
+    if (!data?.length) return { ok: false, message: TASK_MESSAGES.saveNotFound };
+
+    const warnings: string[] = [];
+    let score: ScoreOutcome | null = null;
+    if (form.status && form.status !== task.status) {
+        const status = await setTaskStatus(task, form.status);
+        if (status.ok) score = status.value;
+        else warnings.push(TASK_MESSAGES.statusAfterSaveFailed);
+    }
+
+    if (!form.showOnTeamCalendar && task.show_on_team_calendar) {
+        try {
+            await deleteTaskFromTeamCalendar(task.id);
+        } catch (err) {
+            warnings.push(`${errorMessage(err, TASK_MESSAGES.calendarDeleteFailed)} ${TASK_MESSAGES.calendarRemoveLeft}`);
+        }
+    } else if (form.showOnTeamCalendar) {
+        const sync = await syncTeamCalendar(task.id);
+        if (!sync.ok) warnings.push(`${sync.message} ${TASK_MESSAGES.calendarSyncStale}`);
+    }
+    return { ok: true, warnings, score };
 }

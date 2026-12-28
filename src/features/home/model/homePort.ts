@@ -50,10 +50,10 @@ export type HomeController = {
         retryMissions(): void;
         openTaskEditor(taskId: number): void;
         closeTaskEditor(): void;
-        /** 수정 창 저장 뒤 */
-        taskSaved(): void;
-        /** 수정 창의 삭제 — 확인 창을 거친다(confirmed 면 이미 확인받은 것). 지웠으면 true */
-        deleteTask(taskId: number, options?: { confirmed?: boolean }): Promise<boolean>;
+        /** 수정 창 저장 뒤 — 뒤따른 일 실패 안내와 랭크업을 알린다 */
+        taskSaved(outcome: { warnings: readonly string[]; levelUp: boolean; newLevel: number | null }): void;
+        /** 수정 창의 삭제 — 확인 창을 거친다. 지웠으면 true */
+        deleteTask(taskId: number): Promise<boolean>;
         resolveConfirm(confirmed: boolean): void;
         dismissLevelUp(): void;
         dismissMvp(): void;

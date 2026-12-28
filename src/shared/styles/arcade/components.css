@@ -735,3 +735,92 @@ textarea.arc-input {
         display: flex;
     }
 }
+
+/* ── 폼 부품 (시안 「업무 수정」 창) ─────────────────────────────── */
+
+/* 칩 묶음 */
+.arc-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.arc-chip:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* 스위치 — 켜면 노란 칸, 손잡이가 오른쪽 */
+.arc-switch {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+.arc-switch-track {
+    flex-shrink: 0;
+    width: 60px;
+    height: 32px;
+    padding: 2px;
+    display: flex;
+    background: var(--color-arc-sunk);
+    border: 2px solid var(--color-arc-ink);
+    cursor: pointer;
+}
+.arc-switch-track[aria-checked="true"] {
+    justify-content: flex-end;
+    background: var(--color-arc-yellow);
+}
+.arc-switch-track:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+.arc-switch-thumb {
+    width: 24px;
+    height: 24px;
+    background: var(--color-arc-ink);
+}
+.arc-switch-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.arc-switch-text b {
+    font-weight: 400;
+}
+.arc-switch-help {
+    font-size: 13px;
+    color: var(--color-arc-help);
+}
+
+/* 검색 콤보박스 */
+.arc-combo {
+    position: relative;
+}
+.arc-combo-list {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 70;
+    max-height: 240px;
+    margin: 0;
+    padding: 4px;
+    overflow-y: auto;
+    list-style: none;
+    background: var(--color-arc-paper);
+    border: 2px solid var(--color-arc-ink);
+    box-shadow: 4px 4px 0 var(--color-arc-ink);
+}
+.arc-combo-option {
+    padding: 8px 10px;
+    cursor: pointer;
+}
+.arc-combo-option[data-active] {
+    background: var(--color-arc-yellow);
+}
+.arc-combo-option[aria-selected="true"] {
+    font-weight: 700;
+}
+.arc-combo-empty {
+    padding: 8px 10px;
+    color: var(--color-arc-muted);
+}

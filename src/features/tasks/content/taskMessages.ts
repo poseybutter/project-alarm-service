@@ -10,5 +10,10 @@ export const TASK_MESSAGES = {
     calendarSyncFailed: "팀 캘린더 동기화 실패",
     calendarDeleteFailed: "팀 캘린더 일정 삭제 실패",
     calendarDeleteFailedConfirm: "그래도 업무를 삭제할까요?",
+    saveFailed: "업무 수정에 실패했어요",
+    saveNotFound: "업무 수정에 실패했어요: 권한이 없거나 업무를 찾지 못했어요",
+    statusAfterSaveFailed: "업무는 저장했지만 상태 변경에 실패했어요",
+    calendarSyncStale: "팀 캘린더 일정이 최신 상태가 아닐 수 있어요.",
+    calendarRemoveLeft: "팀 캘린더에 일정이 남아 있을 수 있어요.",
     calendarRestoreFailed: "캘린더 일정 복구에도 실패했어요. 재동기화를 시도해주세요.",
 } as const;
