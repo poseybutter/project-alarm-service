@@ -1,3 +1,4 @@
+import type { ConfirmRequest, ScreenCelebration, ScreenPoint } from "@/features/feedback/model/screenFeedback";
 import type { Task } from "@/shared/types";
 import type { HomeViewModel } from "./homeViewModel";
 
@@ -6,19 +7,9 @@ import type { HomeViewModel } from "./homeViewModel";
  * 실제 연결(useHomeController)과 견본 연결(useHomeFixture)이 같은 모양을 돌려준다.
  */
 
-export type ScreenPoint = { x: number; y: number };
-
-/** 기존 ExpPopup 의 종류와 같다 */
-export type ExpGainKind = "attend" | "complete" | "urgent" | "quest";
-
-export type HomeCelebration = {
-    levelUp: { level: number; rank: string } | null;
+export type HomeCelebration = ScreenCelebration & {
     mvp: { name: string; weekExp: number; taskCount: number } | null;
-    expGains: { id: string; amount: number; at: ScreenPoint; kind: ExpGainKind }[];
 };
-
-/** 화면이 띄우는 확인 창 — 답은 actions.resolveConfirm 으로 */
-export type HomeConfirmRequest = { title: string; body: string; confirmLabel: string; danger: boolean };
 
 /** 화면 제목의 팀 이름 자리 — 팀이 2개 이상이면 전환 선택 상자 */
 export type HomeTeamSwitch = {
@@ -37,7 +28,8 @@ export type HomeController = {
     /** 수정 창에 넘길 원본 업무 */
     editingTask: Task | null;
     celebration: HomeCelebration;
-    confirm: HomeConfirmRequest | null;
+    /** 답은 actions.resolveConfirm 으로 */
+    confirm: ConfirmRequest | null;
     toast: string | null;
     team: HomeTeamSwitch;
     actions: {

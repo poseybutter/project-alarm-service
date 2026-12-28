@@ -2,7 +2,7 @@ import type { MouseEvent } from "react";
 import { ArcadeButton, ArcadePanel } from "@/components/arcade";
 import { HOME_COPY } from "../../content/homeCopy";
 import type { MissionModel } from "../../model/homeViewModel";
-import type { ScreenPoint } from "../../model/homePort";
+import type { ScreenPoint } from "@/features/feedback/model/screenFeedback";
 
 const COPY = HOME_COPY.missions;
 
@@ -48,7 +48,7 @@ export function MissionsPanel({
                             <div className="arc-home-mission-text">
                                 <span>{mission.title}</span>
                                 {(mission.project || mission.due) && (
-                                    <span className="arc-home-task-muted">
+                                    <span className="arc-task-muted">
                                         {[mission.project, mission.due && COPY.due(mission.due)].filter(Boolean).join(" · ")}
                                     </span>
                                 )}

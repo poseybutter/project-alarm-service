@@ -1,0 +1,106 @@
+/*
+ * 업무 카드 (홈·업무 화면 공통). 색은 tokens.css 만 참조한다.
+ */
+
+.arc-task {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    background: var(--color-arc-paper);
+    border: 2px solid var(--color-arc-ink);
+}
+.arc-task[data-urgent] {
+    background: var(--color-arc-alert-bg);
+    box-shadow: 4px 4px 0 var(--color-arc-alert);
+}
+.arc-task-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    background: transparent;
+    color: var(--color-arc-ink);
+    border: 0;
+    font-family: inherit;
+    font-size: inherit;
+    text-align: left;
+}
+button.arc-task-head {
+    cursor: pointer;
+}
+.arc-task-type {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 13px;
+}
+.arc-task-type::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    background: var(--arc-type-color, var(--color-arc-muted));
+}
+.arc-task-title {
+    font-size: 16px;
+}
+.arc-task-urgent {
+    padding: 0 6px;
+    background: var(--color-arc-alert);
+    border: 2px solid var(--color-arc-ink);
+    font-size: 13px;
+}
+.arc-task-lines {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 14px;
+    line-height: 1.5;
+}
+.arc-task-lines li {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+}
+.arc-task-lines li[data-done] .arc-task-line-text {
+    color: var(--color-arc-muted);
+    text-decoration: line-through;
+}
+.arc-task-chip {
+    flex-shrink: 0;
+    padding: 0 4px;
+    background: var(--arc-status-bg, var(--color-arc-paper));
+    border: 2px solid var(--color-arc-ink);
+    font-size: 12px;
+}
+.arc-task-issue {
+    margin: 0;
+    padding: 4px 8px;
+    background: var(--color-arc-note-bg);
+    border: 2px solid var(--color-arc-ink);
+    font-size: 13px;
+}
+.arc-task-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+.arc-task-muted {
+    font-size: 14px;
+    color: var(--color-arc-muted);
+}
+.arc-task-due {
+    font-size: 14px;
+    color: var(--color-arc-muted);
+}
+.arc-task-due[data-alert] {
+    color: var(--color-arc-alert-text);
+}
+.arc-task-status {
+    margin-left: auto;
+}

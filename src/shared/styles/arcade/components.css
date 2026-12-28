@@ -824,3 +824,8 @@ textarea.arc-input {
     padding: 8px 10px;
     color: var(--color-arc-muted);
 }
+
+/* 줄바꿈을 살리는 본문 (확인 창 안내) */
+.arc-prewrap {
+    white-space: pre-line;
+}
