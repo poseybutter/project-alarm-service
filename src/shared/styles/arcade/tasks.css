@@ -1,0 +1,118 @@
+/*
+ * 업무 목록 화면 배치 (시안 「업무 — 레트로 픽셀」). 화면 바탕·제목 줄은 home.css, 카드는 task-card.css.
+ * 색은 tokens.css 만 참조한다.
+ */
+
+.arc-tasks-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+    gap: 12px;
+    align-items: end;
+}
+.arc-tasks-filters > * {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    font-size: 14px;
+}
+.arc-tasks-filters .arc-select-wrap,
+.arc-tasks-filters .arc-select {
+    width: 100%;
+}
+.arc-tasks-applied {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    font-size: 14px;
+}
+.arc-tasks-reset {
+    min-height: 36px;
+    padding: 0 6px;
+    background: transparent;
+    color: var(--color-arc-ink);
+    border: 0;
+    font-family: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+.arc-tasks-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+    gap: 28px;
+    align-items: start;
+}
+.arc-tasks-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+.arc-tasks-cards > p {
+    margin: 0;
+}
+.arc-tasks-face {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    background: var(--color-arc-paper);
+    border: 2px solid var(--color-arc-ink);
+}
+.arc-tasks-more {
+    flex-wrap: wrap;
+    justify-content: center;
+}
+.arc-tasks-urgent {
+    padding: 0 6px;
+    background: var(--color-arc-alert);
+    border: 2px solid var(--color-arc-ink);
+    font-size: 13px;
+}
+.arc-tasks-empty,
+.arc-tasks-error {
+    margin: 0;
+    padding: 24px;
+    background: var(--color-arc-paper);
+    color: var(--color-arc-ink);
+    border: 2px solid var(--color-arc-ink);
+    text-align: center;
+}
+.arc-tasks-error {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    color: var(--color-arc-alert-text);
+}
+
+/* 업무 화면 카드에만 있는 것 */
+.arc-task[data-delayed] {
+    background: var(--color-arc-note-bg);
+}
+.arc-task-progress {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-arcade);
+    font-size: 9px;
+}
+.arc-task-progress > .arc-meter {
+    flex: 1 1 auto;
+}
+.arc-task-toggle,
+.arc-task-actions .arc-btn {
+    min-height: 36px;
+    font-size: 14px;
+}
+.arc-task-toggle {
+    justify-content: center;
+}
+.arc-task-plan {
+    padding: 0 5px;
+    border: 2px solid var(--color-arc-ink);
+    font-size: 13px;
+}

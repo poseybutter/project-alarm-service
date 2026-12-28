@@ -1,3 +1,4 @@
+import { TASK_MESSAGES } from "@/features/tasks/content/taskMessages";
 import type { SeasonBannerModel } from "../model/seasonBanner";
 
 /**
@@ -87,13 +88,13 @@ export const HOME_COPY = {
         noTeam: "팀 정보를 불러오지 못했습니다.",
         attendFailed: "출석 처리 중 오류가 발생했어요",
         attended: (exp: number, streak: number) => `출석 완료! +${exp} EXP · ${streak}일 연속`,
-        deleted: "업무를 삭제했어요",
+        deleted: TASK_MESSAGES.deleted,
         saved: "업무를 저장했어요",
         missionDone: (exp: number) => `완료! +${exp} EXP`,
         missionDoneNoExp: "완료!",
         missionFailed: "완료 처리에 실패했어요",
     },
-    confirm: { ok: "확인", delete: "삭제", cancel: "취소" },
+    confirm: { ok: "확인", cancel: "취소" },
 } as const;
 
 /** 시즌 배너 문구 — 기존 SeasonBanner 와 같은 말 */

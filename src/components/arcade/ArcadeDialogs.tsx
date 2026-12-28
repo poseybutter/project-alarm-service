@@ -7,12 +7,14 @@ import { ArcadeModal } from "./ArcadeModal";
 /**
  * 삭제 확인 — 경고 창(alertdialog). 첫 포커스는 취소(실수로 Enter 를 눌러도 지우지 않게).
  * 제목 앞 빨간 ■ 은 「위험한 동작」 표시.
+ * notice 는 지울 것이 없는 알림 — 확인 버튼 하나, 눌러야(또는 Esc) 닫힌다.
  */
 export function ArcadeConfirm({
     open,
     title,
     body,
     confirmLabel = "삭제",
+    notice = false,
     onConfirm,
     onCancel,
 }: {
@@ -20,6 +22,7 @@ export function ArcadeConfirm({
     title: ReactNode;
     body: ReactNode;
     confirmLabel?: string;
+    notice?: boolean;
     onConfirm: () => void;
     onCancel: () => void;
 }) {
@@ -40,14 +43,20 @@ export function ArcadeConfirm({
                 </span>
             }
             footer={
-                <>
-                    <ArcadeButton ref={cancelRef} icon="close" onClick={onCancel} style={{ marginLeft: "auto" }}>
-                        취소
-                    </ArcadeButton>
-                    <ArcadeButton variant="danger" icon="delete" onClick={onConfirm}>
+                notice ? (
+                    <ArcadeButton ref={cancelRef} variant="primary" onClick={onConfirm} style={{ marginLeft: "auto" }}>
                         {confirmLabel}
                     </ArcadeButton>
-                </>
+                ) : (
+                    <>
+                        <ArcadeButton ref={cancelRef} icon="close" onClick={onCancel} style={{ marginLeft: "auto" }}>
+                            취소
+                        </ArcadeButton>
+                        <ArcadeButton variant="danger" icon="delete" onClick={onConfirm}>
+                            {confirmLabel}
+                        </ArcadeButton>
+                    </>
+                )
             }
         >
             <div id={bodyId} style={{ padding: "20px 40px", fontSize: 17, lineHeight: 1.6 }}>

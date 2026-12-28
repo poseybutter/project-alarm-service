@@ -11,7 +11,14 @@ export type ScreenCelebration = {
 };
 
 /** 화면이 띄우는 확인 창 */
-export type ConfirmRequest = { title: string; body: string; confirmLabel: string; danger: boolean };
+export type ConfirmRequest = {
+    title: string;
+    body: string;
+    confirmLabel: string;
+    danger: boolean;
+    /** 취소 없이 확인만 있는 알림 */
+    notice?: boolean;
+};
 
 /** 점수 결과에서 화면 연출에 필요한 부분 (출석·상태 변경 RPC 공통) */
 export type ScoreEffect = { amount: number; levelUp: boolean; newLevel: number | null };
