@@ -109,10 +109,15 @@ export function ArcadeCombobox({
                     setOpen(true);
                 }}
                 onFocus={() => setOpen(true)}
+                // Tab 등으로 나가면 닫고, 고르지 않은 검색어는 선택값으로 되돌린다
+                onBlur={() => {
+                    setOpen(false);
+                    setQuery(value);
+                }}
                 onKeyDown={onKeyDown}
             />
             {open && (
-                <ul id={listId} role="listbox" className="arc-combo-list">
+                <ul id={listId} role="listbox" className="arc-combo-list" onMouseDown={(event) => event.preventDefault()}>
                     {matches.length === 0 ? (
                         <li className="arc-combo-empty" role="presentation">
                             {emptyText}

@@ -36,10 +36,12 @@ export function ScreenFeedback({
     return (
         <>
             <ArcadeConfirm
+                key={confirm?.notice ? "notice" : "confirm"}
                 open={confirm !== null}
                 title={confirm?.title ?? ""}
                 body={<span className="arc-prewrap">{confirm?.body}</span>}
                 confirmLabel={confirm?.confirmLabel}
+                notice={confirm?.notice}
                 onConfirm={() => onResolveConfirm(true)}
                 onCancel={() => onResolveConfirm(false)}
             />

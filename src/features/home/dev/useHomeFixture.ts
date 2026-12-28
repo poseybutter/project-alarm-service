@@ -92,7 +92,7 @@ export function useHomeFixture(variant: "member" | "guest" = "member"): HomeFixt
             const confirmed = await requestConfirm({
                 title: TASK_MESSAGES.deleteConfirmTitle,
                 body: TASK_MESSAGES.deleteConfirmBody,
-                confirmLabel: HOME_COPY.confirm.delete,
+                confirmLabel: TASK_MESSAGES.deleteConfirmLabel,
                 danger: true,
             });
             if (!confirmed) return false;

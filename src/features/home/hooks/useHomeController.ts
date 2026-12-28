@@ -9,8 +9,7 @@ import { buildWeekGrid } from "@/shared/utils/activityGrid";
 import { readStorage, STORAGE_KEY_BUILDERS, writeStorage, removeStorage } from "@/shared/utils/browserStorage";
 import { toSeoulYmd } from "@/shared/utils/toLocalYmd";
 import { EXP_REWARDS, rpcAttendanceCheck } from "@/features/gamification/maple";
-import { deleteTask, setTaskStatus, syncTeamCalendar } from "@/features/tasks/api/taskCommands";
-import { TASK_MESSAGES } from "@/features/tasks/content/taskMessages";
+import { useTaskActions } from "@/features/tasks/hooks/useTaskActions";
 import { useMyOpenQuestsQuery, useSetQuestDoneMutation } from "@/features/quests/hooks/useQuests";
 import { fetchActivityCounts, fetchSeasonSnapshot, fetchWeeklyMvp } from "../api/homeApi";
 import { HOME_COPY } from "../content/homeCopy";
@@ -142,7 +141,7 @@ export function useHomeController(): HomeController {
         [home.data, member, teams, teamId, isGuest, canWrite, gamification, tasksModule, today, teamMembers, activity.data, season.data, quests.data, quests.isError, questDone.isPending],
     );
 
-    const { showToast, celebrateScore, requestConfirm } = ui;
+    const { showToast, celebrateScore } = ui;
 
     const attend: HomeController["actions"]["attend"] = useCallback(
         (at) => {
@@ -166,33 +165,6 @@ export function useHomeController(): HomeController {
         [player, member, attending, today, teamId, showToast, celebrateScore, reloadScores],
     );
 
-    const changeTaskStatus: HomeController["actions"]["changeTaskStatus"] = useCallback(
-        (taskId, status, at) => {
-            const task = myTasks.find((t) => t.id === taskId);
-            if (!task || !canWrite) return;
-            void setTaskStatus(task, status).then((result) => {
-                if (!result.ok) return showToast(result.message);
-                const score = result.value;
-                if (score.scored && score.sign > 0) {
-                    celebrateScore(
-                        { amount: score.amount, levelUp: score.levelUp, newLevel: score.newLv?.level ?? null },
-                        task.priority === "긴급" ? "urgent" : "complete",
-                        at,
-                    );
-                }
-                if (task.show_on_team_calendar) {
-                    void syncTeamCalendar(task.id).then((sync) => {
-                        if (!sync.ok) showToast(sync.message);
-                    });
-                }
-                // 완료는 사라지는 애니메이션이 끝난 뒤 목록을 다시 불러온다
-                if (status === "완료" && task.status !== "완료") setTimeout(() => void reloadScores(), COMPLETE_ANIMATION_MS);
-                else void reloadScores();
-            });
-        },
-        [myTasks, canWrite, showToast, celebrateScore, reloadScores],
-    );
-
     const completeMission: HomeController["actions"]["completeMission"] = useCallback(
         (questId, at) => {
             if (!member || !canWrite || questDone.isPending) return;
@@ -207,37 +179,17 @@ export function useHomeController(): HomeController {
         [member, canWrite, questDone, celebrateScore, showToast],
     );
 
-    const removeTask: HomeController["actions"]["deleteTask"] = useCallback(
-        async (taskId) => {
-            const task = myTasks.find((t) => t.id === taskId);
-            if (!teamId || !task) return false;
-            const confirmed = await requestConfirm({
-                title: TASK_MESSAGES.deleteConfirmTitle,
-                body: TASK_MESSAGES.deleteConfirmBody,
-                confirmLabel: HOME_COPY.confirm.delete,
-                danger: true,
-            });
-            if (!confirmed) return false;
-            const result = await deleteTask(task, teamId, {
-                confirmCalendarFailure: (message) =>
-                    requestConfirm({
-                        title: TASK_MESSAGES.deleteConfirmTitle,
-                        body: `${message}\n${TASK_MESSAGES.calendarDeleteFailedConfirm}`,
-                        confirmLabel: HOME_COPY.confirm.delete,
-                        danger: true,
-                    }),
-            });
-            if (!result.ok) {
-                if (result.reason === "failed") showToast(result.message);
-                return false;
-            }
-            setEditingTaskId(null);
-            showToast(HOME_COPY.toast.deleted);
-            void reloadHome();
-            return true;
-        },
-        [teamId, myTasks, requestConfirm, showToast, reloadHome],
-    );
+    const closeTaskEditor = useCallback(() => setEditingTaskId(null), []);
+    const taskActions = useTaskActions({
+        tasks: myTasks,
+        teamId,
+        canWrite,
+        ui,
+        reloadAfterScore: reloadScores,
+        reloadAfterDelete: reloadHome,
+        onDeleted: closeTaskEditor,
+        completeDelayMs: COMPLETE_ANIMATION_MS,
+    });
 
     const status: HomeController["status"] =
         authLoading || (!home.data && !home.isError) ? "loading" : home.isError && !home.data ? "error" : "ready";
@@ -256,18 +208,14 @@ export function useHomeController(): HomeController {
             retry: () => void home.refetch(),
             switchTeam: (id) => void switchTeam(id).catch(() => undefined),
             attend,
-            changeTaskStatus,
+            changeTaskStatus: taskActions.changeTaskStatus,
             completeMission,
             retryMissions: () => void quests.refetch(),
             openTaskEditor: (taskId) => canWrite && setEditingTaskId(taskId),
-            closeTaskEditor: () => setEditingTaskId(null),
+            closeTaskEditor,
             // 수정 창 저장은 상태(점수)도 바꿀 수 있다
-            taskSaved: (outcome) => {
-                if (outcome.levelUp) ui.celebrateScore({ amount: 0, levelUp: true, newLevel: outcome.newLevel }, "complete");
-                if (outcome.warnings.length > 0) ui.showToast(outcome.warnings.join(" "));
-                void reloadScores();
-            },
-            deleteTask: removeTask,
+            taskSaved: taskActions.taskSaved,
+            deleteTask: taskActions.deleteTask,
             resolveConfirm: ui.resolveConfirm,
             dismissLevelUp: ui.dismissLevelUp,
             dismissMvp: () => {

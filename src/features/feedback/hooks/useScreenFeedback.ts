@@ -11,27 +11,43 @@ const EMPTY_CELEBRATION: ScreenCelebration = { levelUp: null, expGains: [] };
 export function useScreenFeedback() {
     const [celebration, setCelebration] = useState<ScreenCelebration>(EMPTY_CELEBRATION);
     const [toast, setToast] = useState<string | null>(null);
-    const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
+    const [question, setQuestion] = useState<ConfirmRequest | null>(null);
+    const [notices, setNotices] = useState<readonly ConfirmRequest[]>([]);
+    // 알림이 먼저 — 확인 창이 알림을 밀어내지 않는다
+    const confirm = notices[0] ?? question;
+    const showingNotice = notices.length > 0;
     const resolverRef = useRef<((confirmed: boolean) => void) | null>(null);
     const seqRef = useRef(0);
 
-    /** 확인 창을 띄우고 답을 기다린다. 이미 떠 있던 요청은 취소로 끝낸다 */
-    const requestConfirm = useCallback(
-        (request: ConfirmRequest) =>
-            new Promise<boolean>((resolve) => {
-                resolverRef.current?.(false);
-                resolverRef.current = resolve;
-                setConfirm(request);
-            }),
-        [],
-    );
-
-    const resolveConfirm = useCallback((confirmed: boolean) => {
-        const resolve = resolverRef.current;
-        resolverRef.current = null;
-        setConfirm(null);
-        resolve?.(confirmed);
+    /**
+     * 확인 창을 띄우고 답을 기다린다. 이미 떠 있던 질문은 취소로 끝낸다.
+     * 알림(notice)은 답이 필요 없어 따로 쌓고, 확인을 누를 때까지 사라지지 않는다.
+     */
+    const requestConfirm = useCallback((request: ConfirmRequest) => {
+        if (request.notice) {
+            setNotices((list) => [...list, request]);
+            return Promise.resolve(true);
+        }
+        return new Promise<boolean>((resolve) => {
+            resolverRef.current?.(false);
+            resolverRef.current = resolve;
+            setQuestion(request);
+        });
     }, []);
+
+    const resolveConfirm = useCallback(
+        (confirmed: boolean) => {
+            if (showingNotice) {
+                setNotices((list) => list.slice(1));
+                return;
+            }
+            const resolve = resolverRef.current;
+            resolverRef.current = null;
+            setQuestion(null);
+            resolve?.(confirmed);
+        },
+        [showingNotice],
+    );
 
     const gainExp = useCallback((amount: number, at: ScreenPoint, kind: ExpGainKind) => {
         seqRef.current += 1;

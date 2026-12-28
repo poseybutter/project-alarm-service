@@ -253,6 +253,15 @@ describe("폼 부품", () => {
         expect(document.activeElement).toBe(screen.getByRole("radio", { name: "C" }));
     });
 
+    it("콤보박스: 포커스가 나가면 목록을 닫고 검색어를 되돌린다", () => {
+        render(<ArcadeCombobox value="가나" onChange={() => {}} options={["가나", "다라"]} filter={filterChoices} emptyText="없음" />);
+        const input = screen.getByRole("combobox") as HTMLInputElement;
+        fireEvent.change(input, { target: { value: "다" } });
+        fireEvent.blur(input);
+        expect(screen.queryByRole("listbox")).toBeNull();
+        expect(input.value).toBe("가나");
+    });
+
     it("스위치: 이름과 설명이 연결된다", () => {
         const onChange = vi.fn();
         render(<ArcadeSwitch checked={false} onChange={onChange} label="중요" help="강조해요" />);

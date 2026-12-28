@@ -1,4 +1,5 @@
 import type { ContentItem, Task } from "@/shared/types";
+import { normalizeStatus } from "@/shared/constants";
 import { formatWorkload } from "@/shared/utils/utils";
 
 /**
@@ -22,6 +23,10 @@ export type TaskSummary = {
     status: string;
     starred: boolean;
     urgent: boolean;
+    /** 지연·보류 상태 */
+    delayed: boolean;
+    /** 이번주 리포트 포함 */
+    plan: boolean;
     issue: string | null;
     workload: string | null;
     due: TaskDue;
@@ -85,6 +90,8 @@ export function summarizeTask(task: Task, today: string): TaskSummary {
         status: task.status,
         starred: Boolean(task.is_starred),
         urgent: task.priority === "긴급",
+        delayed: normalizeStatus(task.status) === "지연/보류",
+        plan: Boolean(task.is_plan),
         issue: task.issue || null,
         workload: task.workload > 0 ? formatWorkload(task.workload) : null,
         due: taskDue(task, today),

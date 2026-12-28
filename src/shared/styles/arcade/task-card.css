@@ -101,6 +101,9 @@ button.arc-task-head {
 .arc-task-due[data-alert] {
     color: var(--color-arc-alert-text);
 }
-.arc-task-status {
+.arc-task-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     margin-left: auto;
 }
