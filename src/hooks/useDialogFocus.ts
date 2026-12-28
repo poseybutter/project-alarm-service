@@ -4,7 +4,10 @@ const FOCUSABLE =
     'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** 열려 있는 모달 — 겹쳐 있으면 마지막(맨 위) 모달만 키와 포커스를 처리한다 */
-const openDialogs: symbol[] = [];
+type OpenDialog = { previous: HTMLElement | null };
+const openDialogs: OpenDialog[] = [];
+/** 첫 모달이 열리기 전의 배경 스크롤 값 — 마지막 모달이 닫힐 때 되돌린다 (닫는 순서와 무관하게) */
+let overflowBeforeDialogs = "";
 
 /**
  * 모달 포커스 처리 — 열릴 때 첫 요소(또는 initialFocus)로 이동, Tab 순환, 밖으로 나간 포커스 복구,
@@ -26,10 +29,12 @@ export function useDialogFocus(
 
     useEffect(() => {
         if (!open) return;
-        const self = Symbol("dialog");
+        const self: OpenDialog = { previous: document.activeElement as HTMLElement | null };
+        // 정리할 때는 ref 가 이미 비어 있을 수 있어 열 때 잡아 둔다
+        const opened = containerRef.current;
+        if (openDialogs.length === 0) overflowBeforeDialogs = document.body.style.overflow;
         openDialogs.push(self);
         const isTop = () => openDialogs[openDialogs.length - 1] === self;
-        const previous = document.activeElement as HTMLElement | null;
         const items = () => Array.from(containerRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
         const timer = window.setTimeout(() => (initialFocusRef?.current ?? items()[0])?.focus(), 0);
 
@@ -65,19 +70,27 @@ export function useDialogFocus(
             (items()[0] ?? container).focus();
         }
 
-        // 모달이 열린 동안 배경 스크롤 잠금 — 닫히면 이전 값으로 복원
-        const prevOverflow = document.body.style.overflow;
+        // 모달이 열린 동안 배경 스크롤 잠금
         document.body.style.overflow = "hidden";
 
         window.addEventListener("keydown", onKeyDown);
         document.addEventListener("focusin", onFocusIn);
         return () => {
             window.clearTimeout(timer);
-            openDialogs.splice(openDialogs.indexOf(self), 1);
+            const wasTop = isTop();
+            const index = openDialogs.indexOf(self);
+            openDialogs.splice(index, 1);
             window.removeEventListener("keydown", onKeyDown);
             document.removeEventListener("focusin", onFocusIn);
-            document.body.style.overflow = prevOverflow;
-            previous?.focus();
+            if (openDialogs.length === 0) document.body.style.overflow = overflowBeforeDialogs;
+            if (wasTop) {
+                self.previous?.focus();
+                return;
+            }
+            // 아래 창이 먼저 사라지면, 이 창 안을 복귀 대상으로 잡았던 위 창이 이 창의 복귀 대상을 이어받는다
+            for (const above of openDialogs.slice(index)) {
+                if (opened?.contains(above.previous)) above.previous = self.previous;
+            }
         };
     }, [open, containerRef, initialFocusRef]);
 }

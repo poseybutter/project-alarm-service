@@ -16,7 +16,7 @@ vi.mock("../../hooks/useTaskProjects", () => ({
 const task = { id: 9, member: "지우", proj: "기관 홈페이지", status: "진행중", content_items: [{ text: "첫 줄", workload: 0 }], start_date: "2026-12-01" } as unknown as Task;
 
 describe("TaskEditorDialog", () => {
-    it("저장 중에 닫은 창은 저장이 끝나도 onClose 를 다시 부르지 않는다", async () => {
+    it("저장 중에 사라진 창은 저장이 끝나도 onClose 를 다시 부르지 않는다", async () => {
         let finish: (value: unknown) => void = () => {};
         mocks.saveTask.mockReturnValue(new Promise((resolve) => (finish = resolve)));
         const onSaved = vi.fn();

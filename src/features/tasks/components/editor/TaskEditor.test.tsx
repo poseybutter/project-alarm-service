@@ -167,6 +167,59 @@ describe("TaskEditor", () => {
         expect(within(panel).getByRole("button", { name: "적용" })).toBeDisabled();
     });
 
+    it("Esc: 작업 기간 입력이 열려 있어도 위에 뜬 확인 창이 먼저 받는다", () => {
+        const onCancel = vi.fn();
+        const view = (confirm: boolean) => (
+            <>
+                <TaskEditor task={task} projects={{ state: "ready", list: projects, retry: () => {} }} onSubmit={vi.fn()} onClose={() => {}} />
+                <ArcadeConfirm open={confirm} title="업무 삭제" body="삭제할까요?" onConfirm={() => {}} onCancel={onCancel} />
+            </>
+        );
+        const { rerender } = render(view(false));
+        fireEvent.click(screen.getByRole("button", { name: /업무 내용 1 작업 기간/ }));
+        rerender(view(true));
+        fireEvent.keyDown(within(screen.getByRole("alertdialog")).getByRole("button", { name: "취소" }), { key: "Escape" });
+        expect(onCancel).toHaveBeenCalledOnce();
+        expect(screen.getByRole("group", { name: "작업 기간" })).toBeTruthy();
+    });
+
+    it("아래 창이 먼저 사라져도 스크롤 잠금과 포커스 복귀가 유지된다", () => {
+        const view = (editor: boolean, confirm: boolean) => (
+            <>
+                <button type="button">열기</button>
+                {editor && <TaskEditor task={task} projects={{ state: "ready", list: projects, retry: () => {} }} onSubmit={vi.fn()} onClose={() => {}} onDelete={vi.fn()} />}
+                <ArcadeConfirm open={confirm} title="업무 삭제" body="삭제할까요?" onConfirm={() => {}} onCancel={() => {}} />
+            </>
+        );
+        const { rerender } = render(view(false, false));
+        const opener = screen.getByRole("button", { name: "열기" });
+        opener.focus();
+        rerender(view(true, false));
+        screen.getByRole("button", { name: /삭제하기/ }).focus();
+        rerender(view(true, true));
+        rerender(view(false, true));
+        expect(document.body.style.overflow).toBe("hidden");
+        rerender(view(false, false));
+        expect(document.body.style.overflow).toBe("");
+        expect(document.activeElement).toBe(opener);
+    });
+
+    it("저장 중에는 취소·닫기·Esc 로 닫지 않고, 실패하면 다시 닫을 수 있다", async () => {
+        let finish: (value: { ok: false; message: string }) => void = () => {};
+        const onSubmit = vi.fn(() => new Promise<{ ok: false; message: string }>((resolve) => (finish = resolve)));
+        const { onClose, dialog } = renderEditor({ task: { ...task, proj: "기관 홈페이지", start_date: "2026-12-01" } as Task, onSubmit });
+        fireEvent.click(screen.getByRole("button", { name: "저장하기" }));
+        expect(screen.getByRole("button", { name: "취소" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: "닫기" })).toBeDisabled();
+        fireEvent.keyDown(dialog, { key: "Escape" });
+        fireEvent.mouseDown(dialog.parentElement!);
+        expect(onClose).not.toHaveBeenCalled();
+        finish({ ok: false, message: "권한이 없어요" });
+        await screen.findByText("권한이 없어요");
+        fireEvent.click(screen.getByRole("button", { name: "취소" }));
+        expect(onClose).toHaveBeenCalledOnce();
+    });
+
     it("삭제는 부르는 쪽에 맡기고, 취소는 닫는다", () => {
         const onDelete = vi.fn().mockResolvedValue(false);
         const { onClose } = renderEditor({ onDelete });

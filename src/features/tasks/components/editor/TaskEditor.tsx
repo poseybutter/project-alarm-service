@@ -5,6 +5,7 @@ import { ArcadeButton, ArcadeChipGroup, ArcadeCombobox, ArcadeForm, ArcadeFormRo
 import type { Project, Task } from "@/shared/types";
 import { TASK_PRIORITY_OPTIONS, TASK_STATUS_OPTIONS, TASK_TYPE_OPTIONS } from "@/shared/constants";
 import { TASK_EDITOR_COPY } from "../../content/taskEditorCopy";
+import { TASK_MESSAGES } from "../../content/taskMessages";
 import { taskStatusKey, taskTypeKey } from "../../content/taskStyleKeys";
 import {
     applyItemsChange,
@@ -64,9 +65,20 @@ export function TaskEditor({
         if (Object.keys(found).length > 0) return;
         setSaving(true);
         setSubmitError(null);
-        const result = await onSubmit(form, findProject(projects.list, form.proj)!.id);
-        setSaving(false);
-        if (!result.ok) setSubmitError(result.message);
+        try {
+            const result = await onSubmit(form, findProject(projects.list, form.proj)!.id);
+            if (!result.ok) setSubmitError(result.message);
+        } catch {
+            // 저장 중에는 닫을 수 없으므로 예외가 나도 잠금을 푼다
+            setSubmitError(TASK_MESSAGES.saveFailed);
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    // 저장 중에는 닫지 않는다 — 실패를 놓치거나, 갱신 전 값으로 다시 열어 덮어쓰지 않게
+    function close() {
+        if (!saving) onClose();
     }
 
     function toggleCalendar(next: boolean) {
@@ -85,7 +97,7 @@ export function TaskEditor({
                     {COPY.actions.delete}
                 </ArcadeButton>
             )}
-            <ArcadeButton onClick={onClose} style={{ marginLeft: "auto" }}>
+            <ArcadeButton onClick={close} disabled={saving} style={{ marginLeft: "auto" }}>
                 {COPY.actions.cancel}
             </ArcadeButton>
             <ArcadeButton variant="primary" onClick={() => void save()} disabled={saving || projects.state !== "ready"}>
@@ -95,7 +107,7 @@ export function TaskEditor({
     );
 
     return (
-        <ArcadeModal open onClose={onClose} title={COPY.title} headExtra={<span aria-hidden="true">{COPY.icon}</span>} footer={footer}>
+        <ArcadeModal open onClose={close} closeDisabled={saving} title={COPY.title} headExtra={<span aria-hidden="true">{COPY.icon}</span>} footer={footer}>
             {submitError && (
                 <p role="alert" className="arc-editor-alert">
                     {submitError}

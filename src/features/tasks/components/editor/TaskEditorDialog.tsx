@@ -27,7 +27,7 @@ export function TaskEditorDialog({
 }) {
     const { teamId, canWrite } = useAuth();
     const projects = useTaskProjects(teamId);
-    // 저장 중에 창을 닫고 다른 업무를 열 수 있다 — 닫힌 창의 저장 완료가 새 창을 닫지 않게 한다
+    // 저장 중에도 창이 사라질 수 있다(다른 곳에서 업무 삭제 등) — 사라진 창의 저장 완료가 새 창을 닫지 않게 한다
     const mounted = useRef(false);
     useEffect(() => {
         mounted.current = true;

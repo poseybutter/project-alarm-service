@@ -11,6 +11,7 @@ import { ArcadeIcon } from "./ArcadeIcons";
 export function ArcadeModal({
     open,
     onClose,
+    closeDisabled,
     title,
     role = "dialog",
     width = 760,
@@ -22,6 +23,8 @@ export function ArcadeModal({
 }: {
     open: boolean;
     onClose: () => void;
+    /** 닫기 버튼을 잠근다 (예: 저장 중). Esc·배경 클릭은 onClose 쪽에서 막는다 */
+    closeDisabled?: boolean;
     title: ReactNode;
     role?: "dialog" | "alertdialog";
     width?: number;
@@ -62,6 +65,7 @@ export function ArcadeModal({
                         type="button"
                         aria-label="닫기"
                         onClick={onClose}
+                        disabled={closeDisabled}
                         className="arc-btn"
                         style={{ marginLeft: "auto", minWidth: 44, padding: 0 }}
                     >

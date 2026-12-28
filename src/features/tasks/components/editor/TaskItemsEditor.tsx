@@ -207,6 +207,9 @@ function ItemPeriod({ index, start, end, onChange }: { index: number; start: str
         }
         function onKey(event: KeyboardEvent) {
             if (event.key === "Escape") {
+                // 위에 뜬 다른 창(삭제 확인)에서 누른 Esc 는 그 창이 처리한다
+                const modal = (event.target as Element).closest?.('[aria-modal="true"]');
+                if (modal && modal !== wrapRef.current?.closest('[aria-modal="true"]')) return;
                 event.stopPropagation();
                 setOpen(false);
                 triggerRef.current?.focus();
