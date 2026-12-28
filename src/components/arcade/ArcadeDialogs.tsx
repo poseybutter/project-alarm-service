@@ -7,7 +7,7 @@ import { ArcadeModal } from "./ArcadeModal";
 /**
  * 삭제 확인 — 경고 창(alertdialog). 첫 포커스는 취소(실수로 Enter 를 눌러도 지우지 않게).
  * 제목 앞 빨간 ■ 은 「위험한 동작」 표시.
- * notice 는 지울 것이 없는 알림 — 확인 버튼 하나, 눌러야(또는 Esc) 닫힌다.
+ * notice 는 지울 것이 없는 알림 — 확인 버튼으로만 닫힌다 (Esc·배경 클릭·닫기 버튼은 막는다).
  */
 export function ArcadeConfirm({
     open,
@@ -31,7 +31,8 @@ export function ArcadeConfirm({
     return (
         <ArcadeModal
             open={open}
-            onClose={onCancel}
+            onClose={notice ? () => {} : onCancel}
+            closeDisabled={notice}
             role="alertdialog"
             width={520}
             title={title}

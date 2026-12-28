@@ -19,9 +19,10 @@ export function buildTasksFixture(today: string): Task[] {
             status: "진행중",
             priority: null,
             issue: null,
+            // 업무 공수는 줄 공수의 합 — 첫 줄에 둔다
             workload: 60 * (id % 5),
             content: lines.map(([text]) => text).join("\n"),
-            content_items: lines.map(([text, status]) => ({ text, workload: 0, ...(status ? { status } : {}) })),
+            content_items: lines.map(([text, status], i) => ({ text, workload: i === 0 ? 60 * (id % 5) : 0, ...(status ? { status } : {}) })),
             start_date: due === null ? null : addDays(today, due - 7),
             end_date: due === null ? null : addDays(today, due),
             is_plan: false,

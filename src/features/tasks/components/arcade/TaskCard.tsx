@@ -1,7 +1,7 @@
 import type { ChangeEvent } from "react";
 import { ArcadeButton, ArcadeMeter, ArcadeSelect } from "@/components/arcade";
 import type { ScreenPoint } from "@/features/feedback/model/screenFeedback";
-import { TASK_STATUS_OPTIONS } from "@/shared/constants";
+import { normalizeStatus, TASK_STATUS_OPTIONS } from "@/shared/constants";
 import { TASK_CARD_COPY } from "../../content/taskCardCopy";
 import { taskStatusKey, taskTypeKey } from "../../content/taskStyleKeys";
 import { cardLines } from "../../model/taskBoard";
@@ -54,6 +54,9 @@ export function TaskCard({
             )}
         </>
     );
+
+    // 옛 상태값(예: 「이슈 및 대기」)은 지금 이름으로 보인다
+    const status = normalizeStatus(task.status);
 
     function changeStatus(event: ChangeEvent<HTMLSelectElement>) {
         const rect = event.currentTarget.getBoundingClientRect();
@@ -108,10 +111,10 @@ export function TaskCard({
                     <ArcadeSelect
                         className="arc-task-status"
                         options={STATUS_OPTIONS}
-                        value={task.status}
-                        tone={taskStatusKey(task.status)}
+                        value={status}
+                        tone={taskStatusKey(status)}
                         disabled={readOnly}
-                        aria-label={COPY.statusAria(task.title, task.status)}
+                        aria-label={COPY.statusAria(task.title, status)}
                         onChange={changeStatus}
                     />
                     {board && !readOnly && (
