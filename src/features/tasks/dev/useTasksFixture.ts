@@ -2,11 +2,18 @@
 
 import { useCallback, useState } from "react";
 import { useScreenFeedback } from "@/features/feedback/hooks/useScreenFeedback";
+import type { Project, Task } from "@/shared/types";
 import { toSeoulYmd } from "@/shared/utils/toLocalYmd";
 import { TASK_MESSAGES } from "../content/taskMessages";
 import { formToInsert, formToUpdate, type TaskFormValues } from "../model/taskForm";
 import type { TasksController } from "../model/tasksPort";
 import { buildTasksFixture, FIXTURE_MEMBERS } from "./tasksFixture";
+
+function buildProjects(tasks: readonly Task[]): Project[] {
+    return [...new Set(tasks.map((t) => t.proj))].map(
+        (name, i) => ({ id: i + 1, name, members: tasks.filter((t) => t.proj === name).map((t) => t.member), member: null, is_archived: false }) as unknown as Project,
+    );
+}
 
 /**
  * 업무 화면 견본 연결 — 실제 연결과 같은 계약을 메모리 데이터로 흉내 낸다. 새로고침하면 처음으로 돌아간다.
@@ -14,6 +21,8 @@ import { buildTasksFixture, FIXTURE_MEMBERS } from "./tasksFixture";
 export function useTasksFixture() {
     const today = toSeoulYmd();
     const [tasks, setTasks] = useState(() => buildTasksFixture(today));
+    // 업무를 모두 지워도 프로젝트 후보는 남는다
+    const [projects] = useState(() => buildProjects(buildTasksFixture(today)));
     const [editingTaskId, setEditingTaskId] = useState<number | null>(null);
     const [adding, setAdding] = useState(false);
     const ui = useScreenFeedback();
@@ -76,5 +85,5 @@ export function useTasksFixture() {
         },
     };
 
-    return { controller, saveTask, createTask };
+    return { controller, projects, saveTask, createTask };
 }

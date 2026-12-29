@@ -14,6 +14,7 @@ vi.mock("@/infrastructure/supabase/client", () => {
             db.remove();
             return chain;
         },
+        insert: () => ({ select: () => ({ single: async () => ({ data: { id: 7 }, error: null }) }) }),
         update: (payload: unknown) => {
             db.update(payload);
             return chain;
@@ -24,7 +25,7 @@ vi.mock("@/infrastructure/supabase/client", () => {
     return { supabase: { from: () => chain } };
 });
 
-import { deleteTask, saveTask, setTaskStatus, statusErrorMessage, syncTeamCalendar } from "./taskCommands";
+import { createTask, deleteTask, saveTask, setTaskStatus, statusErrorMessage, syncTeamCalendar } from "./taskCommands";
 import type { TaskFormValues } from "../model/taskForm";
 import { TASK_MESSAGES } from "../content/taskMessages";
 
@@ -55,6 +56,22 @@ describe("syncTeamCalendar", () => {
         expect(await syncTeamCalendar(1)).toEqual({ ok: false, message: "토큰 만료" });
         calendar.sync.mockRejectedValueOnce({});
         expect(await syncTeamCalendar(1)).toEqual({ ok: false, message: TASK_MESSAGES.calendarSyncFailed });
+    });
+});
+
+describe("createTask", () => {
+    const form = { member: "A", type: "유지보수", proj: "p", items: [], showOnTeamCalendar: true } as unknown as TaskFormValues;
+    const owner = { teamId: "t", playerId: 1 };
+
+    it("캘린더 응답을 기다리지 않고 결과를 돌려주고, 실패는 나중에 알린다", async () => {
+        let fail!: (error: Error) => void;
+        calendar.sync.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+        const settled = vi.fn();
+        expect(await createTask(form, 1, owner, settled)).toEqual({ ok: true, warnings: [], score: null });
+        expect(calendar.sync).toHaveBeenCalledWith(7);
+        expect(settled).not.toHaveBeenCalled();
+        fail(new Error("토큰 만료"));
+        await vi.waitFor(() => expect(settled).toHaveBeenCalledWith([`토큰 만료 ${TASK_MESSAGES.calendarSyncMissing}`]));
     });
 });
 

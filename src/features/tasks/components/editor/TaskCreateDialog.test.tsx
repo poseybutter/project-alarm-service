@@ -59,7 +59,7 @@ describe("TaskCreateDialog", () => {
         fill();
         fireEvent.click(screen.getByRole("button", { name: "등록하기" }));
         await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-        expect(mocks.createTask).toHaveBeenCalledWith(expect.objectContaining({ member: "지우", type: "유지보수", proj: "기관 홈페이지" }), 1, { teamId: "t1", playerId: 2 });
+        expect(mocks.createTask).toHaveBeenCalledWith(expect.objectContaining({ member: "지우", type: "유지보수", proj: "기관 홈페이지" }), 1, { teamId: "t1", playerId: 2 }, expect.any(Function));
         expect(onCreated).toHaveBeenCalledWith({ warnings: ["캘린더"], levelUp: false, newLevel: null });
     });
 

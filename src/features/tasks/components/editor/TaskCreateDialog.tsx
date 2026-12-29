@@ -39,9 +39,11 @@ export function TaskCreateDialog({ onCreated, onClose }: { onCreated: (outcome: 
             onSubmit={async (form, projectId) => {
                 // 창을 연 뒤 팀원 목록이 바뀌었을 수 있다
                 if (!members.includes(form.member)) return { ok: false, message: TASK_MESSAGES.memberGone };
-                const result = await createTask(form, projectId, { teamId, playerId: findTeamMemberId(assignableMemberOptions, form.member) });
+                const created = (warnings: string[]) => onCreated({ warnings, levelUp: false, newLevel: null });
+                // 캘린더 결과는 창을 닫은 뒤에 온다 — 그때 다시 불러오고 실패를 알린다
+                const result = await createTask(form, projectId, { teamId, playerId: findTeamMemberId(assignableMemberOptions, form.member) }, created);
                 if (!result.ok) return result;
-                onCreated({ warnings: result.warnings, levelUp: false, newLevel: null });
+                created(result.warnings);
                 if (mounted.current) onClose();
                 return { ok: true };
             }}

@@ -121,15 +121,21 @@ export async function saveTask(
     return { ok: true, warnings, score };
 }
 
-/** 새 업무 등록 — 행을 만든 뒤 팀 캘린더에 올린다. 캘린더만 실패하면 등록은 된 것으로 보고 안내를 돌려준다 */
-export async function createTask(form: TaskFormValues, projectId: number, owner: { teamId: string; playerId: number | null }): Promise<SaveTaskResult> {
+/**
+ * 새 업무 등록 — 행이 저장되면 바로 결과를 돌려준다. 팀 캘린더는 응답이 늦어도 창이 잠기지 않게 뒤에서 올리고,
+ * 끝나면 `onCalendarSettled` 로 알린다 (실패하면 안내 문구가 담긴다. 캘린더에 표시하지 않는 업무는 부르지 않는다).
+ */
+export async function createTask(
+    form: TaskFormValues,
+    projectId: number,
+    owner: { teamId: string; playerId: number | null },
+    onCalendarSettled: (warnings: string[]) => void,
+): Promise<SaveTaskResult> {
     const { data, error } = await supabase.from("tasks").insert([formToInsert(form, projectId, owner)]).select("id").single();
     if (error) return { ok: false, message: describeDbError("task-insert", error, TASK_MESSAGES.createFailed) };
 
-    const warnings: string[] = [];
     if (form.showOnTeamCalendar) {
-        const sync = await syncTeamCalendar(data.id);
-        if (!sync.ok) warnings.push(`${sync.message} ${TASK_MESSAGES.calendarSyncMissing}`);
+        void syncTeamCalendar(data.id).then((sync) => onCalendarSettled(sync.ok ? [] : [`${sync.message} ${TASK_MESSAGES.calendarSyncMissing}`]));
     }
-    return { ok: true, warnings, score: null };
+    return { ok: true, warnings: [], score: null };
 }
