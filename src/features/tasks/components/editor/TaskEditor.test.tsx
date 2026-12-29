@@ -31,10 +31,12 @@ const task = {
     show_on_team_calendar: false,
 } as unknown as Task;
 
-function renderEditor(over: Partial<Parameters<typeof TaskEditor>[0]> = {}) {
+type Overrides = Partial<Pick<Parameters<typeof TaskEditor>[0], "projects" | "onSubmit" | "onDelete" | "onClose"> & { task: Task }>;
+
+function renderEditor({ task: target = task, ...over }: Overrides = {}) {
     const onSubmit = vi.fn().mockResolvedValue({ ok: true });
     const onClose = vi.fn();
-    render(<TaskEditor task={task} projects={{ state: "ready", list: projects, retry: () => {} }} onSubmit={onSubmit} onClose={onClose} {...over} />);
+    render(<TaskEditor task={target} projects={{ state: "ready", list: projects, retry: () => {} }} onSubmit={onSubmit} onClose={onClose} {...over} />);
     return { onSubmit, onClose, dialog: screen.getByRole("dialog", { name: "업무 수정" }) };
 }
 

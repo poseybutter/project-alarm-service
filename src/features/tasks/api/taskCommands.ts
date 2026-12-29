@@ -3,7 +3,7 @@ import type { Task } from "@/shared/types";
 import { rpcSetTaskStatus, type ScoreOutcome } from "@/features/gamification/maple";
 import { TASK_MESSAGES } from "../content/taskMessages";
 import { describeDbError } from "@/shared/utils/dbError";
-import { formToUpdate, type TaskFormValues } from "../model/taskForm";
+import { formToInsert, formToUpdate, type TaskFormValues } from "../model/taskForm";
 import { deleteTaskFromTeamCalendar, syncTaskToTeamCalendar } from "./teamCalendarSync";
 
 /**
@@ -119,4 +119,23 @@ export async function saveTask(
         if (!sync.ok) warnings.push(`${sync.message} ${TASK_MESSAGES.calendarSyncStale}`);
     }
     return { ok: true, warnings, score };
+}
+
+/**
+ * 새 업무 등록 — 행이 저장되면 바로 결과를 돌려준다. 팀 캘린더는 응답이 늦어도 창이 잠기지 않게 뒤에서 올리고,
+ * 끝나면 `onCalendarSettled` 로 알린다 (실패하면 안내 문구가 담긴다. 캘린더에 표시하지 않는 업무는 부르지 않는다).
+ */
+export async function createTask(
+    form: TaskFormValues,
+    projectId: number,
+    owner: { teamId: string; playerId: number | null },
+    onCalendarSettled: (warnings: string[]) => void,
+): Promise<SaveTaskResult> {
+    const { data, error } = await supabase.from("tasks").insert([formToInsert(form, projectId, owner)]).select("id").single();
+    if (error) return { ok: false, message: describeDbError("task-insert", error, TASK_MESSAGES.createFailed) };
+
+    if (form.showOnTeamCalendar) {
+        void syncTeamCalendar(data.id).then((sync) => onCalendarSettled(sync.ok ? [] : [`${sync.message} ${TASK_MESSAGES.calendarSyncMissing}`]));
+    }
+    return { ok: true, warnings: [], score: null };
 }

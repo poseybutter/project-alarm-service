@@ -7,7 +7,7 @@ import { useTasksController } from "../hooks/useTasksController";
 import { TasksScreen } from "./board/TasksScreen";
 
 // 열 때만 필요한 창은 첫 로드 번들에서 뺀다
-const AddTaskModal = dynamic(() => import("./AddTaskModal"), { ssr: false });
+const TaskCreateDialog = dynamic(() => import("./editor/TaskCreateDialog").then((m) => m.TaskCreateDialog), { ssr: false });
 const TaskEditorDialog = dynamic(() => import("./editor/TaskEditorDialog").then((m) => m.TaskEditorDialog), { ssr: false });
 
 /** 업무 라우트 — 실제 연결만. 화면은 TasksScreen (팀 전환은 화면 제목, 메뉴·알림·계정은 공통 틀 도크) */
@@ -22,14 +22,14 @@ export default function TasksPage() {
 }
 
 function TasksRoute() {
-    const { controller, addTaskProps } = useTasksController();
+    const controller = useTasksController();
     return (
         <TasksScreen
             controller={controller}
             renderTaskEditor={(task, c) => (
                 <TaskEditorDialog task={task} onClose={c.actions.closeTaskEditor} onSaved={c.actions.taskSaved} onDelete={() => c.actions.deleteTask(task.id)} />
             )}
-            renderAddTask={(c) => <AddTaskModal open onClose={c.actions.closeAdd} {...addTaskProps} />}
+            renderAddTask={(c) => <TaskCreateDialog onClose={c.actions.closeAdd} onCreated={c.actions.taskSaved} />}
         />
     );
 }

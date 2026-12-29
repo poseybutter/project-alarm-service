@@ -2,11 +2,13 @@ import type { ContentItem, Project, Task } from "@/shared/types";
 import { contentItemsPayload, contentItemsWorkRange, getContentItems } from "@/shared/utils/contentItems";
 
 /**
- * 업무 수정 폼 — 순수 함수. 업무 → 폼 값, 검증, 저장 내용, 프로젝트 목록, 업무 내용 줄 조작.
+ * 업무 수정·추가 폼 — 순수 함수. 업무 → 폼 값, 검증, 저장 내용, 프로젝트 목록, 업무 내용 줄 조작.
  * 화면(TaskEditor)은 폼 상태만 들고, 규칙은 모두 여기서 정한다. 기존 TaskEditModal 과 같은 규칙.
  */
 
 export type TaskFormValues = {
+    /** 담당자 — 새 업무에서만 고른다. 수정 저장에는 넣지 않는다 */
+    member: string;
     type: string;
     proj: string;
     status: string;
@@ -24,15 +26,16 @@ export type TaskFormValues = {
     showOnTeamCalendar: boolean;
 };
 
-export type TaskFormField = "proj" | "period";
+export type TaskFormField = "member" | "type" | "proj" | "period";
 
 /** 오류 문구 키 — 문구는 taskEditorCopy */
-export type TaskFormErrorCode = "projectRequired" | "periodRequired" | "periodOrder" | "calendarNeedsPeriod";
+export type TaskFormErrorCode = "memberRequired" | "typeRequired" | "projectRequired" | "periodRequired" | "periodOrder" | "calendarNeedsPeriod";
 
 export const EMPTY_ITEM: ContentItem = { text: "", workload: 0 };
 
 export function taskToForm(task: Task): TaskFormValues {
     return {
+        member: task.member || "",
         type: task.type || "",
         proj: task.proj || "",
         status: task.status || "대기",
@@ -47,6 +50,24 @@ export function taskToForm(task: Task): TaskFormValues {
     };
 }
 
+/** 새 업무의 처음 값 — 팀 캘린더 표시는 켠 채로 시작한다 (입력란은 보이지 않는다) */
+export function newTaskForm(member: string): TaskFormValues {
+    return {
+        member,
+        type: "",
+        proj: "",
+        status: "대기",
+        priority: "",
+        issue: "",
+        items: [{ ...EMPTY_ITEM }],
+        start: null,
+        end: null,
+        isPlan: false,
+        isStarred: false,
+        showOnTeamCalendar: true,
+    };
+}
+
 export function hasPeriod(form: Pick<TaskFormValues, "start" | "end">) {
     return Boolean(form.start || form.end);
 }
@@ -54,8 +75,11 @@ export function hasPeriod(form: Pick<TaskFormValues, "start" | "end">) {
 /** 검증 — 통과하면 빈 객체. 프로젝트는 지금 팀 목록에 있어야 하고, 업무 캘린더 등록을 위해 기간이 필요하다 */
 export type TaskFormErrors = Partial<Record<TaskFormField, TaskFormErrorCode>>;
 
-export function validateTaskForm(form: TaskFormValues, projects: readonly Project[]): TaskFormErrors {
+export function validateTaskForm(form: TaskFormValues, projects: readonly Project[], { creating = false } = {}): TaskFormErrors {
     const errors: TaskFormErrors = {};
+    // 새 업무는 담당자·구분도 필수 (수정은 기존 값을 그대로 둘 수 있다)
+    if (creating && !form.member) errors.member = "memberRequired";
+    if (creating && !form.type) errors.type = "typeRequired";
     if (!findProject(projects, form.proj)) errors.proj = "projectRequired";
     if (!hasPeriod(form)) errors.period = "periodRequired";
     else if (form.start && form.end && form.start > form.end) errors.period = "periodOrder";
@@ -88,6 +112,11 @@ export function formToUpdate(form: TaskFormValues, projectId: number) {
         is_starred: form.isStarred,
         show_on_team_calendar: form.showOnTeamCalendar,
     };
+}
+
+/** 새 업무 저장 내용 (tasks INSERT) — 상태는 「대기」로 시작한다 */
+export function formToInsert(form: TaskFormValues, projectId: number, owner: { teamId: string; playerId: number | null }) {
+    return { ...formToUpdate(form, projectId), member: form.member, player_id: owner.playerId, status: "대기", team_id: owner.teamId };
 }
 
 export type ProjectScope = "mine" | "all";

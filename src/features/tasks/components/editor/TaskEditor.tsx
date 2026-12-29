@@ -12,6 +12,7 @@ import {
     canEnableTeamCalendar,
     filterChoices,
     findProject,
+    newTaskForm,
     projectChoices,
     taskToForm,
     validateTaskForm,
@@ -29,38 +30,43 @@ const PRIORITY_OPTIONS = TASK_PRIORITY_OPTIONS.map((value) => ({ value }));
 export type TaskEditorProjects = { state: "loading" | "error" | "ready"; list: readonly Project[]; retry: () => void };
 export type TaskEditorSubmitResult = { ok: true } | { ok: false; message: string };
 
+/** 고치는 업무, 또는 새 업무의 담당자 후보 */
+type TaskEditorTarget =
+    | { task: Task; create?: never }
+    | { task?: never; create: { members: readonly string[]; defaultMember: string } };
+
 /**
- * 업무 수정 창 (개편) — 시안 「업무 수정」. 폼 상태만 다루고 저장·삭제는 받는다 (실제 연결 TaskEditorDialog, 견본은 메모리).
+ * 업무 수정·새 업무 창 (개편) — 시안 「업무 수정」. 폼 상태만 다루고 저장·삭제는 받는다 (실제 연결 TaskEditorDialog, 견본은 메모리).
  * 규칙(검증·저장 내용·프로젝트 목록·줄 조작·자동 기간)은 taskForm. 오류는 칸 아래 문구와 창 안 알림으로 보여 준다.
  */
 export function TaskEditor({
     task,
+    create,
     projects,
     onSubmit,
     onDelete,
     onClose,
-}: {
-    task: Task;
+}: TaskEditorTarget & {
     projects: TaskEditorProjects;
     onSubmit: (form: TaskFormValues, projectId: number) => Promise<TaskEditorSubmitResult>;
     /** 확인 창은 부르는 쪽이 띄운다. 지웠으면 true */
     onDelete?: () => Promise<boolean>;
     onClose: () => void;
 }) {
-    const [form, setForm] = useState<TaskFormValues>(() => taskToForm(task));
+    const [form, setForm] = useState<TaskFormValues>(() => (task ? taskToForm(task) : newTaskForm(create.defaultMember)));
     const [scope, setScope] = useState<ProjectScope>("mine");
     const [errors, setErrors] = useState<TaskFormErrors>({});
     const [calendarHint, setCalendarHint] = useState(false);
     const [submitError, setSubmitError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
-    const ids = { project: useId(), projectErr: useId(), type: useId(), status: useId(), prio: useId(), items: useId(), period: useId(), periodErr: useId(), flags: useId(), calendarErr: useId() };
+    const ids = { member: useId(), memberErr: useId(), typeErr: useId(), project: useId(), projectErr: useId(), type: useId(), status: useId(), prio: useId(), items: useId(), period: useId(), periodErr: useId(), flags: useId(), calendarErr: useId() };
 
-    const choices = projectChoices(projects.list, scope, task.member);
+    const choices = projectChoices(projects.list, scope, form.member);
     const set = (patch: Partial<TaskFormValues>) => setForm((f) => ({ ...f, ...patch }));
 
     async function save() {
         if (saving || projects.state !== "ready") return;
-        const found = validateTaskForm(form, projects.list);
+        const found = validateTaskForm(form, projects.list, { creating: Boolean(create) });
         setErrors(found);
         if (Object.keys(found).length > 0) return;
         setSaving(true);
@@ -70,7 +76,7 @@ export function TaskEditor({
             if (!result.ok) setSubmitError(result.message);
         } catch {
             // 저장 중에는 닫을 수 없으므로 예외가 나도 잠금을 푼다
-            setSubmitError(TASK_MESSAGES.saveFailed);
+            setSubmitError(create ? TASK_MESSAGES.createFailed : TASK_MESSAGES.saveFailed);
         } finally {
             setSaving(false);
         }
@@ -101,19 +107,41 @@ export function TaskEditor({
                 {COPY.actions.cancel}
             </ArcadeButton>
             <ArcadeButton variant="primary" onClick={() => void save()} disabled={saving || projects.state !== "ready"}>
-                {saving ? COPY.actions.saving : COPY.actions.save}
+                {create ? (saving ? COPY.actions.creating : COPY.actions.create) : saving ? COPY.actions.saving : COPY.actions.save}
             </ArcadeButton>
         </>
     );
 
     return (
-        <ArcadeModal open onClose={close} closeDisabled={saving} title={COPY.title} headExtra={<span aria-hidden="true">{COPY.icon}</span>} footer={footer}>
+        <ArcadeModal open onClose={close} closeDisabled={saving} title={create ? COPY.createTitle : COPY.title} headExtra={<span aria-hidden="true">{COPY.icon}</span>} footer={footer}>
             {submitError && (
                 <p role="alert" className="arc-editor-alert">
                     {submitError}
                 </p>
             )}
             <ArcadeForm onSubmit={(event) => event.preventDefault()}>
+                {create && (
+                    <ArcadeFormRow
+                        label={<span id={ids.member}>{COPY.fields.member}</span>}
+                        required
+                        error={errors.member ? COPY.errors[errors.member] : undefined}
+                        errorId={ids.memberErr}
+                    >
+                        <ArcadeChipGroup
+                            labelledBy={ids.member}
+                            options={create.members.map((value) => ({ value }))}
+                            value={form.member}
+                            onChange={(member) => {
+                                if (member === form.member) return;
+                                // 담당자가 바뀌면 프로젝트를 다시 고른다
+                                setScope("mine");
+                                set({ member, proj: "" });
+                                setErrors((e) => ({ ...e, member: undefined }));
+                            }}
+                        />
+                    </ArcadeFormRow>
+                )}
+
                 <ArcadeFormRow
                     label={COPY.fields.project.label}
                     htmlFor={ids.project}
@@ -157,25 +185,35 @@ export function TaskEditor({
                     </div>
                 </ArcadeFormRow>
 
-                <ArcadeFormRow label={<span id={ids.type}>{COPY.fields.type}</span>}>
+                <ArcadeFormRow
+                    label={<span id={ids.type}>{COPY.fields.type}</span>}
+                    required={Boolean(create)}
+                    error={errors.type ? COPY.errors[errors.type] : undefined}
+                    errorId={ids.typeErr}
+                >
                     <ArcadeChipGroup
                         labelledBy={ids.type}
                         options={TYPE_OPTIONS}
                         value={form.type}
-                        onChange={(type) => set({ type })}
+                        onChange={(type) => {
+                            set({ type });
+                            setErrors((e) => ({ ...e, type: undefined }));
+                        }}
                         renderMark={(v) => <span aria-hidden="true" className="arc-editor-dot" data-type={taskTypeKey(v)} />}
                     />
                 </ArcadeFormRow>
 
-                <ArcadeFormRow label={<span id={ids.status}>{COPY.fields.status}</span>}>
-                    <ArcadeChipGroup
-                        labelledBy={ids.status}
-                        options={STATUS_OPTIONS}
-                        value={form.status}
-                        onChange={(status) => set({ status })}
-                        renderMark={(v) => <span aria-hidden="true" className="arc-editor-dot" data-status={taskStatusKey(v)} />}
-                    />
-                </ArcadeFormRow>
+                {!create && (
+                    <ArcadeFormRow label={<span id={ids.status}>{COPY.fields.status}</span>}>
+                        <ArcadeChipGroup
+                            labelledBy={ids.status}
+                            options={STATUS_OPTIONS}
+                            value={form.status}
+                            onChange={(status) => set({ status })}
+                            renderMark={(v) => <span aria-hidden="true" className="arc-editor-dot" data-status={taskStatusKey(v)} />}
+                        />
+                    </ArcadeFormRow>
+                )}
 
                 <ArcadeFormRow label={<span id={ids.prio}>{COPY.fields.priority}</span>}>
                     <ArcadeChipGroup labelledBy={ids.prio} options={PRIORITY_OPTIONS} value={form.priority} onChange={(priority) => set({ priority })} />
@@ -241,7 +279,8 @@ export function TaskEditor({
                             }
                             help={COPY.flags.starred.help}
                         />
-                        <ArcadeSwitch checked={form.showOnTeamCalendar} onChange={toggleCalendar} label={COPY.flags.calendar.label} help={COPY.flags.calendar.help} />
+                        {/* 새 업무는 항상 팀 캘린더에 올린다 */}
+                        {!create && <ArcadeSwitch checked={form.showOnTeamCalendar} onChange={toggleCalendar} label={COPY.flags.calendar.label} help={COPY.flags.calendar.help} />}
                     </div>
                 </ArcadeFormRow>
             </ArcadeForm>
